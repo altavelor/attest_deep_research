@@ -1,4 +1,5 @@
-import type { EligibleImageFormat, ImageCandidate } from "@core/media";
+import type { AnswerArtifact, AnswerImage, EligibleImageFormat, ImageCandidate } from "@core/media";
+import type { FigureRequest } from "@core/research/deepResearch";
 import type { WebSourceDescriptor } from "@core/web";
 import type { DocumentImageManifestEntry } from "./indexing";
 
@@ -46,4 +47,12 @@ export interface DocumentImageResolver {
     locator: string,
     contentHash?: string,
   ): Promise<ResolvedDocumentImage | undefined>;
+}
+
+export interface ArtifactSnapshotProvider {
+  snapshot(): AnswerArtifact[] | undefined;
+}
+
+export interface FigureRegistry extends ArtifactSnapshotProvider {
+  figure(request: FigureRequest): AnswerImage | undefined;
 }

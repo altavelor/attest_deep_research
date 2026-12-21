@@ -348,7 +348,9 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       });
     }
     const collected = created.evidence.snapshot();
-    const written = extractAnswerBlocks(result.ok ? result.answerText : "");
+    const written = extractAnswerBlocks(result.ok ? result.answerText : "", (request) =>
+      created.artifacts.figure(request),
+    );
     const presented = result.ok ? [...(created.artifacts.snapshot() ?? []), ...written.blocks] : [];
     const artifacts =
       presented.length > 0

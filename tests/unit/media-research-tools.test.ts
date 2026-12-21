@@ -198,6 +198,22 @@ describe("search_images", () => {
   });
 });
 
+describe("figure registry", () => {
+  it("builds the picture of a figure from a handle with the writer's caption and crop", () => {
+    const artifacts = new AnswerArtifactRegistry();
+    artifacts.register([candidate("a")]);
+    const crop = { x: 0.1, y: 0.2, width: 0.5, height: 0.5 };
+
+    expect(artifacts.figure({ imageId: "img_1", caption: "Seen", crop })).toMatchObject({
+      alt: candidate("a").alt,
+      caption: "Seen",
+      crop,
+    });
+    expect(artifacts.figure({ imageId: "img_1" })).not.toHaveProperty("crop");
+    expect(artifacts.figure({ imageId: "img_9" })).toBeUndefined();
+  });
+});
+
 describe("present_image_gallery", () => {
   function toolWith(registered: ImageCandidate[]) {
     const artifacts = new AnswerArtifactRegistry();

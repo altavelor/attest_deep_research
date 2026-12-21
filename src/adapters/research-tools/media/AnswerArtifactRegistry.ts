@@ -1,5 +1,8 @@
+import type { FigureRegistry } from "@application/ports";
+import type { FigureRequest } from "@core/research/deepResearch";
 import {
   AnswerArtifact,
+  AnswerImage,
   ARTIFACT_LIMITS,
   ImageCandidate,
   ImageCandidateOrigin,
@@ -15,7 +18,7 @@ export interface RegisteredImageCandidate {
   candidate: ImageCandidate;
 }
 
-export class AnswerArtifactRegistry {
+export class AnswerArtifactRegistry implements FigureRegistry {
   private readonly candidates = new Map<string, ImageCandidate>();
   private readonly handleByCandidateId = new Map<string, string>();
   private readonly artifacts: AnswerArtifact[] = [];
@@ -43,6 +46,18 @@ export class AnswerArtifactRegistry {
 
   resolve(handle: string): ImageCandidate | undefined {
     return this.candidates.get(handle);
+  }
+
+  /** Builds the picture a figure fence places from a handle, with the writer's caption and crop. */
+  figure(request: FigureRequest): AnswerImage | undefined {
+    const candidate = this.candidates.get(request.imageId);
+    const image = candidate && toAnswerImage(candidate);
+    if (!image) return undefined;
+    return {
+      ...image,
+      ...(request.caption ? { caption: request.caption } : {}),
+      ...(request.crop ? { crop: request.crop } : {}),
+    };
   }
 
   hasCandidates(): boolean {

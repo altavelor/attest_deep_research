@@ -1,8 +1,12 @@
 import type { SearchProvider } from "@application/ports/web";
 import type { ChatWebPages } from "@application/ports/chatWebPages";
 import type { PageExtractor } from "@application/ports/pageExtractor";
-import type { ImageSearchRegistry, ToolDocumentImageQuery } from "@application/ports/images";
-import type { AnswerArtifact, ImageCandidate } from "@core/media";
+import type {
+  FigureRegistry,
+  ImageSearchRegistry,
+  ToolDocumentImageQuery,
+} from "@application/ports/images";
+import type { ImageCandidate } from "@core/media";
 import type { VaultWriter } from "@application/ports/vault";
 import type { SubAgentDelegator, SubAgentParentRun } from "@application/ports/subAgent";
 import type { MapSourcesRunContext } from "@application/ports/mapSources";
@@ -90,13 +94,11 @@ export interface ResearchToolsetOptions {
   ) => Promise<ImageCandidate[]> | ImageCandidate[];
 }
 
-export interface ArtifactSnapshotProvider {
-  snapshot(): AnswerArtifact[] | undefined;
-}
+export type { ArtifactSnapshotProvider } from "@application/ports/images";
 
 export interface ResearchToolset {
   evidence: EvidenceSnapshotProvider;
-  artifacts: ArtifactSnapshotProvider;
+  artifacts: FigureRegistry;
   tools: ToolManager;
   sources: unknown;
 }
