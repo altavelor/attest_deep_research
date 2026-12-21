@@ -16,6 +16,7 @@ import {
   isImageManifestEntry,
   REQUIRED_INDEX_VERSION,
   requiresIndexRebuildForImages,
+  sanitizeImageManifestEntry,
   serializeImageManifest,
 } from "./FileVectorImageManifest";
 import {
@@ -135,11 +136,12 @@ export class FileVectorIndexPersistence {
 
   /** Image manifest of the last full rebuild; empty when the index predates it. */
   async readImageManifest(): Promise<ImageManifestEntry[]> {
-    return readJsonlIndexFile(
+    const rows = await readJsonlIndexFile(
       this.fileSystem,
       this.pathFor(IMAGE_MANIFEST_FILE),
       isImageManifestEntry,
     );
+    return rows.map(sanitizeImageManifestEntry);
   }
 
   async readManifest(): Promise<FileVectorManifest | null> {

@@ -1,16 +1,25 @@
 import { isRecord } from "@shared";
 import { isNonNegativeInteger } from "@shared";
-import { ELIGIBLE_IMAGE_FORMATS, type EligibleImageFormat } from "@core/media";
+import {
+  ELIGIBLE_IMAGE_FORMATS,
+  MAX_DESCRIPTION_CHARS,
+  type EligibleImageFormat,
+  type ImageDescriptionSource,
+  type ImagePosition,
+} from "@core/media";
 
 export const IMAGE_MANIFEST_FILE = "images.jsonl";
 
-export const REQUIRED_INDEX_VERSION = 1;
+export const REQUIRED_INDEX_VERSION = 2;
 
 export const IMAGE_MANIFEST_LIMITS = {
   maxEntries: 20_000,
   maxAltLength: 300,
   maxCaptionLength: 500,
+  maxDescriptionLength: MAX_DESCRIPTION_CHARS,
 } as const;
+
+const DESCRIPTION_SOURCES: readonly string[] = ["alt", "caption", "attribute", "context"];
 
 export interface ImageManifestEntry {
   documentPath: string;
@@ -21,6 +30,44 @@ export interface ImageManifestEntry {
   caption?: string;
   width?: number;
   height?: number;
+  description?: string;
+  descriptionSource?: ImageDescriptionSource;
+  position?: ImagePosition;
+}
+
+function isDescriptionSource(value: unknown): value is ImageDescriptionSource {
+  return typeof value === "string" && DESCRIPTION_SOURCES.includes(value);
+}
+
+function isImagePosition(value: unknown): value is ImagePosition {
+  return isRecord(value) && value.kind === "offset" && isNonNegativeInteger(value.at);
+}
+
+/** Keeps the description and position of a stored row only when each is well formed. */
+function readDescriptionFields(
+  value: Partial<Record<keyof ImageManifestEntry, unknown>>,
+): Pick<ImageManifestEntry, "description" | "descriptionSource" | "position"> {
+  const { description, descriptionSource, position } = value;
+  return {
+    ...(typeof description === "string" && description && isDescriptionSource(descriptionSource)
+      ? {
+          description: description.slice(0, IMAGE_MANIFEST_LIMITS.maxDescriptionLength),
+          descriptionSource,
+        }
+      : {}),
+    ...(isImagePosition(position)
+      ? { position: { kind: "offset" as const, at: position.at } }
+      : {}),
+  };
+}
+
+/** Rebuilds a stored row from its known fields, dropping a description or position that is malformed. */
+export function sanitizeImageManifestEntry(entry: ImageManifestEntry): ImageManifestEntry {
+  const clean = { ...entry };
+  delete clean.description;
+  delete clean.descriptionSource;
+  delete clean.position;
+  return { ...clean, ...readDescriptionFields(entry) };
 }
 
 export function isImageManifestEntry(value: unknown): value is ImageManifestEntry {
@@ -60,6 +107,7 @@ export function normalizeImageManifestEntries(
         : {}),
       ...(entry.width ? { width: Math.floor(entry.width) } : {}),
       ...(entry.height ? { height: Math.floor(entry.height) } : {}),
+      ...readDescriptionFields(entry),
     };
     if (!isImageManifestEntry(candidate)) continue;
     const key = `${candidate.documentPath}#${candidate.locator}`;
@@ -84,7 +132,7 @@ export function parseImageManifest(content: string): ImageManifestEntry[] {
     if (!trimmed) continue;
     try {
       const parsed: unknown = JSON.parse(trimmed);
-      if (isImageManifestEntry(parsed)) entries.push(parsed);
+      if (isImageManifestEntry(parsed)) entries.push(sanitizeImageManifestEntry(parsed));
     } catch {
       continue;
     }

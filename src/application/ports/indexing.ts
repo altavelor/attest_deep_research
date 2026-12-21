@@ -1,5 +1,6 @@
 import { EmbeddedChunk, ExtractedChunk, RetrievedChunk } from "@core/model";
 import { LanguageCode, LanguageInventoryItem } from "@core/model";
+import type { ImageDescriptionSource, ImagePosition } from "@core/media";
 
 export interface ExtractorInput {
   path: string;
@@ -58,6 +59,9 @@ export interface DocumentImageManifestEntry {
   caption?: string;
   width?: number;
   height?: number;
+  description?: string;
+  descriptionSource?: ImageDescriptionSource;
+  position?: ImagePosition;
 }
 
 export interface IndexSourceSnapshot {

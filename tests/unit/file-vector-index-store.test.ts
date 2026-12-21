@@ -1,4 +1,8 @@
-import { FileVectorIndexStore, isFileVectorManifest } from "@adapters/indexing";
+import {
+  FileVectorIndexStore,
+  isFileVectorManifest,
+  REQUIRED_INDEX_VERSION,
+} from "@adapters/indexing";
 import { FileVectorInventoryStore } from "@adapters/indexing";
 import { FileVectorIndexReader } from "@adapters/indexing";
 import { shardIdForSourcePath } from "@adapters/indexing";
@@ -689,7 +693,12 @@ describe("FileVectorIndexStore", () => {
     const reopened = new FileVectorIndexStore({ fileSystem, folder, profileId: "default" });
     const images = await reopened.listDocumentImages();
     expect(images.map((entry) => entry.locator).sort()).toEqual(["link:a2.png", "link:b.png"]);
-    expect(JSON.parse(await fileSystem.readText(`${folder}/manifest.json`)).indexVersion).toBe(1);
+    await expect(reopened.listDocumentImages("Research/b.md")).resolves.toEqual([
+      expect.objectContaining({ locator: "link:b.png" }),
+    ]);
+    expect(JSON.parse(await fileSystem.readText(`${folder}/manifest.json`)).indexVersion).toBe(
+      REQUIRED_INDEX_VERSION,
+    );
   });
 
   it("drops image rows of documents the index no longer holds", async () => {
@@ -743,6 +752,41 @@ describe("FileVectorIndexStore", () => {
 
     await expect(fileSystem.exists(`${folder}/images.jsonl`)).resolves.toBe(false);
     await expect(store.listDocumentImages()).resolves.toEqual([]);
+  });
+
+  it("ignores a manifest of the previous version and leaves it alone on an incremental write", async () => {
+    const store = new FileVectorIndexStore({
+      fileSystem,
+      folder,
+      profileId: "default",
+      now: fixedNow,
+    });
+    await store.initialize({ embeddingModel: "nomic", embeddingDimensions: 2 });
+    const rebuild = await store.beginWrite();
+    await rebuild.upsert([chunk("chunk-a", "Research/a.md", "note", [1, 0], "hash-a")]);
+    await rebuild.recordDocumentImages!(
+      [{ documentPath: "Research/a.md", contentHash: "h1", format: "png", locator: "link:a.png" }],
+      { mode: "replace" },
+    );
+    await rebuild.commit();
+    const manifestPath = `${folder}/manifest.json`;
+    const previous = { ...JSON.parse(await fileSystem.readText(manifestPath)), indexVersion: 1 };
+    await fileSystem.writeText(manifestPath, JSON.stringify(previous));
+    const rows = await fileSystem.readText(`${folder}/images.jsonl`);
+
+    const reopened = new FileVectorIndexStore({ fileSystem, folder, profileId: "default" });
+    await reopened.initialize({ embeddingModel: "nomic", embeddingDimensions: 2 });
+    await expect(reopened.listDocumentImages()).resolves.toEqual([]);
+    const update = await reopened.beginWrite();
+    await update.upsert([chunk("chunk-a2", "Research/a.md", "note", [0, 1], "hash-a2")]);
+    await update.recordDocumentImages!(
+      [{ documentPath: "Research/a.md", contentHash: "h2", format: "png", locator: "link:a2.png" }],
+      { mode: "merge", documentPaths: ["Research/a.md"] },
+    );
+    await update.commit();
+
+    await expect(fileSystem.readText(`${folder}/images.jsonl`)).resolves.toBe(rows);
+    expect(JSON.parse(await fileSystem.readText(manifestPath)).indexVersion).toBe(1);
   });
 
   it("reports no document images for an index below the required version", async () => {

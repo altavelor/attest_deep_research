@@ -170,7 +170,7 @@ export const chat = {
   "chat.status.noIndex": "Create and select an active index in Attest settings.",
   "chat.status.webSearchDisabled": "Enable web search in Attest settings to use this search mode.",
   "chat.status.legacyIndexImages":
-    "Text search works with this index, but image discovery from your documents needs a full rebuild.",
+    "Text search works with this index, but listing the images of your documents with their descriptions and positions in the text needs a full rebuild.",
   "chat.status.state.thinking": "Thinking",
   "chat.status.state.searching": "Searching the web",
   "chat.status.state.fetching": "Fetching pages",

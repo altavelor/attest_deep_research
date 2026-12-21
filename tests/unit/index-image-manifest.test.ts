@@ -24,9 +24,39 @@ const entry = {
 };
 
 describe("image manifest format", () => {
-  it("round-trips entries through JSONL", () => {
-    const serialized = serializeImageManifest([entry]);
-    expect(parseImageManifest(serialized)).toEqual([entry]);
+  it("round-trips entries with their description and position through JSONL", () => {
+    const described = {
+      ...entry,
+      locator: "zip:word/media/image2.png",
+      description: "Sales chart above the table",
+      descriptionSource: "context" as const,
+      position: { kind: "offset" as const, at: 120 },
+    };
+    expect(parseImageManifest(serializeImageManifest([entry, described]))).toEqual([
+      entry,
+      described,
+    ]);
+  });
+
+  it("drops a malformed description or position without dropping the row", () => {
+    const stored = {
+      ...entry,
+      description: "x".repeat(400),
+      descriptionSource: "guess",
+      position: { kind: "offset", at: -1 },
+    };
+    const content = [
+      JSON.stringify(stored),
+      JSON.stringify({ ...entry, locator: "b", description: "Kept", descriptionSource: "alt" }),
+    ].join("\n");
+
+    expect(parseImageManifest(content)).toEqual([
+      entry,
+      { ...entry, locator: "b", description: "Kept", descriptionSource: "alt" },
+    ]);
+    expect(parseImageManifest(JSON.stringify({ ...stored, descriptionSource: "alt" }))).toEqual([
+      { ...entry, description: "x".repeat(300), descriptionSource: "alt" },
+    ]);
   });
 
   it("skips corrupt or invalid lines instead of failing the read", () => {
@@ -83,6 +113,7 @@ describe("index version migration state", () => {
 
   it("warns in chat for a legacy profile only", () => {
     expect(legacyIndexImageNotice({}, t)).toContain("full rebuild");
+    expect(legacyIndexImageNotice({ indexVersion: 1 }, t)).toContain("positions");
     expect(legacyIndexImageNotice({ indexVersion: REQUIRED_INDEX_VERSION }, t)).toBeNull();
     expect(legacyIndexImageNotice(undefined, t)).toBeNull();
   });
