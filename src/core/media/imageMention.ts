@@ -28,17 +28,24 @@ function isPublicSource(sourceUrl: string): boolean {
 }
 
 /**
- * Describes a registered image to the model with the attribution link the answer would show, or
- * returns undefined when the image has no description or its source address is not safe to repeat.
+ * Returns the attribution link a mention of the image would repeat, or undefined when the image
+ * has no description or its source address is not safe to repeat. Needs no handle, so a caller can
+ * decide before it registers anything.
  */
+export function mentionableSource(candidate: ImageCandidate): string | undefined {
+  if (!candidate.description || !candidate.descriptionSource) return undefined;
+  const sourceUrl = toAnswerImage(candidate)?.sourceUrl;
+  return sourceUrl && isPublicSource(sourceUrl) ? sourceUrl : undefined;
+}
+
+/** Describes a registered image to the model, or returns undefined when it cannot be mentioned. */
 export function toImageMention(
   imageId: string,
   candidate: ImageCandidate,
 ): ImageMention | undefined {
+  const sourceUrl = mentionableSource(candidate);
   const { description, descriptionSource, width, height } = candidate;
-  if (!description || !descriptionSource) return undefined;
-  const sourceUrl = toAnswerImage(candidate)?.sourceUrl;
-  if (!sourceUrl || !isPublicSource(sourceUrl)) return undefined;
+  if (!sourceUrl || !description || !descriptionSource) return undefined;
   return {
     imageId,
     description,

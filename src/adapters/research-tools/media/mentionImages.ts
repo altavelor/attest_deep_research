@@ -1,5 +1,6 @@
 import {
   imagesInRange,
+  mentionableSource,
   MAX_IMAGE_MENTIONS,
   toImageMention,
   type ImageCandidate,
@@ -10,8 +11,8 @@ import type { AnswerArtifactRegistry } from "./AnswerArtifactRegistry";
 
 /**
  * Registers the described images of a range of a page, or of the whole page without a range, and
- * returns what the model needs to pick one: a handle and a description. Only the images returned
- * are registered, so a page with hundreds of images does not crowd out the handles of the run.
+ * returns a handle and a description for each. An image that cannot be mentioned is skipped before
+ * it is registered, so a page with hundreds of images cannot crowd out the handles of the run.
  */
 export function mentionImages(
   artifacts: Pick<AnswerArtifactRegistry, "register"> | undefined,
@@ -23,7 +24,7 @@ export function mentionImages(
   const mentions: ImageMention[] = [];
   for (const candidate of range ? imagesInRange(candidates, range) : candidates) {
     if (mentions.length >= limit) break;
-    if (!candidate.description) continue;
+    if (!mentionableSource(candidate)) continue;
     const [entry] = artifacts.register([candidate]);
     const mention = entry && toImageMention(entry.handle, entry.candidate);
     if (mention) mentions.push(mention);

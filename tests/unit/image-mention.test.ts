@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { imagesOfPassages } from "@adapters/research-tools/web/pageSearchImages";
+import { registerFetchedPageImages } from "@adapters/research-tools/web/registeredPage";
 import { mentionImages } from "@adapters/research-tools/media/mentionImages";
 import { AnswerArtifactRegistry } from "@adapters/research-tools/media/AnswerArtifactRegistry";
-import { toImageMention, type ImageCandidate } from "@core/media";
+import { MAX_IMAGE_MENTIONS, toImageMention, type ImageCandidate } from "@core/media";
 
 const candidate = (id: string, overrides: Partial<ImageCandidate> = {}): ImageCandidate => ({
   id,
@@ -112,5 +113,23 @@ describe("image mentions", () => {
       "img_6",
     ]);
     expect(mentionImages(undefined, images, range)).toEqual([]);
+  });
+
+  it("registers nothing for images whose source cannot be repeated and at most eight on a fetched page", () => {
+    const artifacts = new AnswerArtifactRegistry();
+    artifacts.register(Array.from({ length: 60 }, (_, index) => candidate(`old${index}`)));
+    const hostile = Array.from({ length: 200 }, (_, index) =>
+      candidate(`page${index}`, { sourceUrl: "https://localhost/canonical" }),
+    );
+
+    expect(mentionImages(artifacts, hostile, undefined)).toEqual([]);
+    expect(artifacts.resolve("img_1")?.id).toBe("old0");
+    expect(artifacts.register([candidate("next")])[0].handle).toBe("img_61");
+
+    const fetched = registerFetchedPageImages(artifacts, hostile);
+
+    expect(fetched.images).toBeUndefined();
+    expect(fetched.imageIds).toHaveLength(MAX_IMAGE_MENTIONS);
+    expect(artifacts.resolve("img_10")?.id).toBe("old9");
   });
 });
