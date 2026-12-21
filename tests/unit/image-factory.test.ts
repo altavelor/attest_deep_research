@@ -269,6 +269,13 @@ describe("createPictureLoader", () => {
     const changed = await loader.load(page("Docs/scan.pdf", 3));
     const unsafe = await loader.load(page("../scan.pdf", 2));
     const unbuilt = await createPictureLoader(vault({}), downloader()).load(page("Docs/a.pdf", 2));
+    const web = await loader.load(
+      candidate({
+        origin: "page",
+        pageRender: { url: "https://docs.example.com/r.pdf", fileBytes: 900, page: 2 },
+      }),
+      { signal },
+    );
     const stopped = new AbortController();
     stopped.abort(new Error("stopped"));
     await expect(loader.load(page("Docs/scan.pdf", 2), { signal: stopped.signal })).rejects.toThrow(
@@ -294,7 +301,14 @@ describe("createPictureLoader", () => {
       message: "The PDF changed after its pages were listed.",
       retryable: false,
     });
-    expect(render).toHaveBeenCalledTimes(3);
+    expect(web).toMatchObject({ ok: true, bytes: new Uint8Array([5]) });
+    expect(render).toHaveBeenCalledTimes(4);
+    expect(render).toHaveBeenNthCalledWith(
+      3,
+      { kind: "web", url: "https://docs.example.com/r.pdf", fileBytes: 900 },
+      2,
+      { signal },
+    );
     for (const refused of [unsafe, unbuilt]) {
       expect(refused).toMatchObject({ ok: false, code: "image-download-failed" });
     }
