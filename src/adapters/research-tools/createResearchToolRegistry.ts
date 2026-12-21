@@ -74,6 +74,7 @@ export function createResearchToolRegistry(
       ? {
           ...options.pdfPages,
           artifacts,
+          run: { registered: new Set<string>(), failed: new Set<string>() },
           ...(options.images
             ? { pictures: { normalizer: options.images.normalizer, queue: options.images.queue } }
             : {}),

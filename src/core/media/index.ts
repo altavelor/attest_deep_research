@@ -81,11 +81,12 @@ export {
   flagPages,
   MAX_INSPECTED_PAGES,
   MAX_LISTED_PAGES,
+  MAX_PAGE_HANDLES_PER_RUN,
   PAGE_SIGN_LIMITS,
   replacementRatio,
 } from "./pageSigns";
 export type { PageFacts, PageSignReason } from "./pageSigns";
-export { pageRenderLocator, parsePageRenderLocator } from "./pageLocator";
+export { pageCandidateId, pageRenderLocator, parsePageRenderLocator } from "./pageLocator";
 export { fitPageToEdge } from "./pageRenderSize";
 
 export { imageQueryVariants, MAX_IMAGE_QUERY_CHARS } from "./imageQuery";

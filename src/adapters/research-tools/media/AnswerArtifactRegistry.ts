@@ -8,6 +8,7 @@ import {
   isAnswerArtifact,
   isSafeVaultImagePath,
   mentionableSource,
+  pageCandidateId,
   pageRenderLocator,
   toAnswerImage,
 } from "@core/media";
@@ -53,7 +54,8 @@ export class AnswerArtifactRegistry implements FigureRegistry {
   /**
    * Registers a rendered page of a vault PDF as an image and returns its handle, or an empty
    * string when the path or page is not one an answer may show or the registry is full of pinned
-   * handles. The candidate names the file by its vault path only.
+   * handles. A page of a file that changed since it was registered gets a new handle; the old one
+   * keeps the content it was registered at.
    */
   registerPage(
     source: { documentPath: string; contentHash?: string },
@@ -64,7 +66,7 @@ export class AnswerArtifactRegistry implements FigureRegistry {
     if (!Number.isInteger(page) || page < 1 || !isSafeVaultImagePath(documentPath)) return "";
     const locator = pageRenderLocator(page);
     const candidate: ImageCandidate = {
-      id: `vault:${documentPath}#${locator}`,
+      id: pageCandidateId(documentPath, page),
       origin: "document",
       vaultSource: { documentPath, locator, ...(contentHash ? { contentHash } : {}) },
       alt: `Page ${page} of ${label}`,
@@ -76,7 +78,7 @@ export class AnswerArtifactRegistry implements FigureRegistry {
     if (!mentionableSource(candidate)) return "";
     const known = this.handleByCandidateId.get(candidate.id);
     if (known && this.candidates.get(known)?.vaultSource?.contentHash !== contentHash) {
-      this.candidates.set(known, candidate);
+      this.handleByCandidateId.delete(candidate.id);
     }
     return this.register([candidate])[0]?.handle ?? "";
   }
@@ -105,7 +107,9 @@ export class AnswerArtifactRegistry implements FigureRegistry {
     for (const [handle, candidate] of this.candidates) {
       if (this.pinned.has(handle)) continue;
       this.candidates.delete(handle);
-      this.handleByCandidateId.delete(candidate.id);
+      if (this.handleByCandidateId.get(candidate.id) === handle) {
+        this.handleByCandidateId.delete(candidate.id);
+      }
       return true;
     }
     return false;

@@ -45,29 +45,44 @@ async function pictureOf(
 }
 
 /**
- * Renders and prepares the flagged pages the queue has room for, at most `perCall` of them, in
- * parallel, and queues them in page order. A page already in view is not rendered again and counts
- * as delivered; a page that fails or is refused by the queue is reported as not delivered.
+ * Renders and prepares flagged pages until `perCall` are ready or the pages run out, within the
+ * room the queue has left; each round renders the pages still missing in parallel, so a failed
+ * page does not take a slot from a later one. The ready pages are queued in page order. A page
+ * already in view is not rendered again and counts as delivered; `failed` marks a page that was
+ * tried and not delivered, because the render failed or the queue refused it.
  */
 export async function deliverPages(
   deps: PageDeliveryDeps,
   source: PdfPageSource,
   pages: ReadonlyArray<FlaggedPage>,
-): Promise<Array<{ page: number; delivered: boolean }>> {
+): Promise<Array<{ page: number; delivered: boolean; failed: boolean }>> {
   const delivered = new Set<number>();
+  const tried = new Set<number>();
   const fresh: FlaggedPage[] = [];
   for (const entry of pages) {
     if (deps.queue.view(entry.handle)) delivered.add(entry.page);
     else fresh.push(entry);
   }
   const room = Math.max(0, Math.min(deps.perCall, deps.queue.remaining));
-  const rendered = await Promise.all(
-    fresh
-      .slice(0, room)
-      .map(async (entry) => ({ entry, picture: await pictureOf(deps, source, entry) })),
-  );
-  const ready = rendered.flatMap(({ entry, picture }) => (picture ? [{ entry, picture }] : []));
+  const ready: Array<{ entry: FlaggedPage; picture: QueuedPicture }> = [];
+  let next = 0;
+  while (ready.length < room && next < fresh.length && !deps.signal?.aborted) {
+    const round = fresh.slice(next, next + room - ready.length);
+    next += round.length;
+    const rendered = await Promise.all(
+      round.map(async (entry) => ({ entry, picture: await pictureOf(deps, source, entry) })),
+    );
+    for (const { entry, picture } of rendered) {
+      tried.add(entry.page);
+      if (picture) ready.push({ entry, picture });
+    }
+  }
+  ready.sort((left, right) => left.entry.page - right.entry.page);
   const { accepted } = deps.queue.enqueue(ready.map(({ picture }) => picture));
   for (const { entry } of ready.slice(0, accepted)) delivered.add(entry.page);
-  return pages.map(({ page }) => ({ page, delivered: delivered.has(page) }));
+  return pages.map(({ page }) => ({
+    page,
+    delivered: delivered.has(page),
+    failed: tried.has(page) && !delivered.has(page),
+  }));
 }

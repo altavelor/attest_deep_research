@@ -18,6 +18,8 @@ export const MAX_INSPECTED_PAGES = 5000;
 
 export const MAX_LISTED_PAGES = 8;
 
+export const MAX_PAGE_HANDLES_PER_RUN = 24;
+
 function isUnreadable(codePoint: number): boolean {
   return (
     codePoint === 0xfffd ||

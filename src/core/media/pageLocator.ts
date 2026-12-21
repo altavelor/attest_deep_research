@@ -10,3 +10,8 @@ export function parsePageRenderLocator(locator: string): number | undefined {
   const match = RENDER_LOCATOR.exec(locator);
   return match ? Number.parseInt(match[1], 10) : undefined;
 }
+
+/** The candidate id of a rendered page of a vault document, as the registry keys it. */
+export function pageCandidateId(documentPath: string, page: number): string {
+  return `vault:${documentPath}#${pageRenderLocator(page)}`;
+}
