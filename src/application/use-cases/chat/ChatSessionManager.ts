@@ -34,6 +34,12 @@ import { deepResearchRejected } from "@core/research/deepResearch";
 import { normalizeStaleChats } from "./staleChatRecovery";
 import { terminalBudget } from "./terminalSave";
 import {
+  rewriteSession,
+  type RewriteOutcome,
+  type SessionAfter,
+  type SessionRewrite,
+} from "./chatSessionRewrite";
+import {
   createIdleSessionState,
   resolveRunInput,
   sessionStateFromSavedChat,
@@ -87,6 +93,8 @@ export class ChatSessionManager {
   private readonly deleting = new Set<string>();
   private readonly orphanedPages = new Set<string>();
   private readonly editingPlans = new Set<string>();
+  private readonly finishing = new Set<string>();
+  private readonly rewriting = new Set<string>();
   private queue: string[] = [];
   private readonly views = new Set<ChatSessionViewProbe>();
   private lastDisplayedSessionId: string | null = null;
@@ -215,7 +223,59 @@ export class ChatSessionManager {
     }
   }
 
+  rewriteSession(
+    sessionId: string,
+    rewrite: SessionRewrite,
+    after?: SessionAfter,
+  ): Promise<RewriteOutcome> {
+    return rewriteSession(
+      {
+        repository: this.options.repository,
+        getRuntime: (id) => this.sessions.get(id),
+        replaceRuntime: (id, runtime) => {
+          if (this.disposed) {
+            void runtime
+              .dispose()
+              .catch((error: unknown) => this.options.environment.logError?.(error));
+          } else {
+            this.sessions.set(id, runtime);
+          }
+        },
+        isBusy: (id) => this.sessionBusy(id),
+        persist: async (id) => {
+          const runtime = this.sessions.get(id);
+          if (runtime) await runtime.persist(this.saveInput(runtime.state));
+        },
+        settle: (chatId) => this.awaitPendingWrites(chatId),
+        createRuntime: (state) => new ChatSessionRuntime(state, this.runtimeHost()),
+        begin: (id) => this.rewriting.add(id),
+        end: (id) => this.rewriting.delete(id),
+        emit: (id, kind) => this.emit(id, kind),
+        logError: (error) => this.options.environment.logError?.(error),
+      },
+      sessionId,
+      rewrite,
+      after,
+    );
+  }
+
+  private sessionBusy(sessionId: string): boolean {
+    const state = this.getSession(sessionId);
+    return (
+      this.starting.has(sessionId) ||
+      this.editingPlans.has(sessionId) ||
+      this.rewriting.has(sessionId) ||
+      this.finishing.has(sessionId) ||
+      this.executions.has(sessionId) ||
+      this.slots.has(sessionId) ||
+      (state !== undefined &&
+        (isNonTerminalChatSessionStatus(state.status) ||
+          (state.chatId !== null && this.deleting.has(state.chatId))))
+    );
+  }
+
   private async persistSession(sessionId: string): Promise<void> {
+    if (this.rewriting.has(sessionId)) return;
     const runtime = this.sessions.get(sessionId);
     const state = runtime?.state;
     if (!runtime || !state || state.messages.length === 0) return;
@@ -255,6 +315,9 @@ export class ChatSessionManager {
 
   private planEditRefusal(sessionId: string, state: ChatSessionState): string | null {
     if (this.editingPlans.has(sessionId)) return "The plan is already being saved.";
+    if (this.rewriting.has(sessionId)) {
+      return "The plan cannot be edited while this chat is being rewritten.";
+    }
     if (state.chatId !== null && this.deleting.has(state.chatId)) {
       return "The plan cannot be edited while this chat is being deleted.";
     }
@@ -310,7 +373,12 @@ export class ChatSessionManager {
   canDeleteChat(chatId: string): boolean {
     if (this.deleting.has(chatId)) return false;
     const session = this.getSessionByChatId(chatId);
-    if (session && this.starting.has(session.sessionId)) return false;
+    if (
+      session &&
+      (this.starting.has(session.sessionId) || this.rewriting.has(session.sessionId))
+    ) {
+      return false;
+    }
     return !isNonTerminalChatSessionStatus(this.status(chatId));
   }
 
@@ -420,7 +488,8 @@ export class ChatSessionManager {
     if (
       isNonTerminalChatSessionStatus(state.status) ||
       this.starting.has(sessionId) ||
-      this.editingPlans.has(sessionId)
+      this.editingPlans.has(sessionId) ||
+      this.rewriting.has(sessionId)
     ) {
       return { started: false };
     }
@@ -632,62 +701,67 @@ export class ChatSessionManager {
     sessionId: string,
     result: { outcome: "completed" | "failed" | "interrupted"; error?: unknown },
   ): Promise<void> {
-    const runtime = this.sessions.get(sessionId);
-    if (!runtime) return;
-    const state = runtime.state;
-    const runId = state.activeRunId;
-    if (runId) runtime.fence(runId);
-    const closing = runId ? runtime.closeSubAgents(runId, result.outcome) : Promise.resolve();
-    const now = this.options.environment.now();
-    const completedAt = now.toISOString();
-    let failure: unknown;
+    this.finishing.add(sessionId);
+    try {
+      const runtime = this.sessions.get(sessionId);
+      if (!runtime) return;
+      const state = runtime.state;
+      const runId = state.activeRunId;
+      if (runId) runtime.fence(runId);
+      const closing = runId ? runtime.closeSubAgents(runId, result.outcome) : Promise.resolve();
+      const now = this.options.environment.now();
+      const completedAt = now.toISOString();
+      let failure: unknown;
 
-    if (result.outcome === "completed") {
-      state.status = "completed";
-      state.interruptionReason = null;
-      state.unreadCompletion = !this.isDisplayed(sessionId);
-    } else if (result.outcome === "failed") {
-      state.status = "failed";
-      failure = result.error;
-      state.messages = nextAssistantMessage(
-        interruptLastAssistantProgress(state.messages, now.getTime()),
-        toUserMessage(result.error),
-      );
-    } else {
-      state.status = "interrupted";
-      state.interruptionReason = state.interruptionReason ?? "user";
-      state.messages = interruptLastAssistantProgress(state.messages, now.getTime());
-      state.unreadCompletion = !this.isDisplayed(sessionId);
-    }
-
-    state.completedAt = completedAt;
-    state.activeRunId = null;
-    state.progressLabel = null;
-    state.researchActivity = null;
-    this.pending.delete(sessionId);
-
-    if (!runId) this.publishTerminal(sessionId);
-    if (runId) {
-      const budget = terminalBudget();
-      await budget.within(closing);
-      this.publishTerminal(sessionId);
-      const saving = runtime.persist({
-        ...this.saveInput(state),
-        unreadCompletion: state.unreadCompletion,
-        lastRun: this.terminalRunState(state, runId, completedAt),
-      });
-      const outcome = await budget.within(saving);
-      budget.cancel();
-      if (outcome.status === "failed") {
-        this.options.environment.logError?.(outcome.error);
-        failure = failure ?? outcome.error;
-      } else if (outcome.status === "timeout") {
-        saving.catch((error: unknown) => this.options.environment.logError?.(error));
+      if (result.outcome === "completed") {
+        state.status = "completed";
+        state.interruptionReason = null;
+        state.unreadCompletion = !this.isDisplayed(sessionId);
+      } else if (result.outcome === "failed") {
+        state.status = "failed";
+        failure = result.error;
+        state.messages = nextAssistantMessage(
+          interruptLastAssistantProgress(state.messages, now.getTime()),
+          toUserMessage(result.error),
+        );
+      } else {
+        state.status = "interrupted";
+        state.interruptionReason = state.interruptionReason ?? "user";
+        state.messages = interruptLastAssistantProgress(state.messages, now.getTime());
+        state.unreadCompletion = !this.isDisplayed(sessionId);
       }
-    }
 
-    if (failure !== undefined) this.emitError(sessionId, failure);
-    this.releaseSlot(sessionId, runId);
+      state.completedAt = completedAt;
+      state.activeRunId = null;
+      state.progressLabel = null;
+      state.researchActivity = null;
+      this.pending.delete(sessionId);
+
+      if (!runId) this.publishTerminal(sessionId);
+      if (runId) {
+        const budget = terminalBudget();
+        await budget.within(closing);
+        this.publishTerminal(sessionId);
+        const saving = runtime.persist({
+          ...this.saveInput(state),
+          unreadCompletion: state.unreadCompletion,
+          lastRun: this.terminalRunState(state, runId, completedAt),
+        });
+        const outcome = await budget.within(saving);
+        budget.cancel();
+        if (outcome.status === "failed") {
+          this.options.environment.logError?.(outcome.error);
+          failure = failure ?? outcome.error;
+        } else if (outcome.status === "timeout") {
+          saving.catch((error: unknown) => this.options.environment.logError?.(error));
+        }
+      }
+
+      if (failure !== undefined) this.emitError(sessionId, failure);
+      this.releaseSlot(sessionId, runId);
+    } finally {
+      this.finishing.delete(sessionId);
+    }
   }
 
   private publishTerminal(sessionId: string): void {
