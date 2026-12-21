@@ -150,7 +150,7 @@ export class WebPageFetcher {
         };
       }
 
-      const pdfContentType = isPdfPageContentType(contentType);
+      const pdfContentType = isPdfPageContentType(contentType) || contentType.startsWith("image/");
       let body: Awaited<ReturnType<typeof readBoundedBody>>;
       try {
         body = await readBoundedBody(

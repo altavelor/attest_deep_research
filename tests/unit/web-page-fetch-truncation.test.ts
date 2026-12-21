@@ -158,6 +158,25 @@ describe("WebPageFetcher size handling for binary documents", () => {
     });
   });
 
+  it("returns an image as bytes without decoding text and never truncates it", async () => {
+    const accept = (contentType: string) => contentType === "image/png";
+    const { fetcher } = fetcherFor([new Uint8Array(4_000), new Uint8Array(4_000)], "image/png");
+
+    const whole = await fetcher.fetch("https://example.com/a.png", {}, accept, true);
+    expect(whole).toMatchObject({ ok: true, rawText: "", byteLength: 8_000, truncated: false });
+
+    const capped = await fetcher.fetch(
+      "https://example.com/a.png",
+      { maxResponseBytes: 5_000 },
+      accept,
+      true,
+    );
+    expect(capped).toMatchObject({
+      ok: false,
+      result: { error: { code: "web-fetch-response-too-large" } },
+    });
+  });
+
   it("still refuses a document whose content-length exceeds the limit", async () => {
     const { fetcher, requestPage } = fetcherFor(
       [new Uint8Array(10)],
