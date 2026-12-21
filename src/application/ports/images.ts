@@ -123,12 +123,15 @@ export interface PageRenderer {
     page: number,
     options?: { maxEdge?: number; signal?: AbortSignal },
   ): Promise<PageRenderResult>;
+  /** Drops the rendered pages a run kept, once the run is over. */
+  release?(): void;
 }
 
 /** `contentHash` is the fingerprint the pages were read at, which a render of them must match. */
 export interface PdfPageInspector {
   inspect(
     path: string,
+    options?: { signal?: AbortSignal },
   ): Promise<{ pages: number; facts: PageFacts[]; contentHash?: string } | undefined>;
 }
 

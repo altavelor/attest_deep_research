@@ -87,9 +87,10 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
   ): AsyncGenerator<ResearchStreamEvent, ResearchStrategyOutcome> {
     yield { type: "status", message: "Synthesizing answer..." };
     const liveEvents = createAsyncEventChannel<ResearchStreamEvent>();
-    const thinkingPromise = this.run(ctx, (event) => liveEvents.push(event)).finally(() =>
-      liveEvents.close(),
-    );
+    const thinkingPromise = this.run(ctx, (event) => liveEvents.push(event)).finally(() => {
+      liveEvents.close();
+      this.deps.pdfPages?.renderer.release?.();
+    });
     for await (const event of liveEvents) yield event;
     const thinking = await thinkingPromise;
     if (thinking.result.ok) {

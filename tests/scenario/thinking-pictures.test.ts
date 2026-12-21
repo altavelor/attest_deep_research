@@ -164,5 +164,6 @@ describe("Thinking run with pictures", () => {
       ),
     ).toEqual({ format: "jpeg", data: new Uint8Array([2]) });
     expect(JSON.stringify([complete.answer, events])).not.toContain(PICTURE_BASE64);
+    expect(pdf.renderer.release).toHaveBeenCalledOnce();
   });
 });

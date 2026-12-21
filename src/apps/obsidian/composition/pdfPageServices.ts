@@ -24,31 +24,49 @@ export function createPdfPageInspector(ctx: CompositionContext): PdfPageInspecto
   const limit =
     ctx.isMobile === true ? PDF_RENDER_LIMITS.mobileFileBytes : PDF_RENDER_LIMITS.desktopFileBytes;
   const kept = new Map<string, { fingerprint: string; inspection: Inspection }>();
+  const inFlight = new Map<string, Promise<Inspection | undefined>>();
+
+  const read = async (
+    path: string,
+    file: TFile,
+    fingerprint: string,
+  ): Promise<Inspection | undefined> => {
+    let facts: PageFacts[];
+    try {
+      const data = await ctx.app.vault.readBinary(file);
+      if (data.byteLength !== file.stat.size) return undefined;
+      facts = await extractor.inspectPages({
+        path,
+        data,
+        modifiedTime: file.stat.mtime,
+        size: file.stat.size,
+      });
+    } catch {
+      return undefined;
+    }
+    const inspection = { pages: facts.length, facts, contentHash: fingerprint };
+    kept.delete(path);
+    kept.set(path, { fingerprint, inspection });
+    while (kept.size > KEPT_INSPECTIONS) kept.delete(kept.keys().next().value!);
+    return inspection;
+  };
+
   return {
-    async inspect(path) {
+    async inspect(path, options) {
+      if (options?.signal?.aborted) return undefined;
       if (!isSafeVaultImagePath(path) || !/\.pdf$/i.test(path)) return undefined;
       const file = ctx.app.vault.getAbstractFileByPath(path);
       if (!(file instanceof TFile) || file.stat.size > limit) return undefined;
       const fingerprint = vaultFileFingerprint(file.stat.size, file.stat.mtime);
       const known = kept.get(path);
       if (known?.fingerprint === fingerprint) return known.inspection;
-      let facts: PageFacts[];
-      try {
-        const data = await ctx.app.vault.readBinary(file);
-        facts = await extractor.inspectPages({
-          path,
-          data,
-          modifiedTime: file.stat.mtime,
-          size: file.stat.size,
-        });
-      } catch {
-        return undefined;
+      const key = `${path}|${fingerprint}`;
+      let pending = inFlight.get(key);
+      if (!pending) {
+        pending = read(path, file, fingerprint).finally(() => inFlight.delete(key));
+        inFlight.set(key, pending);
       }
-      const inspection = { pages: facts.length, facts, contentHash: fingerprint };
-      kept.delete(path);
-      kept.set(path, { fingerprint, inspection });
-      while (kept.size > KEPT_INSPECTIONS) kept.delete(kept.keys().next().value!);
-      return inspection;
+      return pending;
     },
   };
 }

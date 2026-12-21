@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 
-import type { PageRenderResult, PdfPageInspector, PageRenderer } from "@application/ports";
+import type { PageRenderResult, PdfPageInspector } from "@application/ports";
 import type { PageFacts } from "@core/media";
 
 export const PAGE_FINGERPRINT = "stat:100:1";
@@ -16,8 +16,9 @@ export function pageFactsOf(pages: number, empty: readonly number[] = []): PageF
 
 /** A renderer that draws every page except the failing ones, and an inspector over the given facts. */
 export function fakePdfPages(facts: PageFacts[], failing: readonly number[] = []) {
-  const renderer: PageRenderer & { render: ReturnType<typeof vi.fn> } = {
-    render: vi.fn(async (_source, page: number): Promise<PageRenderResult> =>
+  const renderer = {
+    release: vi.fn(),
+    render: vi.fn(async (_source: unknown, page: number): Promise<PageRenderResult> =>
       failing.includes(page)
         ? { ok: false, code: "page-render-failed", message: "The page could not be rendered." }
         : { ok: true, bytes: new Uint8Array([page]), format: "jpeg", width: 600, height: 800 },
@@ -31,4 +32,9 @@ export function fakePdfPages(facts: PageFacts[], failing: readonly number[] = []
     })),
   };
   return { renderer, inspector };
+}
+
+/** The per-run page state a listing keeps. */
+export function pdfRun() {
+  return { registered: new Set<string>(), failed: new Set<string>() };
 }
