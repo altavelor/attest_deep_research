@@ -26,6 +26,7 @@ import { toUserMessage } from "@core/errors";
 import type { SubAgentInspectionPort } from "@application/ports/subAgent";
 import { checkPlanReplacementAdmission } from "@application/use-cases/research/deep-research";
 import { chatSaveInput } from "./chatSaveInput";
+import { adoptSessionImages, deleteOwnerImages, readSessionImage } from "./chatImageLifecycle";
 import { deleteAllChats, type DeleteAllChatsResult } from "./deleteAllChats";
 import { ensureBaseline, recordCompaction, recordSettingsChange } from "./chatJournal";
 import { ChatSessionRuntime, type ChatSessionRuntimeHost } from "./ChatSessionRuntime";
@@ -166,6 +167,12 @@ export class ChatSessionManager {
     const runtime = this.sessions.get(sessionId);
     this.sessions.delete(sessionId);
     void runtime?.dispose().catch((error: unknown) => this.options.environment.logError?.(error));
+    void deleteOwnerImages(this.options.environment, { kind: "pending", sessionId });
+  }
+
+  /** Reads a picture the chat of a session stored, or undefined when it is gone or unreadable. */
+  readChatImage(sessionId: string, id: string) {
+    return readSessionImage(this.options.environment, this.sessions.get(sessionId)?.state, id);
   }
 
   update(
@@ -345,9 +352,14 @@ export class ChatSessionManager {
   }
 
   private async deleteWebPages(chatId: string): Promise<boolean> {
+    const imagesGone = await deleteOwnerImages(this.options.environment, {
+      kind: "chat",
+      id: chatId,
+    });
     try {
       await this.options.environment.webPages?.delete(chatId);
-      this.orphanedPages.delete(chatId);
+      if (imagesGone) this.orphanedPages.delete(chatId);
+      else this.orphanedPages.add(chatId);
       return true;
     } catch (error) {
       this.orphanedPages.add(chatId);
@@ -471,6 +483,7 @@ export class ChatSessionManager {
         lastRun: { runId, startedAt, status },
       });
       if (state.chatId === null) throw new Error("The chat was not saved before its run started.");
+      await adoptSessionImages(this.options.environment, sessionId, state.chatId);
     } catch (error) {
       state.diagnosticJournal = journalBeforeRun;
       this.starting.delete(sessionId);

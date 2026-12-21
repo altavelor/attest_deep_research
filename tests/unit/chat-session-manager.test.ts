@@ -9,7 +9,7 @@ import type { ResearchAnswer } from "@core/answer";
 import type { SaveChatInput, SavedChat, SavedChatSettings } from "@core/chat/savedChat";
 import { MAX_CONCURRENT_CHAT_SESSIONS } from "@core/chat/chatSession";
 import { settingsValues } from "@core/chat/diagnosticsSettings";
-import { createTestSessionManager } from "../support/chatSessions";
+import { createTestSessionManager, type TestSessionManagerOptions } from "../support/chatSessions";
 import { settle } from "../support/async";
 import { webEvidenceId } from "@application/sources";
 import { fakeChatWebPages } from "../support/chatWebPagesFake";
@@ -42,6 +42,19 @@ function request(question: string): ChatRunRequest {
     includeActiveFile: false,
     includeContextDiagnostics: false,
     modelLabel: "Model Label",
+  };
+}
+
+type TestChatImages = NonNullable<TestSessionManagerOptions["chatImages"]>;
+
+function chatImageStore(overrides: Partial<TestChatImages>): TestChatImages {
+  return {
+    save: vi.fn(async () => true),
+    read: vi.fn(async () => undefined),
+    adopt: vi.fn(async () => undefined),
+    delete: vi.fn(async () => undefined),
+    size: vi.fn(async () => 0),
+    ...overrides,
   };
 }
 
@@ -582,6 +595,84 @@ describe("chat session manager deletion guard", () => {
     expect(await repository.loadChat(chatId)).toBeNull();
     expect(deletePages).toHaveBeenCalledExactlyOnceWith(chatId);
     expect(logError).toHaveBeenCalledWith(storageError);
+  });
+
+  it("deletes the pictures of a chat with it, keeps deleting when that fails and retries it with the next delete of all chats", async () => {
+    const logError = vi.fn();
+    const failure = new Error("Cannot delete the pictures.");
+    const remove = vi.fn(async (_owner: unknown) => {
+      if (remove.mock.calls.length === 1) throw failure;
+    });
+    const { manager, repository } = createTestSessionManager({
+      logError,
+      chatImages: chatImageStore({ delete: remove }),
+    });
+    await repository.saveChat({
+      id: "chat-a",
+      title: "chat-a",
+      createdAt: "2026-06-01T09:00:00.000Z",
+      updatedAt: "2026-06-01T10:00:00.000Z",
+      messages: [],
+      lastAnswer: null,
+      attachedContextPaths: [],
+      chatSettings: settings,
+      unreadCompletion: false,
+    });
+
+    await manager.deleteChat("chat-a");
+    expect(await repository.loadChat("chat-a")).toBeNull();
+    expect(remove).toHaveBeenLastCalledWith({ kind: "chat", id: "chat-a" });
+    expect(logError).toHaveBeenCalledWith(failure);
+
+    await manager.deleteAllChats();
+    expect(remove).toHaveBeenCalledTimes(2);
+    expect(remove).toHaveBeenLastCalledWith({ kind: "chat", id: "chat-a" });
+    await manager.deleteAllChats();
+    expect(remove).toHaveBeenCalledTimes(2);
+  });
+
+  it("moves the pictures of a new chat to it before its run begins, deletes those of a discarded session and reads a chat's pictures by its owner", async () => {
+    const order: string[] = [];
+    const gated = createGatedService();
+    const adopt = vi.fn(async () => {
+      order.push("adopt");
+    });
+    const remove = vi.fn(async () => undefined);
+    const logError = vi.fn();
+    const read = vi.fn(async () => ({
+      bytes: new Uint8Array([1]),
+      mimeType: "image/png" as const,
+    }));
+    const { manager } = createTestSessionManager({
+      logError,
+      createResearchService: () => {
+        order.push("run");
+        return gated.service();
+      },
+      chatImages: chatImageStore({ adopt, delete: remove, read }),
+    });
+
+    const discarded = newSession(manager);
+    manager.discardSession(discarded.sessionId);
+    expect(remove).toHaveBeenCalledWith({ kind: "pending", sessionId: discarded.sessionId });
+
+    const session = newSession(manager);
+    await manager.readChatImage(session.sessionId, "one");
+    expect(read).toHaveBeenLastCalledWith({ kind: "pending", sessionId: session.sessionId }, "one");
+    await manager.start(session.sessionId, request("Question?"));
+    await settle();
+    await manager.readChatImage(session.sessionId, "one");
+
+    expect(adopt).toHaveBeenCalledExactlyOnceWith(session.sessionId, session.chatId);
+    expect(order).toEqual(["adopt", "run"]);
+    expect(read).toHaveBeenLastCalledWith({ kind: "chat", id: session.chatId }, "one");
+    expect(await manager.readChatImage("missing", "one")).toBeUndefined();
+
+    const failure = new Error("disk full");
+    adopt.mockRejectedValueOnce(failure);
+    const second = newSession(manager);
+    expect(await manager.start(second.sessionId, request("Again?"))).toEqual({ started: true });
+    expect(logError).toHaveBeenCalledWith(failure);
   });
 
   it("deletes every saved chat except a running one and counts storage failures", async () => {
