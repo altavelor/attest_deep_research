@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { createResearchToolRegistry } from "@adapters/research-tools";
 import type { ChatToolDefinition } from "@core/agent";
+import { ImageDeliveryQueue } from "@application/research";
 import { mapSourcesContext } from "../../support/mapSourcesFakes";
 import { fakeParentRun } from "../../support/subAgentSessions";
 
@@ -40,6 +41,12 @@ function allToolDefinitions(): ChatToolDefinition[] {
       vaultWriter: { write: async () => {} },
       imageSearch: { enabledImageSources: () => [{}] },
       documentImages: async () => [],
+      images: {
+        queue: new ImageDeliveryQueue(1),
+        loader: { load: async () => ({ ok: false, code: "image-download-failed" }) },
+        normalizer: { prepare: async () => ({ ok: false, code: "image-undecodable" }) },
+        downloader: { download: async () => ({ ok: false, code: "image-download-failed" }) },
+      },
       availability: {
         searchMode: "indexAndWeb",
         noteAccess: true,

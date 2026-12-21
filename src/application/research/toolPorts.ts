@@ -5,7 +5,9 @@ import type {
   DocumentImageLookup,
   FigureRegistry,
   ImageSearchRegistry,
+  PictureServices,
 } from "@application/ports/images";
+import type { ImageDeliveryQueue } from "./ImageDeliveryQueue";
 import type { ImageCandidate } from "@core/media";
 import type { VaultWriter } from "@application/ports/vault";
 import type { SubAgentDelegator, SubAgentParentRun } from "@application/ports/subAgent";
@@ -91,6 +93,8 @@ export interface ResearchToolsetOptions {
   imageSearch?: ImageSearchRegistry;
 
   documentImages?: DocumentImageLookup;
+
+  images?: PictureServices & { queue: ImageDeliveryQueue };
 }
 
 export type { ArtifactSnapshotProvider } from "@application/ports/images";

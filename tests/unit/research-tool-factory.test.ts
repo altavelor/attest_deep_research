@@ -4,6 +4,24 @@ import type { ImageCandidate } from "@core/media";
 import { ChatWebPages, SearchProvider, VaultWriter } from "@application/ports";
 import { fakeParentRun, recordingDelegator } from "../support/subAgentSessions";
 import { mapSourcesContext } from "../support/mapSourcesFakes";
+import { ImageDeliveryQueue } from "@application/research";
+
+function picturesFake() {
+  const loader = {
+    load: vi.fn(async () => ({
+      ok: false as const,
+      code: "image-download-failed" as const,
+      message: "no",
+      retryable: false,
+    })),
+  };
+  return {
+    queue: new ImageDeliveryQueue(4),
+    loader,
+    normalizer: { prepare: vi.fn() },
+    downloader: { download: vi.fn() },
+  };
+}
 
 describe("createResearchToolRegistry", () => {
   it("creates only explicitly permitted tools and a fresh answer-scoped registry", () => {
@@ -175,6 +193,7 @@ describe("createResearchToolRegistry", () => {
         webProviderAvailable: true,
       },
       documentImages: vi.fn(async () => []),
+      images: picturesFake(),
       searchProvider: {
         search: vi.fn(),
         fetchPage: vi.fn().mockResolvedValue({
@@ -204,7 +223,14 @@ describe("createResearchToolRegistry", () => {
     });
 
     expect
-      .soft(created.tools.definitions(["search_images", "present_image_gallery", "present_chart"]))
+      .soft(
+        created.tools.definitions([
+          "search_images",
+          "present_image_gallery",
+          "present_chart",
+          "fetch_images",
+        ]),
+      )
       .toEqual([]);
     expect(result).toMatchObject({ ok: true, value: { content } });
     if (result.ok) expect(result.value).not.toHaveProperty("imageIds");
@@ -235,6 +261,49 @@ describe("createResearchToolRegistry", () => {
 
     expect(names([])).not.toContain("search_images");
     expect(names([{}])).toContain("search_images");
+  });
+
+  it("offers fetch_images only with picture services and takes addresses only where the web is open", async () => {
+    const build = (searchMode: "none" | "webOnly", images?: ReturnType<typeof picturesFake>) =>
+      createResearchToolRegistry({
+        availability: {
+          searchMode,
+          noteAccess: true,
+          activeFileAccess: false,
+          noteMutationAccess: false,
+          retrieverAvailable: false,
+          webProviderAvailable: searchMode === "webOnly",
+        },
+        noteTools: {
+          setCitationProvider: vi.fn(),
+          definitions: () => [],
+          mutationEnabled: () => false,
+          execute: vi.fn(),
+        },
+        ...(searchMode === "webOnly" ? { searchProvider: { search: vi.fn() } } : {}),
+        ...(images ? { images } : {}),
+      });
+    const call = (created: ReturnType<typeof build>) =>
+      created.tools.execute({
+        id: "view",
+        name: "fetch_images",
+        arguments: { urls: ["https://images.example.org/a.png"] },
+      });
+    const closed = picturesFake();
+    const open = picturesFake();
+
+    expect(build("none").tools.has("fetch_images")).toBe(false);
+    expect(await call(build("none", closed))).toMatchObject({
+      ok: true,
+      value: { failed: [{ code: "image-url-not-allowed" }] },
+    });
+    expect(await call(build("webOnly", open))).toMatchObject({
+      ok: true,
+      value: { failed: [{ code: "image-download-failed" }] },
+    });
+    expect([closed.loader.load.mock.calls.length, open.loader.load.mock.calls.length]).toEqual([
+      0, 1,
+    ]);
   });
 
   it("lists vault images in note and index results only while answer media is on", async () => {
