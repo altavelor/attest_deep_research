@@ -102,6 +102,7 @@ export class WebSource implements DataSource {
         evidence: this.evidence,
         webPages: this.webPages,
         hosts: this.pageHosts,
+        ...(this.artifacts ? { artifacts: this.artifacts } : {}),
       };
       tools.push(new FindInPagesTool(pageSearch), new ReadPageRangeTool(pageSearch));
     }

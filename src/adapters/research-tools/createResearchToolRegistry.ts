@@ -89,6 +89,7 @@ export function createResearchToolRegistry(
     const ownsPage = (reference: string) => pageRetriever.ownsReference(reference);
     pages = {
       ...reads,
+      ...(answerMedia ? { artifacts } : {}),
       set: indexed.set,
       ...(vault ? { vault: { retriever: vault, ownsPage } } : {}),
     };

@@ -1,21 +1,34 @@
+import { AnswerArtifactRegistry } from "@adapters/research-tools/media/AnswerArtifactRegistry";
 import { RagSource } from "@adapters/research-tools/index/RagSource";
 import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
 import type { ResearchRetriever } from "@application/contracts";
 import { compositeRetriever } from "@application/research";
 import { webEvidenceId } from "@application/sources";
 import { executeTool } from "@core/agent";
+import { IMAGE_LISTING_NOTE, type ImageCandidate } from "@core/media";
 import { MAX_PAGE_EVIDENCE_CHARS } from "@core/web";
 import { markdownSource, retrieved } from "../support/factories";
 import { indexedPages, paragraphs, runTool } from "../support/indexedPages";
 
 const A = "https://example.com/a";
 
-async function pageTools(text: string, withVault = false, chunkSize?: number) {
+async function pageTools(
+  text: string,
+  withVault = false,
+  chunkSize?: number,
+  images?: ImageCandidate[],
+) {
   const run = await indexedPages({ [A]: text }, chunkSize ? { chunkSize } : {});
+  if (images) await run.save(A, text, { images });
   const tools = new RagSource({
     retriever: run.retriever,
     evidence: run.evidence,
-    pages: { ...run.pages, set: "full", ...(withVault ? { vault: vaultOf(run) } : {}) },
+    pages: {
+      ...run.pages,
+      ...(images ? { artifacts: new AnswerArtifactRegistry() } : {}),
+      set: "full",
+      ...(withVault ? { vault: vaultOf(run) } : {}),
+    },
   }).tools();
   const cited = () => run.evidence.snapshot().evidence[0]?.text ?? "";
   return { ...run, tools, cited, run: runTool.bind(null, tools) };
@@ -157,6 +170,49 @@ describe("index tools over web pages", () => {
     expect(found.value.items[0]).toMatchObject({ evidenceId: webEvidenceId(A) });
     expect(found.value.items[0]).not.toHaveProperty("passage");
     expect(page.cited()).toContain("Entry 2 lorem");
+  });
+
+  it("lists the images inside the text a read or a find returns, not those past a cut", async () => {
+    const text = paragraphs(400);
+    const at = (reference: string) => text.indexOf(reference) + 3;
+    const figure = (id: string, position: number): ImageCandidate => ({
+      id,
+      origin: "page",
+      fullUrl: `https://example.com/${id}.png`,
+      alt: id,
+      sourceUrl: A,
+      sourceLabel: "Page",
+      description: `Picture ${id}`,
+      descriptionSource: "alt",
+      position: { kind: "offset", at: position },
+    });
+    const images = [
+      figure("first", 10),
+      figure("near", at("Entry 14 ")),
+      figure("far", at("Entry 300 ")),
+    ];
+    const page = await pageTools(text, false, undefined, images);
+    const names = (result: { value?: any }) => result.value.images?.map((i: any) => i.description);
+
+    const found = await page.run("find_in_index", { pattern: "Entry 14 lorem", mode: "literal" });
+    const chunk = await page.run("read_index_chunk", {
+      chunkId: (await page.fragments(A))[14]!.id,
+    });
+    const narrow = await pageTools(text, false, undefined, images);
+    await withRoom(narrow, text, 300);
+    const [first] = await narrow.fragments(A);
+    const cut = await narrow.run("read_index_section", { chunkId: first!.id, maxChars: 1_000 });
+
+    expect(names(found)).toEqual(["Picture near"]);
+    expect(names(chunk)).toEqual(["Picture near"]);
+    expect(cut.value.section.chunks[0].text.length).toBeLessThan(at("Entry 14 "));
+    expect(names(cut)).toEqual(["Picture first"]);
+    expect(
+      page.tools
+        .filter((tool) => tool.definition.function.description.includes(IMAGE_LISTING_NOTE))
+        .map((tool) => tool.definition.function.name)
+        .sort(),
+    ).toEqual(["find_in_index", "read_index_chunk", "read_index_section", "search_index"]);
   });
 
   it("keeps the named fragment of a neighbour read when the room is partly used", async () => {

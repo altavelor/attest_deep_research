@@ -1,4 +1,5 @@
 import { RunChatWebPages } from "@adapters/chat-web";
+import { AnswerArtifactRegistry } from "@adapters/research-tools/media/AnswerArtifactRegistry";
 import { webEvidenceId } from "@application/sources";
 import {
   ResearchEvidenceRegistry,
@@ -11,6 +12,7 @@ import { WebFetchResearchTool } from "@adapters/research-tools/web/WebFetchResea
 import { WebFetchSectionTool } from "@adapters/research-tools/web/WebFetchSectionTool";
 import type { ChatWebPages, SearchProvider } from "@application/ports";
 import { executeTool, type Tool } from "@core/agent";
+import { MAX_IMAGE_MENTIONS, type ImageCandidate } from "@core/media";
 import {
   MAX_BATCH_OUTPUT_CHARS,
   MIN_BATCH_OUTPUT_CHARS,
@@ -690,4 +692,56 @@ it("finds a phrase of a page the run itself read and keeps it within the allowed
     value: { matches: expect.arrayContaining([expect.objectContaining({ url: URL })]) },
   });
   expect(run.evidence.snapshot().evidence[0]!.text.startsWith("# Regulation")).toBe(true);
+});
+
+it("lists the described images of a found or read range, each once and at most eight", async () => {
+  const store = fakeChatWebPages();
+  const run = session(store, "images");
+  const artifacts = new AnswerArtifactRegistry();
+  const text = `${"filler text ".repeat(300)}${DEEP} ${"filler text ".repeat(300)}`;
+  const match = text.indexOf(DEEP);
+  const figure = (at: number): ImageCandidate => ({
+    id: `image-${at}`,
+    origin: "page",
+    fullUrl: `https://example.com/${at}.png`,
+    alt: "",
+    sourceUrl: URL,
+    sourceLabel: "Reg",
+    description: `Picture at ${at}`,
+    descriptionSource: "context",
+    position: { kind: "offset", at },
+  });
+  const crowded = Array.from({ length: 12 }, (_, index) => figure(index * 20));
+  await store.save({
+    evidenceId: webEvidenceId(URL),
+    url: URL,
+    finalUrl: URL,
+    title: "Reg",
+    snippet: "",
+    contentType: "text/html",
+    version: "v",
+    truncated: false,
+    status: "read",
+    text,
+    images: [...crowded, figure(match + 5), figure(text.length - 10)],
+  });
+  const { resultId } = run.register();
+  const deps = { evidence: run.evidence, webPages: store, artifacts };
+
+  const read = await run.call(new ReadPageRangeTool(deps), "read_page_range", {
+    resultId,
+    offset: 0,
+    length: 400,
+  });
+  const found = await run.call(new FindInPagesTool(deps), "find_in_pages", {
+    query: "Article 53(2)",
+    mode: "literal",
+  });
+
+  const listed = (result: { ok: boolean; value?: unknown }) =>
+    ((result.value as { images?: Array<{ description: string }> }).images ?? []).map(
+      (image) => image.description,
+    );
+  expect(listed(read)).toEqual(crowded.slice(0, MAX_IMAGE_MENTIONS).map((i) => i.description!));
+  expect(listed(found)).toEqual([`Picture at ${match + 5}`]);
 });
