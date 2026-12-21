@@ -109,9 +109,9 @@ function readWebpDimensions(data: Uint8Array): ImageDimensions | undefined {
 
   const chunk = String.fromCharCode(data[12], data[13], data[14], data[15]);
   if (chunk === "VP8 ") {
-    const width = u16le(data, 26);
-    const height = u16le(data, 28);
-    return width && height ? { width: width & 0x3fff, height: height & 0x3fff } : undefined;
+    const width = (u16le(data, 26) ?? 0) & 0x3fff;
+    const height = (u16le(data, 28) ?? 0) & 0x3fff;
+    return width && height ? { width, height } : undefined;
   }
   if (chunk === "VP8L") {
     if (data.length < 25) return undefined;
