@@ -86,9 +86,15 @@ export function stableId(value: string): string {
 }
 
 export function normalizeText(value: string): string {
-  return value
-    .replace(/\r\n/g, "\n")
-    .replace(/[ \t]+\n/g, "\n")
+  const lines = value.replace(/\r\n/g, "\n").split("\n");
+  for (let index = 0; index < lines.length - 1; index += 1) {
+    const line = lines[index];
+    let end = line.length;
+    while (end > 0 && (line[end - 1] === " " || line[end - 1] === "\t")) end -= 1;
+    if (end < line.length) lines[index] = line.slice(0, end);
+  }
+  return lines
+    .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }

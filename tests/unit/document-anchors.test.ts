@@ -98,6 +98,11 @@ describe("document text anchors", () => {
     );
   });
 
+  it("cleans text the same way for a huge run of blanks and for line endings", () => {
+    expect(normalizeText(`${" ".repeat(1_000_000)}word`)).toBe("word");
+    expect(normalizeText("a \t\r\nb\n\n\n\nc  \nd \t")).toBe("a\nb\n\nc\nd");
+  });
+
   it("stops noting images at the per-document guard", () => {
     const docx = docxTextWithAnchors(
       paragraph(drawing("rId1")).repeat(maxRefsPerDocument + 1) + paragraph(run("end")),
