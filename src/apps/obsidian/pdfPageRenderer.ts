@@ -18,6 +18,8 @@ export const PDF_RENDER_LIMITS = {
   cachedPages: 3,
   jpegQuality: 0.85,
   timeoutMs: 30_000,
+  timedOutDocuments: 16,
+  abandonedRenders: 3,
 } as const;
 
 export interface PdfRenderPage {
@@ -74,6 +76,9 @@ function failure(
 }
 
 const CANCELLED = "Rendering the page was cancelled.";
+const TIMED_OUT = "The page took too long to render.";
+const REFUSED_AFTER_TIMEOUT = "This PDF took too long to render earlier, so it is not drawn again.";
+const REFUSED_WHILE_BUSY = "Earlier renders are still being stopped; try again later.";
 
 async function quietly(action: () => unknown): Promise<void> {
   try {
@@ -87,11 +92,14 @@ async function quietly(action: () => unknown): Promise<void> {
  * Draws pages of vault PDFs one at a time through pdf.js, so a run holds one document in memory.
  * It refuses a file that changed since the page was listed, bounds the picture by the pixel limit
  * and the render by a deadline, keeps the last few pages and frees the canvas and document on
- * every path.
+ * every path. A document whose render hit the deadline is remembered, and while several abandoned
+ * renders are still running new ones are refused, so a hostile file cannot pile up busy workers.
  */
 export class PdfPageRenderer implements PageRenderer {
   private tail: Promise<unknown> = Promise.resolve();
   private readonly cache = new Map<string, RenderedPage>();
+  private readonly timedOut = new Set<string>();
+  private abandoned = 0;
 
   constructor(private readonly runtime: PdfRenderRuntime) {}
 
@@ -142,13 +150,26 @@ export class PdfPageRenderer implements PageRenderer {
         this.cache.set(key, kept);
         return kept;
       }
+      const breaker = `${source.path}|${stat.fingerprint}`;
+      if (this.timedOut.has(breaker)) return failure("page-render-failed", REFUSED_AFTER_TIMEOUT);
+      if (this.abandoned >= PDF_RENDER_LIMITS.abandonedRenders) {
+        return failure("page-render-failed", REFUSED_WHILE_BUSY);
+      }
       const holder = { data: await this.runtime.read(source.path, stat.fingerprint) };
       if (!holder.data) return failure("document-changed", "The PDF changed while it was read.");
-      const drawn = await this.draw(holder, page, maxEdge, signal);
+      const drawn = await this.draw(holder, page, maxEdge, signal, breaker);
       if (drawn.ok) this.remember(key, drawn);
       return drawn;
     } catch {
       return failure("page-render-failed", "The page could not be rendered.");
+    }
+  }
+
+  private rememberTimeout(breaker: string): void {
+    this.timedOut.delete(breaker);
+    this.timedOut.add(breaker);
+    while (this.timedOut.size > PDF_RENDER_LIMITS.timedOutDocuments) {
+      this.timedOut.delete(this.timedOut.values().next().value!);
     }
   }
 
@@ -168,6 +189,7 @@ export class PdfPageRenderer implements PageRenderer {
     page: number,
     maxEdge: number,
     signal: AbortSignal | undefined,
+    breaker: string,
   ): Promise<PageRenderResult> {
     return new Promise<PageRenderResult>((resolve) => {
       let loading: PdfRenderLoadingTask | undefined;
@@ -175,6 +197,7 @@ export class PdfPageRenderer implements PageRenderer {
       let surface: PageSurface | undefined;
       let drawing: ReturnType<PdfRenderPage["render"]> | undefined;
       let settled = false;
+      let abandoned = false;
       const release = () => {
         const owned = { loading, pdfPage, surface, drawing };
         loading = pdfPage = surface = drawing = undefined;
@@ -192,8 +215,18 @@ export class PdfPageRenderer implements PageRenderer {
         release();
         resolve(result);
       };
-      const stop = () => finish(failure("page-render-failed", CANCELLED));
-      const deadline = scheduleTimeout(stop, PDF_RENDER_LIMITS.timeoutMs);
+      const stopWith = (message: string, timedOut: boolean) => {
+        if (settled) return;
+        if (timedOut) this.rememberTimeout(breaker);
+        abandoned = true;
+        this.abandoned += 1;
+        finish(failure("page-render-failed", message));
+      };
+      const stop = () => stopWith(CANCELLED, false);
+      const deadline = scheduleTimeout(
+        () => stopWith(TIMED_OUT, true),
+        PDF_RENDER_LIMITS.timeoutMs,
+      );
       signal?.addEventListener("abort", stop, { once: true });
       const work = async (): Promise<PageRenderResult> => {
         const library = await this.runtime.loadLibrary();
@@ -232,8 +265,9 @@ export class PdfPageRenderer implements PageRenderer {
         }
         return { ok: true, bytes, format: "jpeg", width: fit.width, height: fit.height };
       };
-      if (signal?.aborted) return stop();
+      if (signal?.aborted) return finish(failure("page-render-failed", CANCELLED));
       const done = (result: PageRenderResult) => {
+        if (abandoned) this.abandoned -= 1;
         if (settled) release();
         finish(result);
       };

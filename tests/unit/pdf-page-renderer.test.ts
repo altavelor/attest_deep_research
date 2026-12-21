@@ -35,7 +35,7 @@ const SOURCE = { kind: "vault" as const, path: "Docs/scan.pdf", contentHash: "st
 const NEVER = new Promise<never>(() => undefined);
 
 interface Behaviour {
-  loading?: "hang";
+  loading?: "hang" | "gate";
   getPage?: "hang" | "fail";
   late?: Promise<PdfRenderPage>;
   destroy?: "hang";
@@ -51,6 +51,7 @@ function setup(behaviour: Behaviour = {}) {
     open -= 1;
     return behaviour.destroy === "hang" ? NEVER : undefined;
   });
+  const gates: Array<(reason: unknown) => void> = [];
   const cleaned = vi.fn();
   const opened = vi.fn();
   const rendered = vi.fn();
@@ -70,16 +71,18 @@ function setup(behaviour: Behaviour = {}) {
         peak.open = Math.max(peak.open, open);
         return {
           promise:
-            behaviour.loading === "hang"
-              ? NEVER
-              : Promise.resolve({
-                  numPages: behaviour.pages ?? 5,
-                  getPage: async () => {
-                    if (behaviour.getPage === "hang") return behaviour.late ?? NEVER;
-                    if (behaviour.getPage === "fail") throw new Error("bad page");
-                    return page;
-                  },
-                }),
+            behaviour.loading === "gate"
+              ? new Promise<never>((_, reject) => gates.push(reject))
+              : behaviour.loading === "hang"
+                ? NEVER
+                : Promise.resolve({
+                    numPages: behaviour.pages ?? 5,
+                    getPage: async () => {
+                      if (behaviour.getPage === "hang") return behaviour.late ?? NEVER;
+                      if (behaviour.getPage === "fail") throw new Error("bad page");
+                      return page;
+                    },
+                  }),
           destroy: destroyed,
         };
       },
@@ -115,6 +118,7 @@ function setup(behaviour: Behaviour = {}) {
     opened,
     rendered,
     peak,
+    gates,
   };
 }
 
@@ -247,9 +251,9 @@ describe("PdfPageRenderer", () => {
       delete live.loading;
       delete live.getPage;
       delete live.destroy;
-      const next = await renderer.render(SOURCE, 2);
+      const next = await renderer.render({ ...SOURCE, path: "Docs/other.pdf" }, 2);
 
-      expect(stuck).toMatchObject({ ok: false, message: "Rendering the page was cancelled." });
+      expect(stuck).toMatchObject({ ok: false, message: "The page took too long to render." });
       expect(destroyed).toHaveBeenCalled();
       expect(next).toMatchObject({ ok: true });
       expect(surfaces.every((surface) => surface.released)).toBe(true);
@@ -271,6 +275,76 @@ describe("PdfPageRenderer", () => {
     expect(stuck).toMatchObject({ ok: false });
     expect(cleaned).toHaveBeenCalledOnce();
     expect(rendered).not.toHaveBeenCalled();
+  });
+
+  it("does not draw a document again once its render hit the deadline, but does after a user abort", async () => {
+    const { renderer, opened, behaviour } = setup({ loading: "hang" });
+    const draw = (path: string, page = 1, signal?: AbortSignal) =>
+      renderer.render({ ...SOURCE, path }, page, signal ? { signal } : {});
+
+    await runPastDeadline(PDF_RENDER_LIMITS.timeoutMs, () => draw("Docs/a.pdf"));
+    delete behaviour.loading;
+    const again = await draw("Docs/a.pdf", 2);
+    const other = await draw("Docs/b.pdf");
+
+    expect(again).toEqual({
+      ok: false,
+      code: "page-render-failed",
+      message: "This PDF took too long to render earlier, so it is not drawn again.",
+    });
+    expect(other).toMatchObject({ ok: true });
+    expect(opened).toHaveBeenCalledTimes(2);
+
+    behaviour.loading = "hang";
+    const controller = new AbortController();
+    const pending = draw("Docs/c.pdf", 1, controller.signal);
+    await settle();
+    controller.abort();
+    await pending;
+    delete behaviour.loading;
+    expect(await draw("Docs/c.pdf")).toMatchObject({ ok: true });
+  });
+
+  it("refuses new renders while three abandoned ones still run and recovers when one ends", async () => {
+    const { renderer, opened, gates, behaviour } = setup({ loading: "gate" });
+    const draw = (path: string) => renderer.render({ ...SOURCE, path }, 1);
+
+    for (const path of ["Docs/1.pdf", "Docs/2.pdf", "Docs/3.pdf"]) {
+      await runPastDeadline(PDF_RENDER_LIMITS.timeoutMs, () => draw(path));
+    }
+    delete behaviour.loading;
+    const refused = await draw("Docs/4.pdf");
+    gates[0]!(new Error("worker finished"));
+    await settle();
+    const recovered = await draw("Docs/4.pdf");
+
+    expect(refused).toEqual({
+      ok: false,
+      code: "page-render-failed",
+      message: "Earlier renders are still being stopped; try again later.",
+    });
+    expect(opened).toHaveBeenCalledTimes(4);
+    expect(recovered).toMatchObject({ ok: true });
+  });
+
+  it("remembers at most sixteen timed-out documents, the oldest forgotten first", async () => {
+    const { renderer, opened, gates } = setup({ loading: "gate" });
+    const draw = (index: number) => renderer.render({ ...SOURCE, path: `Docs/${index}.pdf` }, 1);
+
+    for (let index = 0; index < 17; index += 1) {
+      await runPastDeadline(PDF_RENDER_LIMITS.timeoutMs, () => draw(index));
+      gates.at(-1)!(new Error("worker finished"));
+      await settle();
+    }
+    const second = await draw(1);
+    expect(second).toMatchObject({ message: expect.stringContaining("not drawn again") });
+    const newest = await draw(16);
+    expect(newest).toMatchObject({ message: expect.stringContaining("not drawn again") });
+    expect(opened).toHaveBeenCalledTimes(17);
+    const oldest = await runPastDeadline(PDF_RENDER_LIMITS.timeoutMs, () => draw(0));
+
+    expect(oldest).toMatchObject({ message: "The page took too long to render." });
+    expect(opened).toHaveBeenCalledTimes(18);
   });
 
   it("settles at the abort of the run while pdf.js is stuck", async () => {
