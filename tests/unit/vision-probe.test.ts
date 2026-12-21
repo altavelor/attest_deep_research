@@ -1,10 +1,21 @@
 import { crc32, inflateSync } from "node:zlib";
 
-import { probeVisionCapability } from "@adapters/settings";
+import {
+  MAX_AUDIT_REPLY_CHARS,
+  MAX_PROBE_REPLY_CHARS,
+  VISION_PROBE_TIMEOUT_MS,
+  probeVisionCapability,
+} from "@adapters/settings";
 import type { ChatModelProvider, ChatRequest, ChatResponseChunk } from "@core/agent";
 import { AttestError } from "@core/errors";
 import { VISION_PROBE_COLORS, checkVisionReply, createVisionProbe } from "@core/media";
 import { encodePng } from "@core/media/pngEncode";
+import { runPastDeadline } from "../support/timers";
+
+vi.mock("@shared", async (importOriginal) => {
+  const { withGlobalTimers } = await import("../support/timers");
+  return withGlobalTimers(await importOriginal<typeof import("@shared")>());
+});
 
 interface DecodedPng {
   width: number;
@@ -148,14 +159,15 @@ describe("probeVisionCapability", () => {
     });
 
     const ignored = await probeVisionCapability({
-      provider: new FakeProvider(() => [{ content: "I cannot see images.", isComplete: true }]),
+      provider: new FakeProvider(() => [{ content: "no ".repeat(200), isComplete: true }]),
       model: "m",
       random: FIXED_RANDOM,
     });
     expect(ignored).toMatchObject({
       supported: false,
-      audit: { outcome: "unsupported-ignored", reply: "I cannot see images." },
+      audit: { outcome: "unsupported-ignored" },
     });
+    expect(ignored.audit.reply).toHaveLength(MAX_AUDIT_REPLY_CHARS);
   });
 
   it("treats a rejected image as unsupported and every other failure as no answer", async () => {
@@ -175,11 +187,75 @@ describe("probeVisionCapability", () => {
         probeVisionCapability({ provider: new FakeProvider(() => failure), model: "m" }),
       ).rejects.toBe(failure);
     }
-    const cutOff = new FakeProvider(() => [
-      { content: "", isComplete: true, events: [{ type: "complete", stopReason: "length" }] },
-    ]);
-    await expect(probeVisionCapability({ provider: cutOff, model: "m" })).rejects.toThrow(
-      "The vision probe ended before the model answered.",
+    const cutOffWith = (content: string) =>
+      new FakeProvider(() => [
+        { content, isComplete: true, events: [{ type: "complete", stopReason: "length" }] },
+      ]);
+    for (const partial of ["", "red, gre"]) {
+      await expect(
+        probeVisionCapability({
+          provider: cutOffWith(partial),
+          model: "m",
+          random: FIXED_RANDOM,
+        }),
+      ).rejects.toThrow("The vision probe ended before the model's answer was complete.");
+    }
+    const cutOffAnswer = await probeVisionCapability({
+      provider: cutOffWith(EXPECTED_REPLY),
+      model: "m",
+      random: FIXED_RANDOM,
+    });
+    expect(cutOffAnswer.supported).toBe(true);
+  });
+
+  it("stops reading past the reply cap and ends on a deadline or a caller abort without a verdict", async () => {
+    let chunks = 0;
+    const rambling: ChatModelProvider = {
+      listModels: async () => [],
+      async *streamChat() {
+        for (;;) {
+          chunks += 1;
+          yield { content: "x".repeat(MAX_PROBE_REPLY_CHARS / 2 + 1), isComplete: false };
+        }
+      },
+    };
+    const capped = await probeVisionCapability({ provider: rambling, model: "m" });
+    expect([capped.supported, chunks]).toEqual([false, 2]);
+
+    let seen: AbortSignal | undefined;
+    const hanging: ChatModelProvider = {
+      listModels: async () => [],
+      async *streamChat(request) {
+        seen = request.signal;
+        await new Promise((_resolve, reject) =>
+          request.signal?.addEventListener("abort", () => reject(request.signal?.reason), {
+            once: true,
+          }),
+        );
+        yield { content: "", isComplete: true };
+      },
+    };
+    const timedOut = await runPastDeadline(VISION_PROBE_TIMEOUT_MS, () =>
+      probeVisionCapability({ provider: hanging, model: "m" }).catch((error: unknown) => error),
     );
+    expect(timedOut).toMatchObject({ name: "TimeoutError" });
+    expect(seen?.aborted).toBe(true);
+
+    const quiet: ChatModelProvider = {
+      listModels: async () => [],
+      async *streamChat(request) {
+        await new Promise((resolve) =>
+          request.signal?.addEventListener("abort", resolve, { once: true }),
+        );
+      },
+    };
+    const caller = new AbortController();
+    const cancelled = probeVisionCapability({
+      provider: quiet,
+      model: "m",
+      signal: caller.signal,
+    }).catch((error: unknown) => error);
+    caller.abort(new DOMException("Stopped", "AbortError"));
+    expect(await cancelled).toMatchObject({ name: "AbortError" });
   });
 });
