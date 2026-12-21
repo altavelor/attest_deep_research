@@ -9,6 +9,7 @@ import {
   DELETE_NOTE_TOOL,
   DOWNLOAD_DOCUMENT_TOOL,
   FIND_CLAIMS_TOOL,
+  FETCH_IMAGES_TOOL,
   IMAGE_SEARCH_TOOL,
   INDEX_SEARCH_TOOL,
   LIST_INDEX_URLS_TOOL,
@@ -286,6 +287,7 @@ function workflowSections(capabilities: PromptCapabilities, intent: PromptIntent
       registered(capabilities.tools, [
         IMAGE_SEARCH_TOOL,
         PRESENT_IMAGE_GALLERY_TOOL,
+        FETCH_IMAGES_TOOL,
         PRESENT_CHART_TOOL,
       ]),
     ),

@@ -27,6 +27,7 @@ import {
 import { ANSWER_FIGURE_FENCE, MAX_ANSWER_FIGURES } from "../deepResearch/answerFigures";
 import { ANSWER_BLOCK_RULE, BLOCK_FORMAT_RULE } from "../answerBlockRules";
 import { hasImageHandles, PromptCapabilities, registered } from "./promptCapabilities";
+import { VIEW_IMAGES_RULE } from "./promptPictures";
 
 function humanJoin(names: readonly string[]): string {
   if (names.length <= 1) return names[0] ?? "";
@@ -189,8 +190,10 @@ const GALLERY_RULE = `show relevant \`imageIds\` together after the text in one 
 
 export const FIGURE_RULE =
   `Place an image found in this run where the text discusses it, with an ${ANSWER_FIGURE_FENCE} ` +
-  `fence holding {"imageId": a handle from a tool result, "caption" optional}. Show no image ` +
-  `the text does not discuss. At most ${MAX_ANSWER_FIGURES} figures.`;
+  `fence holding {"imageId": a handle from a tool result, "caption" and "crop" optional}. A ` +
+  `crop is [x, y, width, height], fractions of the picture's width and height from its top ` +
+  `left corner; give one only for a picture that was delivered to you, to show the region that ` +
+  `matters. Show no image the text does not discuss. At most ${MAX_ANSWER_FIGURES} figures.`;
 
 export const PROACTIVE_IMAGE_RULE =
   `${VISIBLE_SUBJECT}, call ${IMAGE_SEARCH_TOOL} with two or three concrete English words, ` +
@@ -221,6 +224,7 @@ export function buildRichMediaSection(capabilities: PromptCapabilities, wanted: 
     if (capabilities.imageSearch) lines.push(`- ${PROACTIVE_IMAGE_RULE}`);
     else if (capabilities.webFetch) lines.push(`- ${FETCHED_IMAGE_RULE}`);
   }
+  if (capabilities.viewImages) lines.push(`- ${VIEW_IMAGES_RULE}`);
   if (wanted) lines.push(`- ${ASKED_VISUAL_RULE}`);
   lines.push("- Cite sources in captions or nearby prose.");
   lines.push(`- ${PRESENTATION_RULE}`);

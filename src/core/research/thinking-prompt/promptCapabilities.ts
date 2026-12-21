@@ -2,6 +2,7 @@ import {
   ASK_CLARIFICATION_TOOL,
   CHECK_URLS_TOOL,
   DOWNLOAD_DOCUMENT_TOOL,
+  FETCH_IMAGES_TOOL,
   FIND_CLAIMS_TOOL,
   GET_ACTIVE_NOTE_TOOL,
   IMAGE_SEARCH_TOOL,
@@ -40,6 +41,7 @@ export interface PromptCapabilities {
   findClaims: boolean;
   richMedia: boolean;
   imageSearch: boolean;
+  viewImages: boolean;
   clarification: boolean;
   calculations: boolean;
 
@@ -84,6 +86,7 @@ export function resolvePromptCapabilities(input: PromptCapabilityInput): PromptC
       (tools.has(PRESENT_IMAGE_GALLERY_TOOL) &&
         hasImageHandles({ imageSearch, webFetch, noteRead, index })),
     imageSearch,
+    viewImages: tools.has(FETCH_IMAGES_TOOL),
     clarification: tools.has(ASK_CLARIFICATION_TOOL),
     calculations: tools.has(RUN_JS_TOOL),
     parallelToolCalls: input.parallelToolCalls === true,
