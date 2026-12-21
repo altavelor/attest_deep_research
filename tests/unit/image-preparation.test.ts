@@ -5,7 +5,14 @@ import {
   WIRE_IMAGE_MAX_EDGE,
 } from "@core/media";
 import type { EligibleImageFormat } from "@core/media";
-import { avifBytes, gifBytes, jpegBytes, pngBytes, webpBytes } from "../support/imageBytes";
+import {
+  avifBytes,
+  ftypBytes,
+  gifBytes,
+  jpegBytes,
+  pngBytes,
+  webpBytes,
+} from "../support/imageBytes";
 
 describe("sniffImageFormat", () => {
   it("names a container only from its signature", () => {
@@ -14,6 +21,19 @@ describe("sniffImageFormat", () => {
     expect(sniffImageFormat(gifBytes(8, 8))).toBe("gif");
     expect(sniffImageFormat(webpBytes(8, 8))).toBe("webp");
     expect(sniffImageFormat(avifBytes(8, 8))).toBe("avif");
+    expect(sniffImageFormat(Uint8Array.from([..."GIF87a"].map((c) => c.charCodeAt(0))))).toBe(
+      "gif",
+    );
+    expect(sniffImageFormat(ftypBytes("avis", 0, []))).toBe("avif");
+    expect(sniffImageFormat(ftypBytes("avif", 7, ["mif1"]))).toBe("avif");
+    expect(sniffImageFormat(ftypBytes("mif1", 0, ["avif"]))).toBe("avif");
+    expect(sniffImageFormat(ftypBytes("mif1", 0x61766966, []))).toBeUndefined();
+    expect(
+      sniffImageFormat(ftypBytes("mif1", 0, [...Array(12).fill("mif1"), "avif"])),
+    ).toBeUndefined();
+    expect(
+      sniffImageFormat(Uint8Array.from([..."RIFF....WAVEfmt "].map((c) => c.charCodeAt(0)))),
+    ).toBeUndefined();
     expect(sniffImageFormat(new TextEncoder().encode("<html><svg/>"))).toBeUndefined();
     expect(sniffImageFormat(new Uint8Array())).toBeUndefined();
   });
@@ -50,6 +70,9 @@ describe("planImagePreparation", () => {
       width: WIRE_IMAGE_MAX_EDGE,
       height: 800,
     });
+    expect(plan("png", 3200, 1001)).toMatchObject({ width: 1600, height: 501 });
+    expect(plan("png", 1001, 3200)).toMatchObject({ width: 501, height: 1600 });
+    expect(plan("jpeg", 10000, 3)).toMatchObject({ width: 1600, height: 1 });
     expect(plan("jpeg", 8000, 5000)).toMatchObject({ action: "reencode", width: 1600 });
     expect(plan("jpeg", 8000, 5001)).toEqual({ reject: "image-too-large" });
   });
