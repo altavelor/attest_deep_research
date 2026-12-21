@@ -103,11 +103,25 @@ export async function withRegisteredPage<T>(
   }
 }
 
-/** Lists the described images of a whole page, up to eight, for a result that carries its text. */
-export function mentionPageImages(
+/**
+ * Registers up to eight images of a page once each: the described ones first, listed with their
+ * descriptions, then the positioned or leading rest. `imageIds` holds the handles of both.
+ */
+export function registerFetchedPageImages(
   artifacts: PageImageRegistrar | undefined,
   images: readonly ImageCandidate[] | undefined,
-): { images?: ImageMention[] } {
-  const mentions = mentionImages(artifacts, Array.isArray(images) ? images : [], undefined);
-  return mentions.length > 0 ? { images: mentions } : {};
+): { imageIds?: string[]; images?: ImageMention[] } {
+  if (!artifacts || !Array.isArray(images)) return {};
+  const mentions = mentionImages(artifacts, images, undefined);
+  const imageIds = mentions.map((mention) => mention.imageId);
+  for (const candidate of leadingImages(images)) {
+    if (imageIds.length >= MAX_IMAGE_MENTIONS) break;
+    for (const { handle } of artifacts.register([candidate])) {
+      if (!imageIds.includes(handle)) imageIds.push(handle);
+    }
+  }
+  return {
+    ...(imageIds.length > 0 ? { imageIds } : {}),
+    ...(mentions.length > 0 ? { images: mentions } : {}),
+  };
 }

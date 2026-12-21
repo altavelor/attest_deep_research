@@ -108,6 +108,9 @@ describe("WebFetchUrlTool", () => {
       ...pageResponse("Body with a picture."),
       pageImages: [
         ...Array.from({ length: 9 }, (_, index) => image(`plain-${index}`)),
+        ...Array.from({ length: 8 }, (_, index) =>
+          image(`marked-${index}`, { position: { kind: "offset", at: index } }),
+        ),
         image("placed", {
           position: { kind: "offset", at: 3 },
           description: "A bridge at dusk",
@@ -133,6 +136,8 @@ describe("WebFetchUrlTool", () => {
     })) as any;
 
     expect(execution.value.imageIds).toHaveLength(8);
+    expect(execution.value.imageIds[0]).toBe(execution.value.images[0].imageId);
+    expect(artifacts.resolve("img_9")).toBeUndefined();
     expect(execution.value.images).toEqual([
       {
         imageId: "img_1",

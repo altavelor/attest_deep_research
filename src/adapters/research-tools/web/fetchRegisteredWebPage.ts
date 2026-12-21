@@ -16,8 +16,7 @@ import {
   type RegisteredPageDeps,
 } from "./loadRegisteredWebPage";
 import {
-  mentionPageImages,
-  registerPageImages,
+  registerFetchedPageImages,
   withRegisteredPage,
   type PageImageRegistrar,
 } from "./registeredPage";
@@ -215,10 +214,7 @@ export async function fetchRegisteredWebPage(
         };
       }
 
-      const media = {
-        ...registerPageImages(deps.artifacts, result.pageImages),
-        ...mentionPageImages(deps.artifacts, result.pageImages),
-      };
+      const media = registerFetchedPageImages(deps.artifacts, result.pageImages);
       const taskField = returnedWhole
         ? { taskRead: "whole" as const }
         : extraction?.kind === "fallback"
