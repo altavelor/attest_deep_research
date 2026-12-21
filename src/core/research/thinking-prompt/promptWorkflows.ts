@@ -196,7 +196,7 @@ export const PROACTIVE_IMAGE_RULE =
   `${VISIBLE_SUBJECT}, call ${IMAGE_SEARCH_TOOL} with two or three concrete English words, ` +
   `then ${GALLERY_RULE}`;
 
-const FETCHED_IMAGE_RULE = `${VISIBLE_SUBJECT}, use image handles from fetched pages when available and ${GALLERY_RULE}`;
+const FETCHED_IMAGE_RULE = `${VISIBLE_SUBJECT}, use image handles from pages the run read when available and ${GALLERY_RULE}`;
 
 export const ASKED_VISUAL_RULE =
   "For a requested visual, show it or explain why the data or tools do not allow it.";
