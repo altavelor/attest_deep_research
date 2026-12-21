@@ -155,6 +155,80 @@ describe("ThinkingResearchRunner", () => {
     expect(requests[1].messages).toEqual([{ role: "user", content: "q" }]);
   });
 
+  it.each([
+    ["in the transcript", false],
+    ["in the continuation messages", true],
+  ])(
+    "sends a picture queued by a tool once, before the next model call, %s",
+    async (_, resumed) => {
+      const picture: ChatMessage = {
+        role: "user",
+        content: "pictures",
+        images: [{ handle: "img_1", mimeType: "image/png", base64: "AAAA", width: 4, height: 3 }],
+      };
+      const queued: ChatMessage[] = [];
+      const search = tool(
+        "search_index",
+        vi.fn(async () => {
+          if (queued.length === 0) queued.push(picture);
+          return { ok: true as const, value: { results: [] } };
+        }),
+      );
+      const requests: ModelRoundRequest[] = [];
+      const modelRound: ModelRoundProvider = {
+        listModels: async () => ["m"],
+        runRound: async (request) => {
+          requests.push({ ...request, messages: [...request.messages] });
+          return requests.length < 3
+            ? {
+                items: [
+                  {
+                    type: "toolCall" as const,
+                    call: { id: `c${requests.length}`, name: "search_index", arguments: {} },
+                  },
+                ],
+                stopReason: "tool_calls" as const,
+                ...(resumed
+                  ? { continuation: { provider: "openai-compatible", dispose() {} } }
+                  : {}),
+              }
+            : {
+                items: [{ type: "text" as const, text: "final" }],
+                stopReason: "complete" as const,
+              };
+        },
+      };
+
+      await new ThinkingResearchRunner({
+        modelRound,
+        model: "m",
+        messages: [{ role: "user", content: "q" }],
+        tools: new ToolManager([search.handler]),
+        policy: policy(["search_index"]),
+        imageDelivery: { take: () => queued.shift() },
+      }).run();
+
+      const sent = requests.map((request) => ({
+        transcript: request.messages.filter((message) => message === picture).length,
+        resumed: (request.continuationMessages ?? []).filter((message) => message === picture)
+          .length,
+      }));
+      expect(sent).toEqual(
+        resumed
+          ? [
+              { transcript: 0, resumed: 0 },
+              { transcript: 0, resumed: 1 },
+              { transcript: 0, resumed: 0 },
+            ]
+          : [
+              { transcript: 0, resumed: 0 },
+              { transcript: 1, resumed: 0 },
+              { transcript: 1, resumed: 0 },
+            ],
+      );
+    },
+  );
+
   it("carries a review in the continuation messages, and skips it once the continuation is gone", async () => {
     const continuation: ProviderContinuationState = {
       provider: "openai-compatible",
