@@ -101,6 +101,7 @@ export class ChatSessionManager {
   private readonly editingPlans = new Set<string>();
   private readonly finishing = new Set<string>();
   private readonly rewriting = new Set<string>();
+  private readonly rollbackWrites = new Map<string, Promise<void>>();
   private queue: string[] = [];
   private readonly views = new Set<ChatSessionViewProbe>();
   private lastDisplayedSessionId: string | null = null;
@@ -198,6 +199,24 @@ export class ChatSessionManager {
   ): void {
     const state = this.getSession(sessionId);
     if (!state) return;
+    if (
+      this.rollbackWrites.has(sessionId) &&
+      (patch.messages !== undefined ||
+        patch.lastAnswer !== undefined ||
+        patch.sourceRegistry !== undefined)
+    ) {
+      this.emitError(
+        sessionId,
+        new Error("Wait for rollback to finish before editing the conversation."),
+      );
+      const {
+        messages: _messages,
+        lastAnswer: _answer,
+        sourceRegistry: _registry,
+        ...composer
+      } = patch;
+      patch = composer;
+    }
     const previous = state.chatSettings;
     Object.assign(state, patch);
     if (patch.chatSettings && this.options.persistDiagnostics()) {
@@ -208,7 +227,7 @@ export class ChatSessionManager {
   /** Journals a history compaction of a live session while diagnostics are kept. */
   recordCompaction(sessionId: string, compactedCount: number, automatic: boolean): void {
     const state = this.getSession(sessionId);
-    if (!state || !this.options.persistDiagnostics()) return;
+    if (!state || !this.options.persistDiagnostics() || this.rollbackWrites.has(sessionId)) return;
     recordCompaction(state, compactedCount, automatic, this.options.environment.now());
   }
 
@@ -218,6 +237,12 @@ export class ChatSessionManager {
    * roll back a run-start snapshot nor recreate a deleted chat.
    */
   async save(sessionId: string): Promise<void> {
+    let rollback = this.rollbackWrites.get(sessionId);
+    while (rollback) {
+      await rollback;
+      rollback = this.rollbackWrites.get(sessionId);
+    }
+    if (this.disposed) return;
     const saveRequest = this.persistSession(sessionId);
     this.saveRequests.set(sessionId, saveRequest);
     try {
@@ -290,6 +315,7 @@ export class ChatSessionManager {
     after: SessionAfter | undefined,
     preparation: "persist-live" | "stored-only",
   ): Promise<RewriteOutcome> {
+    let releaseWrites: (() => void) | undefined;
     return rewriteSession(
       {
         repository: this.options.repository,
@@ -307,8 +333,22 @@ export class ChatSessionManager {
           : { preserveStateWithoutCommit: true }),
         settle: (chatId) => this.awaitPendingWrites(chatId),
         createRuntime: (state) => new ChatSessionRuntime(state, this.runtimeHost()),
-        begin: (id) => this.rewriting.add(id),
-        end: (id) => this.rewriting.delete(id),
+        begin: (id) => {
+          this.rewriting.add(id);
+          if (preparation === "stored-only") {
+            this.rollbackWrites.set(
+              id,
+              new Promise((resolve) => {
+                releaseWrites = resolve;
+              }),
+            );
+          }
+        },
+        end: (id) => {
+          this.rewriting.delete(id);
+          this.rollbackWrites.delete(id);
+          releaseWrites?.();
+        },
         emit: (id, kind) => this.emit(id, kind),
         logError: (error) => this.options.environment.logError?.(error),
       },

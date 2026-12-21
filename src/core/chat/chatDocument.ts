@@ -6,11 +6,13 @@ export type ChatStorageErrorCode =
   | "invalid-snapshot"
   | "document-conflict"
   | "chat-missing"
-  | "file-too-large";
+  | "file-too-large"
+  | "run-active";
 
 export interface ChatFileBaseline {
   readonly content: string;
   readonly subAgents: string;
+  readonly runState?: string;
 }
 
 export interface ChatDocumentChange {

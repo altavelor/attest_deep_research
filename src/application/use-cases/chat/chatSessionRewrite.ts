@@ -1,5 +1,6 @@
 import type { ChatDocumentChange, ChatFileBaseline, ChatRepository } from "@application/ports/chat";
 import type { SaveChatInput, SavedChat } from "@core/chat/savedChat";
+import { appendJournalEntries, type ChatDiagnosticJournal } from "@core/diagnosticsJournal";
 import type { ChatSessionRuntime } from "./ChatSessionRuntime";
 import { sessionStateFromSavedChat } from "./chatSessionSnapshots";
 import type { ChatSessionChangeKind, ChatSessionState } from "./chatSessionTypes";
@@ -53,12 +54,14 @@ export async function rewriteSession(
     if (context.isDisposed()) return { ok: false, refusal: "missing" };
 
     let committed: SavedChat | undefined;
+    let composer: ComposerBeforeCommit | undefined;
     let outcome: RewriteOutcome;
     try {
       await runtime.dispose();
       if (context.isDisposed()) return { ok: false, refusal: "missing" };
       const document = await context.repository.loadChatDocument(chatId);
       if (context.isDisposed()) return { ok: false, refusal: "missing" };
+      if (document && document.chat.id !== chatId) throw invalidChatIdentity();
       if (!document) {
         outcome = { ok: false, refusal: "missing" };
       } else {
@@ -67,6 +70,12 @@ export async function rewriteSession(
         const change = await rewrite(document);
         if (context.isDisposed()) return { ok: false, refusal: "missing" };
         if (change) {
+          if (context.preserveStateWithoutCommit) {
+            composer = {
+              attachments: [...state.attachedContextPaths],
+              journal: state.diagnosticJournal,
+            };
+          }
           committed = (
             await context.repository.commitChatDocument(
               checkedChange(chatId, base, metadata, change),
@@ -81,12 +90,12 @@ export async function rewriteSession(
 
     const reloaded = context.isDisposed()
       ? null
-      : await rebuildRuntime(context, sessionId, chatId, state, committed);
+      : await rebuildRuntime(context, sessionId, chatId, state, committed, composer);
     if (!outcome.ok) return outcome;
     const chat = !context.isDisposed() && reloaded ? reloaded : outcome.chat;
     if (committed && after) {
       try {
-        await after(chat);
+        await after(committed);
       } catch (error) {
         context.logError(error);
       }
@@ -108,7 +117,11 @@ function checkedChange(
   if (change.chatId !== chatId || (change.chat?.id !== undefined && change.chat.id !== chatId)) {
     throw new Error("A session rewrite must target the current chat.");
   }
-  if (change.base?.content !== base.content || change.base.subAgents !== base.subAgents) {
+  if (
+    change.base?.content !== base.content ||
+    change.base.subAgents !== base.subAgents ||
+    (change.requireCompleteBaseline && change.base.runState !== base.runState)
+  ) {
     throw new Error("A session rewrite must use the loaded chat document baseline.");
   }
   if (!change.chat) return { ...change, base };
@@ -129,11 +142,14 @@ async function rebuildRuntime(
   chatId: string,
   previous: ChatSessionState,
   committed: SavedChat | undefined,
+  composer: ComposerBeforeCommit | undefined,
 ): Promise<SavedChat | null> {
   let chat: SavedChat | null = null;
   if (!context.preserveStateWithoutCommit || committed) {
     try {
-      chat = await context.repository.loadChat(chatId);
+      const reloaded = await context.repository.loadChat(chatId);
+      if (reloaded && reloaded.id !== chatId) throw invalidChatIdentity();
+      chat = reloaded;
     } catch (error) {
       context.logError(error);
     }
@@ -142,9 +158,39 @@ async function rebuildRuntime(
   if (context.isDisposed()) return chat;
   const state = chat ? sessionStateFromSavedChat(sessionId, chat, previous.chatSettings) : previous;
   state.draft = previous.draft;
+  if (composer && committed) retainComposerEdits(state, previous, composer);
   context.replaceRuntime(sessionId, context.createRuntime(state));
   context.emit(sessionId, "messages");
   context.emit(sessionId, "status");
   context.emit(sessionId, "sub-agents");
   return chat;
+}
+
+interface ComposerBeforeCommit {
+  attachments: string[];
+  journal: ChatDiagnosticJournal;
+}
+
+function retainComposerEdits(
+  state: ChatSessionState,
+  previous: ChatSessionState,
+  before: ComposerBeforeCommit,
+): void {
+  const removed = new Set(
+    before.attachments.filter((path) => !previous.attachedContextPaths.includes(path)),
+  );
+  const added = previous.attachedContextPaths.filter((path) => !before.attachments.includes(path));
+  state.attachedContextPaths = [
+    ...new Set([...state.attachedContextPaths.filter((path) => !removed.has(path)), ...added]),
+  ];
+  if (previous.diagnosticJournal !== before.journal) {
+    const entries = previous.diagnosticJournal.entries.filter(
+      (entry) => !before.journal.entries.includes(entry),
+    );
+    state.diagnosticJournal = appendJournalEntries(state.diagnosticJournal, entries);
+  }
+}
+
+function invalidChatIdentity(): Error {
+  return new Error("The saved chat ID does not match the current session.");
 }

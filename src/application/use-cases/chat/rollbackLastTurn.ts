@@ -14,7 +14,7 @@ import {
   type RollbackResult,
   type RolledBackChat,
 } from "@core/chat/chatRollback";
-import type { SavedChatRunState } from "@core/chat/chatSession";
+import { isNonTerminalChatSessionStatus, type SavedChatRunState } from "@core/chat/chatSession";
 import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
 import type { RollbackRefusal } from "@core/chat/lastTurn";
 import type { SavedChatDeepResearch } from "@core/chat/savedChat";
@@ -68,6 +68,7 @@ export async function previewRollback(
 
   try {
     const stored = state.chatId === null ? null : await context.repository.loadChat(state.chatId);
+    if (stored && hasActiveRun(stored)) return { ok: false, refusal: "run-active" };
     const result = rollbackTurn({
       ...state,
       subAgents: readableSubAgents(stored),
@@ -87,9 +88,15 @@ export async function rollbackLastTurnOf(
 ): Promise<RollbackOutcome> {
   let turn: RollbackResult | undefined;
   let removedPages = 0;
+  let pages: ChatWebPages | undefined;
+  let candidates: ChatWebPageRecord[] = [];
   const outcome = await context.rewrite(
     sessionId,
-    ({ chat, base }) => {
+    async ({ chat, base }) => {
+      if (hasActiveRun(chat)) {
+        turn = { ok: false, refusal: "run-active" };
+        return null;
+      }
       const subAgents = readableSubAgents(chat);
       const result = rollbackTurn({
         ...chat,
@@ -100,24 +107,48 @@ export async function rollbackLastTurnOf(
       });
       turn = result;
       if (!result.ok) return null;
+      try {
+        pages = context.webPages?.open(chat.id);
+        candidates = await prunablePages(pages, result.chat);
+      } catch (error) {
+        context.logError(error);
+      }
       return rollbackChange(chat, base, result.chat, subAgents);
     },
     async (committed) => {
       if (!turn?.ok) return;
-      const { question, startedAt } = turn.chat;
+      const cited = new Set(citedChatWebEvidenceIds(committed.sourceRegistry));
+      try {
+        if (pages && candidates.length) {
+          removedPages = await pages.pruneUnchanged(
+            candidates.filter((page) => !cited.has(page.evidenceId)),
+          );
+        }
+      } catch (error) {
+        context.logError(error);
+      }
+      const { question } = turn.chat;
       const draft = context.sessionState(sessionId)?.draft ?? "";
       if (question) context.setDraft(sessionId, draft ? `${question}\n\n${draft}` : question);
-      removedPages = await prunePages(context, committed, startedAt);
     },
   );
 
   if (!outcome.ok) {
-    if ("error" in outcome) return outcome;
+    if ("error" in outcome) {
+      if (outcome.error instanceof ChatStorageError && outcome.error.code === "run-active") {
+        return { ok: false, refusal: "run-active" };
+      }
+      return outcome;
+    }
     if (outcome.refusal === "missing") return missingChat();
     return { ok: false, refusal: outcome.refusal === "unsaved" ? "no-turn" : "run-active" };
   }
   if (!turn) return { ok: false, error: new Error("The rollback did not load the saved chat.") };
   return turn.ok ? rollbackPreview(turn.chat, removedPages) : turn;
+}
+
+function hasActiveRun(chat: SavedChat): boolean {
+  return chat.lastRun !== undefined && isNonTerminalChatSessionStatus(chat.lastRun.status);
 }
 
 function readableSubAgents(chat: SavedChat | null) {
@@ -141,12 +172,13 @@ function rollbackChange(
   previousSubAgents: SubAgentStateSnapshot | null,
 ): ChatDocumentChange {
   const lastRun = completedRun(turn, chat.lastRun);
+  const { diagnosticJournal: _journal, ...input } = saveInputOfChat(chat);
   return {
     chatId: chat.id,
     base,
     requireCompleteBaseline: true,
     chat: {
-      ...saveInputOfChat(chat),
+      ...input,
       messages: turn.messages,
       lastAnswer: turn.lastAnswer,
       sourceRegistry: turn.sourceRegistry,
@@ -187,34 +219,10 @@ function rollbackPreview(turn: RolledBackChat, webPages: number): RollbackOutcom
 async function prunablePages(
   pages: ChatWebPages | undefined,
   chat: Pick<RolledBackChat, "sourceRegistry" | "startedAt">,
-): Promise<string[]> {
+): Promise<ChatWebPageRecord[]> {
   if (!pages) return [];
   const cited = new Set(citedChatWebEvidenceIds(chat.sourceRegistry));
-  return webPagesToPrune(await pages.list(), chat.startedAt, cited);
-}
-
-async function prunePages(
-  context: RollbackContext,
-  chat: SavedChat,
-  startedAt: string,
-): Promise<number> {
-  let removed = 0;
-  try {
-    const pages = context.webPages?.open(chat.id);
-    if (!pages) return removed;
-    for (const id of await prunablePages(pages, {
-      sourceRegistry: chat.sourceRegistry,
-      startedAt,
-    })) {
-      try {
-        await pages.remove(id);
-        removed += 1;
-      } catch (error) {
-        context.logError(error);
-      }
-    }
-  } catch (error) {
-    context.logError(error);
-  }
-  return removed;
+  const records = await pages.list();
+  const selected = new Set(webPagesToPrune(records, chat.startedAt, cited));
+  return records.filter((page) => selected.has(page.evidenceId));
 }

@@ -17,7 +17,11 @@ import {
   normalizeTitle,
 } from "@core/chat/savedChat";
 import { createConversationSourceRegistry } from "@core/chat/sourceRegistry";
-import { isTerminalChatSessionStatus, type SavedChatRunState } from "@core/chat/chatSession";
+import {
+  isNonTerminalChatSessionStatus,
+  isTerminalChatSessionStatus,
+  type SavedChatRunState,
+} from "@core/chat/chatSession";
 import { validateSubAgentState, type SubAgentStateSnapshot } from "@core/research";
 import {
   baselineOf,
@@ -106,6 +110,7 @@ export class FileChatRepository implements ChatRepository {
       const current = await this.files.readCurrent(id);
       if (!current) return null;
       const { chat, base } = current.document;
+      assertChatIdentity(id, chat);
       return { chat: current.recovered ? { ...chat, recoveredFrom: "previous" } : chat, base };
     });
   }
@@ -137,6 +142,7 @@ export class FileChatRepository implements ChatRepository {
         throw new ChatStorageError("chat-missing", "The chat file no longer exists.");
       }
       if (current && change.base) {
+        assertChatIdentity(id, current.document.chat);
         if (
           change.requireCompleteBaseline &&
           (current.recovered || current.document.chat.subAgents?.status === "unreadable")
@@ -145,6 +151,10 @@ export class FileChatRepository implements ChatRepository {
             "unreadable-section",
             "The saved chat could not be read in full and was left unchanged.",
           );
+        }
+        const run = current.document.chat.lastRun;
+        if (change.requireCompleteBaseline && run && isNonTerminalChatSessionStatus(run.status)) {
+          throw new ChatStorageError("run-active", "The saved chat has an active run.");
         }
         assertBaseline(current.document, change);
       }
@@ -244,6 +254,7 @@ export class FileChatRepository implements ChatRepository {
       base: {
         content: input || !base ? fresh.content : base.content,
         subAgents: subAgents || !base ? fresh.subAgents : base.subAgents,
+        runState: fresh.runState,
       },
       subAgentRevision: subAgents?.revision ?? null,
       written,
@@ -317,12 +328,22 @@ function summarizeChat(chat: SavedChat): SavedChatSummary {
   };
 }
 
+function assertChatIdentity(id: string, chat: SavedChat): void {
+  if (chat.id !== id) {
+    throw new ChatStorageError(
+      "unreadable-section",
+      "The saved chat ID does not match its filename.",
+    );
+  }
+}
+
 function assertBaseline(document: ChatDocument, change: ChatDocumentChange): void {
   const base = change.base!;
   if (
     ((change.chat || change.requireCompleteBaseline) && document.base.content !== base.content) ||
     ((change.subAgents || change.requireCompleteBaseline) &&
-      document.base.subAgents !== base.subAgents)
+      document.base.subAgents !== base.subAgents) ||
+    (change.requireCompleteBaseline && document.base.runState !== base.runState)
   ) {
     throw new ChatStorageError(
       "document-conflict",

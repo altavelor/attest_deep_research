@@ -42,8 +42,11 @@ export function sessionContentMatchesSavedChat(
   persistDiagnostics: boolean,
 ): boolean {
   const savedState = sessionStateFromSavedChat(state.sessionId, chat, chat.chatSettings);
-  const live = chatSaveInput(state, persistDiagnostics);
-  const stored = chatSaveInput(savedState, persistDiagnostics);
+  const { diagnosticJournal: _liveJournal, ...live } = chatSaveInput(state, persistDiagnostics);
+  const { diagnosticJournal: _storedJournal, ...stored } = chatSaveInput(
+    savedState,
+    persistDiagnostics,
+  );
   const adopted = adoptedSettingsOf(state);
   if (
     adopted &&

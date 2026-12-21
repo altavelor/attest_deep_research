@@ -11,9 +11,15 @@ import {
 } from "@core/chat/sourceRegistry";
 import { answerMessageId, type ChatDisplayMessage } from "@core/conversation";
 import { settle } from "../support/async";
-import { chatInput, DOCUMENT_CHAT_SETTINGS, subAgentSection } from "../support/chatDocuments";
+import {
+  chatInput,
+  DOCUMENT_CHAT_SETTINGS,
+  strictVault,
+  subAgentSection,
+} from "../support/chatDocuments";
 import { createTestSessionManager, gatedResearch } from "../support/chatSessions";
 import { realSubAgentChat } from "../support/chatSubAgentWiring";
+import { folder, page, setupChatWebPages } from "../support/chatWebPages";
 import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import { retrieved, webSource } from "../support/factories";
 import { MemoryFileSystem } from "../support/memoryFileSystem";
@@ -339,7 +345,7 @@ it("leaves the draft, pages and chat intact on refusal or failed commit and logs
         return commit(change);
       });
     } else {
-      vi.spyOn(web.pages, "remove").mockRejectedValueOnce(error);
+      vi.spyOn(web.pages, "pruneUnchanged").mockRejectedValueOnce(error);
     }
     const before = await files.readText(chatPath);
     const result = await manager.rollbackLastTurn(sessionId);
@@ -402,4 +408,218 @@ it("leaves the draft, pages and chat intact on refusal or failed commit and logs
     }
     expect(await web.pages.get(web.lastId)).toBeDefined();
   }
+});
+
+it("saves attachments edited during the rollback commit without losing the draft or restored context", async () => {
+  const web = indexedPages();
+  await web.seed();
+  const { manager, repository } = createTestSessionManager({ webPages: web.store });
+  const saved = await repository.saveChat(twoTurnChat());
+  const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
+  const entered = deferred<void>();
+  const released = deferred<void>();
+  const commit = repository.commitChatDocument.bind(repository);
+  vi.spyOn(repository, "commitChatDocument").mockImplementationOnce(async (change) => {
+    entered.resolve();
+    await released.promise;
+    return commit(change);
+  });
+
+  const pruning = deferred<void>();
+  const finishPruning = deferred<void>();
+  const prune = web.pages.pruneUnchanged.bind(web.pages);
+  vi.spyOn(web.pages, "pruneUnchanged").mockImplementationOnce(async (candidates) => {
+    pruning.resolve();
+    await finishPruning.promise;
+    return prune(candidates);
+  });
+
+  const rollback = manager.rollbackLastTurn(sessionId);
+  await entered.promise;
+  manager.update(sessionId, { attachedContextPaths: ["Added.md"], draft: "Typed during commit" });
+  const save = manager.save(sessionId);
+  released.resolve();
+  await pruning.promise;
+  manager.update(sessionId, { draft: "Typed during cleanup" });
+  finishPruning.resolve();
+  await expect(rollback).resolves.toMatchObject({ ok: true });
+  await save;
+
+  const attachedContextPaths = ["Second.md", "Added.md"];
+  expect(manager.getSession(sessionId)).toMatchObject({
+    attachedContextPaths,
+    draft: `${question.content}\n\nTyped during cleanup`,
+  });
+  expect(await repository.loadChat(saved.id)).toMatchObject({
+    messages: keptMessages,
+    attachedContextPaths,
+  });
+});
+
+it("refuses a run that is active on disk even when the adopted session is idle", async () => {
+  const { manager, repository } = createTestSessionManager();
+  const lastRun = { runId: "external", startedAt, status: "running" as const };
+  const saved = await repository.saveChat({ ...twoTurnChat(), lastRun });
+  const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
+
+  const refusal = { ok: false, refusal: "run-active" };
+  await expect(manager.previewRollback(sessionId)).resolves.toEqual(refusal);
+  await expect(manager.rollbackLastTurn(sessionId)).resolves.toEqual(refusal);
+  expect(await repository.loadChat(saved.id)).toEqual(saved);
+  const { base } = (await repository.loadChatDocument(saved.id))!;
+  await expect(
+    repository.commitChatDocument({
+      chatId: saved.id,
+      base,
+      requireCompleteBaseline: true,
+      chat: chatInput({ messages: keptMessages }),
+    }),
+  ).rejects.toMatchObject({ code: "run-active", message: "The saved chat has an active run." });
+});
+
+it("fences a run-state-only change while waiting for the rollback commit", async () => {
+  for (const status of ["running", "completed"] as const) {
+    const { manager, repository } = createTestSessionManager();
+    const saved = await repository.saveChat(twoTurnChat());
+    const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
+    const lastRun = { runId: "external", startedAt, status };
+    const commit = repository.commitChatDocument.bind(repository);
+    vi.spyOn(repository, "commitChatDocument").mockImplementationOnce(async (change) => {
+      await repository.setChatRunState(saved.id, lastRun);
+      return commit(change);
+    });
+
+    const rollback = manager.rollbackLastTurn(sessionId);
+    if (status === "running") {
+      await expect(rollback).resolves.toEqual({ ok: false, refusal: "run-active" });
+    } else {
+      await expect(rollback).resolves.toMatchObject({
+        ok: false,
+        error: { code: "document-conflict" },
+      });
+    }
+    expect(await repository.loadChat(saved.id)).toMatchObject({
+      messages: saved.messages,
+      lastRun,
+    });
+  }
+});
+
+it("keeps the two stored generations when replacing the rollback main file fails", async () => {
+  const { adapter, fileSystem } = strictVault();
+  const repository = new FileChatRepository({ fileSystem, folder: "chats" });
+  const { manager } = createTestSessionManager({ repository });
+  await repository.saveChat(chatInput({ messages: keptMessages }));
+  const saved = await repository.saveChat(twoTurnChat());
+  const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
+  const main = await fileSystem.readText(chatPath);
+  const previous = await fileSystem.readText(`${chatPath}.prev`);
+
+  adapter.failNext("rename", "chat-1.json");
+  await expect(manager.rollbackLastTurn(sessionId)).resolves.toMatchObject({
+    ok: false,
+    error: { message: "Interrupted rename: chats/chat-1.json" },
+  });
+  expect(await fileSystem.readText(chatPath)).toBe(main);
+  expect(await fileSystem.readText(`${chatPath}.prev`)).toBe(previous);
+});
+
+it("retains diagnostics saved independently while the rollback is awaiting commit", async () => {
+  const { manager, repository } = createTestSessionManager();
+  const diagnosticJournal = {
+    entries: [
+      { kind: "history.compacted" as const, at: startedAt, automatic: true, compactedCount: 2 },
+    ],
+    omitted: 0,
+  };
+  const saved = await repository.saveChat({ ...twoTurnChat(), diagnosticJournal });
+  const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
+  const latest = { ...diagnosticJournal, omitted: 2 };
+  const commit = repository.commitChatDocument.bind(repository);
+  vi.spyOn(repository, "commitChatDocument").mockImplementationOnce(async (change) => {
+    await repository.saveChat({ ...saved, diagnosticJournal: latest });
+    return commit(change);
+  });
+
+  await expect(manager.rollbackLastTurn(sessionId)).resolves.toMatchObject({ ok: true });
+  expect(await repository.loadChat(saved.id)).toMatchObject({ diagnosticJournal: latest });
+});
+
+it("uses the committed chat to prune and rejects a reload belonging to another chat", async () => {
+  const web = indexedPages();
+  await web.seed();
+  const open = vi.spyOn(web.store, "open");
+  const { manager, repository } = createTestSessionManager({ webPages: web.store });
+  const saved = await repository.saveChat({ ...twoTurnChat(), sourceRegistry: web.sourceRegistry });
+  const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
+  vi.spyOn(repository, "loadChat").mockResolvedValueOnce({ ...saved, id: "other-chat" });
+
+  await expect(manager.rollbackLastTurn(sessionId)).resolves.toMatchObject({ ok: true });
+  expect(manager.getSession(sessionId)).toMatchObject({ chatId: saved.id, messages: keptMessages });
+  expect(open.mock.calls.map(([id]) => id)).toEqual(expect.arrayContaining([saved.id]));
+  expect(open.mock.calls.map(([id]) => id)).not.toContain("other-chat");
+});
+
+it("prunes only the unchanged pages of the removed turn", async () => {
+  const keptPage = page("kept");
+  const refreshedPage = page("refreshed", { status: "read" });
+  const citedPage = page("new-citation");
+  const removedPage = page("removed");
+  let citations: readonly string[] = [];
+  const web = setupChatWebPages(
+    {},
+    { loadCitations: async () => citations, now: () => new Date(startedAt) },
+  );
+  const { manager, repository } = createTestSessionManager({ webPages: web.store });
+  const saved = await repository.saveChat(twoTurnChat());
+  const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
+  await web.pages.save(keptPage);
+  await web.pages.save(refreshedPage);
+  await web.pages.save(citedPage);
+  await web.pages.save(removedPage);
+  const commit = repository.commitChatDocument.bind(repository);
+  vi.spyOn(repository, "commitChatDocument").mockImplementationOnce(async (change) => {
+    await web.pages.save({ ...refreshedPage, text: "Refreshed content", version: "refetched" });
+    citations = [citedPage.evidenceId, keptPage.evidenceId];
+    return commit(change);
+  });
+
+  await expect(manager.rollbackLastTurn(sessionId)).resolves.toMatchObject({
+    ok: true,
+    preview: { counts: { webPages: 1 } },
+  });
+  expect(await web.pages.text(keptPage.evidenceId)).toBe(keptPage.text);
+  expect(await web.pages.text(refreshedPage.evidenceId)).toBe("Refreshed content");
+  expect(await web.pages.text(citedPage.evidenceId)).toBe(citedPage.text);
+  expect(await web.pages.text(removedPage.evidenceId)).toBeUndefined();
+});
+
+it("leaves all page files when the manifest becomes unreadable before pruning", async () => {
+  const web = setupChatWebPages({}, { now: () => new Date(startedAt) });
+  const logError = vi.fn();
+  const { manager, repository } = createTestSessionManager({ webPages: web.store, logError });
+  const saved = await repository.saveChat(twoTurnChat());
+  const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
+  await web.pages.save(page("candidate"));
+  await web.pages.save(page("untouched"));
+  const manifest = `${folder}/pages.json`;
+  const intact = await web.fileSystem.readText(manifest);
+  const before = web.fileSystem.filePaths();
+  vi.spyOn(repository, "loadChat").mockImplementationOnce(async () => {
+    await web.fileSystem.writeText(manifest, "{broken");
+    return (await repository.loadChatDocument(saved.id))?.chat ?? null;
+  });
+
+  await expect(manager.rollbackLastTurn(sessionId)).resolves.toMatchObject({
+    ok: true,
+    preview: { counts: { webPages: 0 } },
+  });
+  expect(logError).toHaveBeenCalledWith(
+    expect.objectContaining({ message: "Invalid chat web pages manifest." }),
+  );
+  expect(await web.fileSystem.readText(manifest)).toBe("{broken");
+  expect(web.fileSystem.filePaths()).toEqual(before);
+  await web.fileSystem.writeText(manifest, intact);
+  expect(await web.pages.text("candidate")).toBe(page("candidate").text);
+  expect(await web.pages.text("untouched")).toBe(page("untouched").text);
 });

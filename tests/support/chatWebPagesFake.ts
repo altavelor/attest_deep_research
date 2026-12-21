@@ -1,5 +1,5 @@
 import type { ChatWebDownload, ChatWebHit, ChatWebPages } from "@application/ports";
-import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
+import { matchesPruneCandidate, type ChatWebPageRecord } from "@core/chat/chatWebPage";
 import { findInText, hostAllowed } from "@core/web";
 
 export function fakeChatWebPages(maxPageChars = 4_000_000, now = () => new Date()): ChatWebPages {
@@ -81,6 +81,17 @@ export function fakeChatWebPages(maxPageChars = 4_000_000, now = () => new Date(
     remove: async (id) => {
       entries.delete(id);
       downloads.delete(id);
+    },
+    pruneUnchanged: async (candidates) => {
+      let removed = 0;
+      for (const candidate of candidates) {
+        const page = entries.get(candidate.evidenceId);
+        if (page && !downloads.has(page.evidenceId) && matchesPruneCandidate(page, candidate)) {
+          entries.delete(page.evidenceId);
+          removed += 1;
+        }
+      }
+      return removed;
     },
     clear: async () => {
       entries.clear();

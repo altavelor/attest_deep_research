@@ -53,3 +53,14 @@ export type ChatWebPageInput = Pick<
   | "links"
   | "status"
 > & { text: string };
+
+export function matchesPruneCandidate(
+  page: ChatWebPageRecord,
+  candidate: ChatWebPageRecord,
+): boolean {
+  return (
+    page.fetchedAt === candidate.fetchedAt &&
+    page.version === candidate.version &&
+    (!page.cited || candidate.cited)
+  );
+}

@@ -33,6 +33,7 @@ export function setupChatWebPages(
   options: {
     loadCitations?: (chatId: string) => Promise<readonly string[]>;
     retainedChatCaches?: number;
+    now?: () => Date;
   } = {},
 ) {
   const fileSystem = new MemoryFileSystem();
@@ -65,7 +66,7 @@ export function setupChatWebPages(
       ...options,
       limits: maxPageChars === undefined ? capacity : { ...capacity, maxPageChars },
       embedding: () => settings.embedding,
-      now: () => new Date(time++),
+      now: options.now ?? (() => new Date(time++)),
       onWarning,
     });
   const store = reopen();
