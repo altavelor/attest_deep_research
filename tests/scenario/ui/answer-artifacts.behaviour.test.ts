@@ -505,6 +505,23 @@ describe("answer artifact placement", () => {
     ).toEqual(["0.25", "0.5", "0.5", "0.4"]);
     expect(crop.querySelector("img")?.className).toBe("");
     expect(answerEl.querySelectorAll(".attest-gallery__crop")).toHaveLength(1);
+
+    const img = crop.querySelector("img")!;
+    const natural = (width: number, height: number) => {
+      Object.defineProperty(img, "naturalWidth", { configurable: true, value: width });
+      Object.defineProperty(img, "naturalHeight", { configurable: true, value: height });
+    };
+    natural(0, 0);
+    img.dispatchEvent(new Event("load"));
+    expect(crop.style.getPropertyValue("--attest-crop-ratio")).toBe("");
+    natural(200, 100);
+    img.dispatchEvent(new Event("load"));
+    expect(crop.style.getPropertyValue("--attest-crop-ratio")).toBe("2.5");
+    img.dispatchEvent(new Event("error"));
+    expect(answerEl.querySelector(".attest-gallery__crop")).toBeNull();
+    expect(
+      answerEl.querySelector<HTMLButtonElement>(".attest-gallery__trigger:disabled"),
+    ).not.toBeNull();
     expect(answerEl.querySelectorAll(".attest-chat__citation-anchor")).toHaveLength(1);
     expect(answerEl.querySelector(".attest-chart__value")?.textContent).toBe("1,5");
   });

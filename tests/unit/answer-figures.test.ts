@@ -3,6 +3,7 @@ import {
   extractAnswerBlocks,
   hideBlockFences,
   MAX_ANSWER_FIGURES,
+  MAX_REPORT_BLOCK_CHARS,
   readFigureRequest,
   type FigureResolver,
 } from "@core/research/deepResearch";
@@ -24,6 +25,8 @@ const resolve: FigureResolver = (request) =>
 
 const fence = (body: unknown): string =>
   `\`\`\`${ANSWER_FIGURE_FENCE}\n${typeof body === "string" ? body : JSON.stringify(body)}\n\`\`\``;
+
+const chartFence = `\`\`\`attest-chart\n{"title":"T","chartType":"bar","series":[{"name":"S","points":[{"x":"a","y":1},{"x":"b","y":2},{"x":"c","y":3},{"x":"d","y":4}]}]}\n\`\`\``;
 
 describe("answer figure fence", () => {
   it("reads a handle with a valid crop and caption and keeps the whole image for a bad crop", () => {
@@ -48,6 +51,9 @@ describe("answer figure fence", () => {
       ],
       [{ imageId: "img_1", crop: [0, 0, MIN_CROP_SIDE / 2, 1] }, { imageId: "img_1" }],
       [{ imageId: "img_1", crop: [0, -0.1, 0.5, 0.5] }, { imageId: "img_1" }],
+      [{ imageId: "img_1", crop: [-0.1, 0, 0.5, 0.5] }, { imageId: "img_1" }],
+      [{ imageId: "img_1", crop: [0, 0, 0.5, MIN_CROP_SIDE / 2] }, { imageId: "img_1" }],
+      [{ imageId: "img_1", crop: [0, 0.5, 0.5, 0.51] }, { imageId: "img_1" }],
       [{ imageId: "img_1", crop: [0, 0, 0.5] }, { imageId: "img_1" }],
       [{ imageId: "img_1", crop: [0, 0, "0.5", 0.5] }, { imageId: "img_1" }],
       [{ imageId: "img_1", crop: { x: 0, y: 0, width: 1, height: 1 } }, { imageId: "img_1" }],
@@ -73,34 +79,43 @@ describe("answer figure fence", () => {
     }
   });
 
-  it("puts a one-image gallery and its marker where the fence stood", () => {
+  it("puts a one-image gallery and its marker where the fence stood, after the chart in the shared sequence", () => {
     const written = extractAnswerBlocks(
-      `Before.\n\n${fence({ imageId: "img_1", crop: [0, 0, 0.5, 0.5], caption: "Seen" })}\n\nAfter.`,
+      `Before.\n\n${chartFence}\n\n${fence({ imageId: "img_1", crop: [0, 0, 0.5, 0.5], caption: "Seen" })}\n\nAfter.`,
       resolve,
     );
 
-    expect(written.markdown).toMatch(/^Before\.\s+%%attest-artifact report-chart-1%%\s+After\.$/u);
+    expect(written.markdown).toMatch(
+      /^Before\.\s+%%attest-artifact report-chart-1%%\s+%%attest-artifact report-chart-2%%\s+After\.$/u,
+    );
     expect(written.markdown).not.toContain(ANSWER_FIGURE_FENCE);
-    expect(written.blocks).toEqual([
+    expect(written.blocks[0]).toMatchObject({ type: "chart", id: "report-chart-1" });
+    expect(written.blocks.slice(1)).toEqual([
       {
         type: "image-gallery",
-        id: "report-chart-1",
-        images: [{ ...image, id: "report-chart-1", crop: { x: 0, y: 0, width: 0.5, height: 0.5 } }],
+        id: "report-chart-2",
+        images: [{ ...image, id: "report-chart-2", crop: { x: 0, y: 0, width: 0.5, height: 0.5 } }],
       },
     ]);
   });
 
-  it("drops a fence with no resolver, an unknown handle or past the cap, and leaves charts their own cap", () => {
+  it("drops a fence with no resolver, an unknown handle an oversized body or past the cap, and leaves charts their own cap", () => {
     const text = (figures: number) =>
       [
         ...Array.from({ length: figures }, () => fence({ imageId: "img_1" })),
         fence({ imageId: "img_2" }),
-        `\`\`\`attest-chart\n{"title":"T","chartType":"bar","series":[{"name":"S","points":[{"x":"a","y":1},{"x":"b","y":2},{"x":"c","y":3},{"x":"d","y":4}]}]}\n\`\`\``,
+        chartFence,
       ].join("\n\n");
 
+    const oversized = extractAnswerBlocks(
+      fence({ imageId: "img_1", caption: "x".repeat(MAX_REPORT_BLOCK_CHARS) }),
+      resolve,
+    );
     const without = extractAnswerBlocks(text(1));
     const past = extractAnswerBlocks(text(MAX_ANSWER_FIGURES + 1), resolve);
 
+    expect(oversized.blocks).toEqual([]);
+    expect(oversized.markdown).not.toContain(ANSWER_FIGURE_FENCE);
     expect(without.blocks.map(({ type }) => type)).toEqual(["chart"]);
     expect(without.markdown).not.toContain(ANSWER_FIGURE_FENCE);
     expect(past.blocks.map(({ type }) => type)).toEqual([
