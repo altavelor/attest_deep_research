@@ -44,11 +44,20 @@ export class ChatWebFileTransaction {
     });
   }
 
-  enqueue<T>(run: () => T | Promise<T>, mode: "read" | "write" | "clear" = "read"): Promise<T> {
+  enqueue<T>(
+    run: () => T | Promise<T>,
+    mode: "read" | "write" | "clear" | "copy" = "read",
+  ): Promise<T> {
     const result = this.queue.then(async () => {
       if (mode !== "clear") {
         this.onUse();
-        await this.recover(mode === "write");
+        if (mode === "copy") {
+          if (await this.fileSystem.exists(this.journal)) {
+            throw new Error("Chat web pages have an unfinished transaction.");
+          }
+        } else {
+          await this.recover(mode === "write");
+        }
       }
       return run();
     });

@@ -11,6 +11,7 @@ export interface ChatWebTotalQuotaContext {
     lastUse(): Promise<string | undefined>;
     release(bytes: number): Promise<number | undefined>;
   };
+  isCopyTarget(chatId: string): boolean;
   disposed(): boolean;
   onWarning: (error: unknown) => void;
 }
@@ -48,6 +49,7 @@ export class ChatWebTotalQuota {
     }
     for (const chatId of await this.leastRecentlyUsed(sizes, writer)) {
       if (excess() <= 0 || this.context.disposed()) break;
+      if (this.context.isCopyTarget(chatId)) continue;
       try {
         const size = await this.context.chat(chatId).release(excess());
         if (size !== undefined) sizes.set(chatId, size);
@@ -77,7 +79,7 @@ export class ChatWebTotalQuota {
   private async leastRecentlyUsed(sizes: Map<string, number>, writer: string): Promise<string[]> {
     const chats: { chatId: string; lastUse: string }[] = [];
     for (const [chatId, size] of sizes) {
-      if (chatId === writer || size <= 0) continue;
+      if (chatId === writer || size <= 0 || this.context.isCopyTarget(chatId)) continue;
       const lastUse = await this.context
         .chat(chatId)
         .lastUse()

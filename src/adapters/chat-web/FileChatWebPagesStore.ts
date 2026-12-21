@@ -14,6 +14,7 @@ export interface FileChatWebPagesStoreOptions extends FileChatWebPageOptions {
 export class FileChatWebPagesStore implements ChatWebPagesStore {
   private readonly chats = new Map<string, FileChatWebPages>();
   private readonly retained = new Set<FileChatWebPages>();
+  private readonly copyTargets = new Set<string>();
   private readonly backgroundEmbeddings = new ConcurrencyLimiter(1);
   private readonly total: ChatWebTotalQuota;
   private disposed = false;
@@ -24,6 +25,7 @@ export class FileChatWebPagesStore implements ChatWebPagesStore {
       root: options.root,
       limits: options.limits,
       chat: (chatId) => this.chat(chatId),
+      isCopyTarget: (chatId) => this.copyTargets.has(chatId),
       disposed: () => this.disposed,
       onWarning: options.onWarning,
     });
@@ -31,6 +33,24 @@ export class FileChatWebPagesStore implements ChatWebPagesStore {
 
   open(chatId: string): ChatWebPages {
     return this.chat(chatId);
+  }
+
+  async copy(fromChatId: string, toChatId: string): Promise<void> {
+    if (!isSafeChatId(fromChatId) || !isSafeChatId(toChatId)) throw new Error("Invalid chat ID.");
+    if (fromChatId === toChatId) throw new Error("Cannot copy chat web pages to the same chat.");
+    if (this.copyTargets.has(toChatId))
+      throw new Error("Chat web page destination already exists.");
+
+    const { fileSystem, root } = this.options;
+    const target = resolveInsideVaultFolder(root, toChatId);
+    this.copyTargets.add(toChatId);
+    try {
+      if (await fileSystem.exists(target))
+        throw new Error("Chat web page destination already exists.");
+      await this.copyToNewFolder(fromChatId, toChatId, target);
+    } finally {
+      this.copyTargets.delete(toChatId);
+    }
   }
 
   async delete(chatId: string): Promise<void> {
@@ -46,6 +66,27 @@ export class FileChatWebPagesStore implements ChatWebPagesStore {
     this.disposed = true;
     for (const chat of this.chats.values()) chat.close();
     this.retained.clear();
+  }
+
+  private async copyToNewFolder(
+    fromChatId: string,
+    toChatId: string,
+    target: string,
+  ): Promise<void> {
+    const { fileSystem, onWarning } = this.options;
+    try {
+      const bytes = await this.chat(fromChatId).copyFilesTo(target);
+      if (bytes > 0) await this.total.written(toChatId, bytes);
+    } catch (error) {
+      try {
+        if (await fileSystem.exists(target)) {
+          await fileSystem.removeFolder(target, { recursive: true });
+        }
+      } catch (cleanupError) {
+        onWarning(cleanupError);
+      }
+      throw error;
+    }
   }
 
   private chat(chatId: string): FileChatWebPages {

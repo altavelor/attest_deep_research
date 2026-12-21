@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { linkChatWebPageRead } from "@adapters/chat-web";
-import { page, setupChatWebPages as setup } from "../support/chatWebPages";
+import { chatId, page, setupChatWebPages as setup } from "../support/chatWebPages";
 import { deferred } from "../support/subAgentSessions";
 import { settle } from "../support/async";
 
@@ -13,6 +13,60 @@ async function ids(pages: { list(): Promise<{ evidenceId: string }[]> }): Promis
 }
 
 describe("total size limit over the chat indexes", () => {
+  it("counts a copied index and evicts uncited pages from another chat", async () => {
+    const { store, pages, capacity, onWarning } = setup();
+    const other = store.open("other");
+    await other.save(page("uncited", text(3000)));
+    await pages.save(page("source", text(1000)), undefined, { cited: true });
+    capacity.totalBytes = await store.totalSize();
+
+    await store.copy(chatId, "fork");
+
+    expect(await ids(other)).toEqual([]);
+    expect(await ids(store.open("fork"))).toEqual(["source"]);
+    expect(await store.totalSize()).toBeLessThanOrEqual(capacity.totalBytes);
+    expect(onWarning).not.toHaveBeenCalled();
+  });
+
+  it("keeps an in-flight copy out of eviction while another chat writes", async () => {
+    const { store, pages, fileSystem, capacity } = setup();
+    await pages.save(page("source", text(1000)));
+    const download = deferred<void>();
+    pages.track("downloading", download.promise);
+    capacity.totalBytes = await store.totalSize();
+    const targetManifest = `${root}/fork/pages.json`;
+    const published = deferred<void>();
+    const finishCopy = deferred<void>();
+    const write = fileSystem.writeBinary.bind(fileSystem);
+    vi.spyOn(fileSystem, "writeBinary").mockImplementation(async (path, bytes) => {
+      await write(path, bytes);
+      if (path === targetManifest) {
+        published.resolve();
+        await finishCopy.promise;
+      }
+    });
+    const read = vi.spyOn(fileSystem, "readBinary");
+
+    const copying = store.copy(chatId, "fork");
+    await published.promise;
+    const quotaScan = deferred<void>();
+    const list = fileSystem.list.bind(fileSystem);
+    vi.spyOn(fileSystem, "list").mockImplementation(async (path) => {
+      const entries = await list(path);
+      if (path === root) quotaScan.resolve();
+      return entries;
+    });
+    const writing = store.open("writer").save(page("new", text(1000)));
+    await quotaScan.promise;
+
+    finishCopy.resolve();
+    await Promise.all([copying, writing]);
+    download.resolve();
+
+    expect(read).not.toHaveBeenCalledWith(targetManifest);
+    expect(await ids(store.open("fork"))).toEqual(["source"]);
+  });
+
   it("takes uncited pages from the least recently used chat, found before read, until it fits", async () => {
     const { store, capacity, fileSystem, onWarning } = setup();
     const recent = store.open("recent");

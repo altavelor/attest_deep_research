@@ -14,6 +14,7 @@ import { resolveInsideVaultFolder, type ConcurrencyLimiter } from "@shared";
 import { ChatWebPageCitations } from "./ChatWebPageCitations";
 import { ChatWebPageEmbedder } from "./ChatWebPageEmbedder";
 import { ChatWebFileTransaction } from "./ChatWebFileTransaction";
+import { copyChatWebFolderInTransaction } from "./ChatWebFolderCopy";
 import { ChatWebPageFiles } from "./ChatWebPageFiles";
 import { failedChatWebPage, prepareChatWebPage } from "./chatWebPageRecords";
 import {
@@ -51,7 +52,7 @@ export class FileChatWebPages implements ChatWebPages {
 
   constructor(
     private readonly options: FileChatWebPageOptions,
-    folder: string,
+    private readonly folder: string,
     backgroundEmbeddings: ConcurrencyLimiter,
     loadCitations?: () => Promise<readonly string[]>,
     touchCaches?: () => void,
@@ -353,6 +354,15 @@ export class FileChatWebPages implements ChatWebPages {
   delete(): Promise<void> {
     this.close();
     return this.transaction.enqueue(() => this.clearFiles(), "clear");
+  }
+
+  copyFilesTo(target: string): Promise<number> {
+    return copyChatWebFolderInTransaction(
+      this.transaction,
+      this.options.fileSystem,
+      this.folder,
+      target,
+    );
   }
 
   close(): void {

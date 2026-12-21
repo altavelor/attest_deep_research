@@ -2,8 +2,120 @@ import { describe, expect, it, vi } from "vitest";
 
 import { chatId, folder, page, setupChatWebPages as setup } from "../support/chatWebPages";
 import { FileVectorIndexStore } from "@adapters/indexing";
+import { copyChatWebFolder } from "../../src/adapters/chat-web/ChatWebFolderCopy";
 import { deferred } from "../support/subAgentSessions";
 import { eventually, settle } from "../support/async";
+
+describe("chat web page copies", () => {
+  const target = ".attest/chat-index/fork";
+
+  it("copies the complete index byte for byte, excluding staged files", async () => {
+    const { store, pages, fileSystem } = setup();
+    await pages.save(page("kept"), undefined, { cited: true });
+    await pages.embed("kept");
+    await pages.save(page("removed"));
+    await pages.remove("removed");
+    await fileSystem.writeBinary(`${folder}/.pending/staged`, new Uint8Array([255]));
+    const source = await Promise.all(
+      fileSystem
+        .filePaths()
+        .map(async (path) => ({ path, bytes: await fileSystem.readBinary(path) })),
+    );
+    const committed = source.filter(({ path }) => !path.startsWith(`${folder}/.pending/`));
+    const list = fileSystem.list.bind(fileSystem);
+    vi.spyOn(fileSystem, "list").mockImplementation(async (path) => {
+      const entries = await list(path);
+      if (path !== folder) return entries;
+      return [
+        ...entries,
+        ...["pages/missing.txt", "vectors\\missing.bin", "invalid..name"].map((name) => ({
+          name,
+          path: name,
+          kind: "file" as const,
+        })),
+      ];
+    });
+    const measured = `${target}-measured`;
+    const byteCount = committed.reduce((sum, { bytes }) => sum + bytes.byteLength, 0);
+    expect(await copyChatWebFolder(fileSystem, folder, measured)).toBe(byteCount);
+    await fileSystem.removeFolder(measured, { recursive: true });
+
+    await store.copy(chatId, "fork");
+
+    expect(fileSystem.filePaths().filter((path) => path.startsWith(`${target}/`))).toEqual(
+      committed.map(({ path }) => target + path.slice(folder.length)),
+    );
+    for (const { path, bytes } of committed) {
+      expect(await fileSystem.readBinary(target + path.slice(folder.length))).toEqual(bytes);
+    }
+    for (const { path, bytes } of source) {
+      expect(await fileSystem.readBinary(path)).toEqual(bytes);
+    }
+    expect(await store.open("fork").text("kept")).toBe(page("kept").text);
+    await store.delete("fork");
+    expect(await fileSystem.exists(target)).toBe(false);
+  });
+
+  it("leaves no destination folder when the source has no index", async () => {
+    const { store, fileSystem } = setup();
+
+    await store.copy(chatId, "fork");
+
+    expect(await fileSystem.exists(target)).toBe(false);
+  });
+
+  it("removes the partial destination and preserves the write error if a file copy fails", async () => {
+    const { store, pages, fileSystem } = setup();
+    await pages.save(page("kept"));
+    await pages.embed("kept");
+    const originalWrite = fileSystem.writeBinary.bind(fileSystem);
+    const failure = new Error("Index write failed.");
+    let copied = 0;
+    vi.spyOn(fileSystem, "writeBinary").mockImplementation(async (path, bytes) => {
+      if (path.startsWith(`${target}/`) && ++copied === 2) throw failure;
+      await originalWrite(path, bytes);
+    });
+
+    await expect(store.copy(chatId, "fork")).rejects.toBe(failure);
+
+    expect(copied).toBe(2);
+    expect(await fileSystem.exists(target)).toBe(false);
+    expect(await pages.text("kept")).toBe(page("kept").text);
+  });
+
+  it("refuses to copy source files while a recovery journal exists and leaves the journal in place", async () => {
+    const { reopen, fileSystem, pages } = setup();
+    await pages.save(page("kept"));
+    const journal = `${folder}/.pending/journal.json`;
+    const content = JSON.stringify([{ path: "pages.json", restore: true }]);
+    await fileSystem.writeText(journal, content);
+
+    await expect(reopen().copy(chatId, "fork")).rejects.toThrow(
+      "Chat web pages have an unfinished transaction.",
+    );
+
+    expect(await fileSystem.readText(journal)).toBe(content);
+    expect(await fileSystem.exists(target)).toBe(false);
+  });
+
+  it("refuses competing copies and preserves an existing destination index", async () => {
+    const { store, fileSystem, pages } = setup();
+    await pages.save(page("source"));
+    const copying = store.copy(chatId, "fork");
+    await expect(store.copy(chatId, "fork")).rejects.toThrow(
+      "Chat web page destination already exists.",
+    );
+    await copying;
+    const manifest = await fileSystem.readBinary(`${target}/pages.json`);
+    await pages.save(page("new"));
+
+    await expect(store.copy(chatId, "fork")).rejects.toThrow(
+      "Chat web page destination already exists.",
+    );
+
+    expect(await fileSystem.readBinary(`${target}/pages.json`)).toEqual(manifest);
+  });
+});
 
 describe("chat web page vector storage", () => {
   it("reads back saved UTF-8 text and embeds its exact slices at each offset", async () => {
