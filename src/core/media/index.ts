@@ -81,3 +81,4 @@ export type { ImageCandidate, ImageCandidateOrigin } from "./imageCandidate";
 
 export { chartDataTable, formatNumber, validateChartInput } from "./chartInput";
 export type { ChartValidation } from "./chartInput";
+export { VISION_PROBE_COLORS, checkVisionReply, createVisionProbe } from "./visionProbe";
