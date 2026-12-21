@@ -37,7 +37,11 @@ describe("vault image listing", () => {
     expect(vaultSpanOf(markdown(5, 5))).toBeUndefined();
     expect(vaultSpanOf(markdown(5))).toBeUndefined();
     expect(
-      vaultSpanOf({ ...pdfSource("N.pdf", 1), startOffset: 5, endOffset: 50 }),
+      vaultSpanOf({
+        ...(pdfSource("N.pdf", 1) as Extract<SourceReference, { kind: "pdf" }>),
+        startOffset: 5,
+        endOffset: 50,
+      }),
     ).toBeUndefined();
   });
 
