@@ -26,7 +26,7 @@ import {
   splitsInsideToken,
   type PageSearchMode,
 } from "@core/web";
-import { passageImages } from "./pageSearchImages";
+import { fitImages, imagesOfPassages, passageImages } from "./pageSearchImages";
 import {
   findStoredMatches,
   matchSize,
@@ -209,12 +209,6 @@ export const FindInPagesTool = defineTool<
     });
     if (stopped()) return webPageCancelledFailure();
     const used = kept.reduce((sum, match) => sum + matchSize(match), 0);
-    const listed = listPages(
-      pages,
-      counts,
-      kept,
-      MAX_FIND_RESULT_CHARS - FIND_ENVELOPE_CHARS - used,
-    );
     const recorded = new Map<string, RecordedPage>();
     const outputs: {
       resultId: string;
@@ -277,6 +271,9 @@ export const FindInPagesTool = defineTool<
       ),
     );
     if (stopped()) return webPageCancelledFailure();
+    const room = MAX_FIND_RESULT_CHARS - FIND_ENVELOPE_CHARS - used;
+    const images = fitImages(await imagesOfPassages(deps, outputs), room);
+    const listed = listPages(pages, counts, kept, room - serializedSize(images));
     return {
       ok: true,
       value: {
@@ -287,7 +284,7 @@ export const FindInPagesTool = defineTool<
         ...(capacityOmittedPages > 0 ? { capacityOmittedPages } : {}),
         truncatedMatches: truncated || withheld > 0,
         ...(wordsOnly ? { hint: WORDS_HINT } : {}),
-        ...(await passageImages(deps, outputs)),
+        ...(images.length > 0 ? { images } : {}),
         untrustedEvidence: true,
       },
     };

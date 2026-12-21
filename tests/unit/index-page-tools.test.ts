@@ -12,6 +12,18 @@ import { indexedPages, paragraphs, runTool } from "../support/indexedPages";
 
 const A = "https://example.com/a";
 
+const figure = (id: string, position: number): ImageCandidate => ({
+  id,
+  origin: "page",
+  fullUrl: `https://example.com/${id}.png`,
+  alt: id,
+  sourceUrl: A,
+  sourceLabel: "Page",
+  description: `Picture ${id}`,
+  descriptionSource: "alt",
+  position: { kind: "offset", at: position },
+});
+
 async function pageTools(
   text: string,
   withVault = false,
@@ -175,17 +187,6 @@ describe("index tools over web pages", () => {
   it("lists the images inside the text a read or a find returns, not those past a cut", async () => {
     const text = paragraphs(400);
     const at = (reference: string) => text.indexOf(reference) + 3;
-    const figure = (id: string, position: number): ImageCandidate => ({
-      id,
-      origin: "page",
-      fullUrl: `https://example.com/${id}.png`,
-      alt: id,
-      sourceUrl: A,
-      sourceLabel: "Page",
-      description: `Picture ${id}`,
-      descriptionSource: "alt",
-      position: { kind: "offset", at: position },
-    });
     const images = [
       figure("first", 10),
       figure("near", at("Entry 14 ")),
@@ -217,7 +218,10 @@ describe("index tools over web pages", () => {
 
   it("keeps the named fragment of a neighbour read when the room is partly used", async () => {
     const text = paragraphs(400);
-    const page = await pageTools(text);
+    const page = await pageTools(text, false, undefined, [
+      figure("neighbour", text.indexOf("Entry 12 ") + 3),
+      figure("target", text.indexOf("Entry 20 ") + 3),
+    ]);
     const fragments = await page.fragments(A);
     const target = fragments[20]!;
     await withRoom(page, text, 300);
@@ -232,6 +236,9 @@ describe("index tools over web pages", () => {
       lastChunkIndex: 20,
       truncated: true,
     });
+    expect(read.value.images.map((image: { description: string }) => image.description)).toEqual([
+      "Picture target",
+    ]);
     expect(read.value.chunks[0]).not.toHaveProperty("spans");
     expect(read.value.chunks[0]).not.toHaveProperty("own");
     expect(page.cited()).toContain(target.text);

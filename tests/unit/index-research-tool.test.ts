@@ -101,6 +101,46 @@ describe("IndexResearchTool", () => {
     );
   });
 
+  it("lists only the images inside the part of a passage that the snippet kept", async () => {
+    const url = "https://example.com/bridge";
+    const text = `${"filler ".repeat(200)}\n\nThe bridge spans the river.\n\n${"filler ".repeat(200)}`;
+    const run = await indexedPages({ [url]: text });
+    const [hit] = (await run.webPages.search("bridge", { limit: 5 })).hits;
+    const figure = (name: string, at: number): ImageCandidate => ({
+      id: name,
+      origin: "page",
+      fullUrl: `https://example.com/${name}.png`,
+      alt: name,
+      sourceUrl: url,
+      sourceLabel: "Page",
+      description: `Picture ${name}`,
+      descriptionSource: "alt",
+      position: { kind: "offset", at },
+    });
+    await run.save(url, text, {
+      images: [figure("kept", hit.offset + 10), figure("cut", hit.offset + 300)],
+    });
+    const tool = new IndexResearchTool({
+      retriever: run.retriever,
+      evidence: run.evidence,
+      pageSearchChars: 500,
+      pages: { ...run.pages, artifacts: new AnswerArtifactRegistry() },
+    });
+
+    const execution = await executeTool(tool, {
+      id: "call-1",
+      name: "search_index",
+      arguments: { query: "bridge" },
+    });
+
+    expect(hit.text.length).toBeGreaterThan(300);
+    expect(execution).toMatchObject({
+      ok: true,
+      value: { images: [{ description: "Picture kept" }] },
+    });
+    expect(execution.ok && execution.value.results[0].snippet).toHaveLength(100);
+  });
+
   it("returns successful empty results", async () => {
     const retriever: ResearchRetriever = {
       search: vi.fn().mockResolvedValue({ chunks: [], citations: [], usedFallback: false }),

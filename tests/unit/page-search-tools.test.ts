@@ -9,10 +9,11 @@ import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import { replyAfter, runPastDeadline } from "../support/timers";
 import { FindInPagesTool, ReadPageRangeTool } from "@adapters/research-tools/web/PageSearchTools";
 import { WebFetchResearchTool } from "@adapters/research-tools/web/WebFetchResearchTool";
+import { WebFetchUrlTool } from "@adapters/research-tools/web/WebFetchUrlTool";
 import { WebFetchSectionTool } from "@adapters/research-tools/web/WebFetchSectionTool";
 import type { ChatWebPages, SearchProvider } from "@application/ports";
 import { executeTool, type Tool } from "@core/agent";
-import { MAX_IMAGE_MENTIONS, type ImageCandidate } from "@core/media";
+import { IMAGE_LISTING_NOTE, MAX_IMAGE_MENTIONS, type ImageCandidate } from "@core/media";
 import {
   MAX_BATCH_OUTPUT_CHARS,
   MIN_BATCH_OUTPUT_CHARS,
@@ -744,4 +745,97 @@ it("lists the described images of a found or read range, each once and at most e
     );
   expect(listed(read)).toEqual(crowded.slice(0, MAX_IMAGE_MENTIONS).map((i) => i.description!));
   expect(listed(found)).toEqual([`Picture at ${match + 5}`]);
+});
+
+describe("image lists of page reading tools", () => {
+  const figure = (at: number, description = `Picture at ${at}`): ImageCandidate => ({
+    id: `image-${at}`,
+    origin: "page",
+    fullUrl: `https://example.com/${at}.png`,
+    alt: "",
+    sourceUrl: URL,
+    sourceLabel: "Reg",
+    description,
+    descriptionSource: "context",
+    position: { kind: "offset", at },
+  });
+  const stored = (text: string, images: ImageCandidate[]) => ({
+    evidenceId: webEvidenceId(URL),
+    url: URL,
+    finalUrl: URL,
+    title: "Reg",
+    snippet: "",
+    contentType: "text/html",
+    version: "v",
+    truncated: false,
+    status: "read" as const,
+    text,
+    images,
+  });
+  const text = `${"filler text ".repeat(300)}${DEEP} ${"filler text ".repeat(300)}`;
+
+  it("lists only the images inside the text the evidence accepted", async () => {
+    const store = fakeChatWebPages();
+    const run = session(store, "cut", { maxPageEvidenceChars: 380 });
+    await store.save(stored(text, [figure(50), figure(370)]));
+    const { resultId } = run.register();
+    const deps = {
+      evidence: run.evidence,
+      webPages: store,
+      artifacts: new AnswerArtifactRegistry(),
+    };
+
+    const read = await run.call(new ReadPageRangeTool(deps), "read_page_range", {
+      resultId,
+      offset: 0,
+      length: 400,
+    });
+
+    const value = (read as { value: { length: number; images: unknown[] } }).value;
+    expect(value.length).toBeLessThan(370);
+    expect(value.images).toMatchObject([{ description: "Picture at 50" }]);
+  });
+
+  it("counts the image list in the size of a find result", async () => {
+    const store = fakeChatWebPages();
+    const run = session(store, "budget");
+    const match = text.indexOf(DEEP);
+    const long = (at: number) => figure(at, `${"detail ".repeat(40)}${at}`);
+    await store.save(
+      stored(
+        text,
+        Array.from({ length: MAX_IMAGE_MENTIONS }, (_, index) => long(match + index)),
+      ),
+    );
+    run.register();
+    const deps = {
+      evidence: run.evidence,
+      webPages: store,
+      artifacts: new AnswerArtifactRegistry(),
+    };
+
+    const found = await run.call(new FindInPagesTool(deps), "find_in_pages", {
+      query: "Article 53(2)",
+      mode: "literal",
+    });
+
+    const value = (found as { value: { images: unknown[] } }).value;
+    expect(JSON.stringify(value).length).toBeLessThanOrEqual(MAX_FIND_RESULT_CHARS);
+    expect(value.images.length).toBeGreaterThan(0);
+    expect(value.images.length).toBeLessThan(MAX_IMAGE_MENTIONS);
+  });
+
+  it("tells the model in each reading tool that results may list images", () => {
+    const deps = { evidence: new ResearchEvidenceRegistry(), webPages: fakeChatWebPages() };
+    const tools = [
+      new FindInPagesTool(deps),
+      new ReadPageRangeTool(deps),
+      new WebFetchResearchTool({ provider: provider(""), ...deps }),
+      new WebFetchUrlTool({ provider: provider(""), ...deps }),
+    ];
+
+    expect(tools.map((tool) => tool.definition.function.description)).toEqual(
+      tools.map(() => expect.stringContaining(IMAGE_LISTING_NOTE)),
+    );
+  });
 });
