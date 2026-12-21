@@ -46,6 +46,31 @@ describe("deliverPages", () => {
     expect(renderer.render).toHaveBeenCalledWith(SOURCE, 1, { signal: undefined });
   });
 
+  it("stops rendering once the run is cancelled", async () => {
+    const { normalizer } = fakePictureServices();
+    const controller = new AbortController();
+    const { renderer } = fakePdfPages(pageFactsOf(5), [2]);
+    renderer.render.mockImplementation(async (_source: unknown, page: number) => {
+      if (page === 2) controller.abort();
+      return page === 2
+        ? { ok: false, code: "page-render-failed", message: "no" }
+        : { ok: true, bytes: new Uint8Array([page]), format: "jpeg", width: 6, height: 8 };
+    });
+    const deps = { renderer, normalizer, perCall: 3, signal: controller.signal };
+
+    const outcome = await deliverPages(
+      { ...deps, queue: new ImageDeliveryQueue(5) },
+      SOURCE,
+      entries([1, 2, 3, 4]),
+    );
+    const before = renderer.render.mock.calls.length;
+    await deliverPages({ ...deps, queue: new ImageDeliveryQueue(5) }, SOURCE, entries([5]));
+
+    expect(renderer.render.mock.calls.map(([, page]) => page)).toEqual([1, 2, 3]);
+    expect(outcome.map((entry) => entry.delivered)).toEqual([true, false, true, false]);
+    expect(renderer.render.mock.calls.length).toBe(before);
+  });
+
   it("reports a page the queue refused by its byte limit as not delivered", async () => {
     const { renderer } = fakePdfPages(pageFactsOf(3));
     const { normalizer } = fakePictureServices();
@@ -130,6 +155,7 @@ describe("read_note of a PDF", () => {
       { imageId: "img_1", page: 2, reasons: ["text-gap"], delivered: true },
       { imageId: "img_2", page: 3, reasons: ["text-gap"], delivered: true },
     ]);
+    expect(part.value).not.toHaveProperty("omittedPages");
     expect(artifacts.resolve("img_1")?.vaultSource).toEqual({
       documentPath: "Docs/scan.pdf",
       locator: "render:2",
@@ -197,6 +223,43 @@ describe("read_note of a PDF", () => {
     expect(reads[6]).not.toHaveProperty("pagesNeedingPicture");
     expect(queue.remaining).toBe(0);
     expect(artifacts.resolve("img_25")).toBeUndefined();
+  });
+
+  it("does not count pages that failed to render against the handle cap", async () => {
+    const queue = new ImageDeliveryQueue(24);
+    const made = noteTools({
+      chunks: { "Docs/blank.pdf": [] },
+      facts: pageFactsOf(
+        60,
+        Array.from({ length: 60 }, (_, index) => index + 1),
+      ),
+      failing: [1, 2, 3, 4],
+      queue,
+    });
+
+    for (let index = 0; index < 12 && queue.remaining > 0; index += 1) {
+      await made.read("Docs/blank.pdf");
+    }
+
+    expect(queue.remaining).toBe(0);
+    const rendered = made.renderer.render.mock.calls.map(([, page]) => page as number);
+    expect([1, 2, 3, 4].map((page) => rendered.filter((entry) => entry === page).length)).toEqual([
+      1, 1, 1, 1,
+    ]);
+  });
+
+  it("stops trying new pages once a run has failed a bounded number of them", async () => {
+    const all = Array.from({ length: 60 }, (_, index) => index + 1);
+    const made = noteTools({
+      chunks: { "Docs/blank.pdf": [] },
+      facts: pageFactsOf(60, all),
+      failing: all,
+      queue: new ImageDeliveryQueue(24),
+    });
+
+    for (let index = 0; index < 10; index += 1) await made.read("Docs/blank.pdf");
+
+    expect(made.renderer.render).toHaveBeenCalledTimes(48);
   });
 
   it("gives a page of a changed file a new handle and skips a page when no handle can be registered", async () => {
@@ -280,6 +343,10 @@ describe("read_note of a PDF", () => {
     expect(blank.pagesWithoutPicture).toEqual([2, 3, 4, 5, 6, 7, 8, 9]);
     expect(blank.omittedPages).toBe(2);
     expect((await withPages.read("Docs/scan.pdf")).value).not.toHaveProperty("pagesWithoutPicture");
+    const short = noteTools({ chunks: { "Docs/blank.pdf": [] }, facts: pageFactsOf(3, [2]) });
+    const listed = (await short.read("Docs/blank.pdf")).value;
+    expect(listed.pagesWithoutPicture).toEqual([2]);
+    expect(listed).not.toHaveProperty("omittedPages");
     expect(withPages.renderer.render).not.toHaveBeenCalled();
     const plain = (await clean.read("Docs/scan.pdf")).value;
     for (const key of ["pagesNeedingPicture", "pagesWithoutPicture", "omittedPages"]) {

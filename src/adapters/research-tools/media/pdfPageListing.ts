@@ -10,7 +10,7 @@ import {
 } from "@core/media";
 import type { AnswerArtifactRegistry } from "./AnswerArtifactRegistry";
 
-/** The pages one run has registered and the ones it tried and could not deliver. */
+/** The pages one run has registered and still counts, and the ones it tried and could not deliver. */
 export interface PdfPageRunState {
   registered: Set<string>;
   failed: Set<string>;
@@ -95,7 +95,10 @@ export async function listPdfPages(
   for (const entry of pending) {
     if (listed.length >= MAX_LISTED_PAGES) break;
     const key = keyOf(entry.page);
-    if (!run.registered.has(key) && run.registered.size >= MAX_PAGE_HANDLES_PER_RUN) continue;
+    const crowded =
+      run.registered.size >= MAX_PAGE_HANDLES_PER_RUN ||
+      run.failed.size >= MAX_PAGE_HANDLES_PER_RUN * 2;
+    if (!run.registered.has(key) && crowded) continue;
     const handle = artifacts.registerPage(source, entry.page, fileNameOf(path));
     if (!handle) continue;
     run.registered.add(key);
@@ -118,7 +121,10 @@ export async function listPdfPages(
       const outcome = outcomes[index];
       const delivered = outcome?.delivered === true;
       if (delivered) artifacts.pin(handle);
-      if (outcome?.failed) run.failed.add(keyOf(page));
+      if (outcome?.failed) {
+        run.failed.add(keyOf(page));
+        run.registered.delete(keyOf(page));
+      }
       return { imageId: handle, page, reasons, delivered };
     }),
     ...omitted(pending.length - listed.length),
