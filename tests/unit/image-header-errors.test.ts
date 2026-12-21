@@ -200,6 +200,12 @@ describe("readImageDimensions rejects malformed headers", () => {
     ]);
 
     expect(readImageDimensions(avif(nested), "avif")).toEqual({ width: 640, height: 480 });
+
+    const decoy = box("meta", [
+      ...new Array(4).fill(0),
+      ...box("iprp", box("ipco", [...ispeBox(16, 16), ...ispeBox(16384, 16384)])),
+    ]);
+    expect(readImageDimensions(avif(decoy), "avif")).toEqual({ width: 16384, height: 16384 });
   });
 
   it("stops scanning an ISOBMFF box whose declared size overflows the file", () => {

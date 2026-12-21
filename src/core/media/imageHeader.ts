@@ -133,8 +133,8 @@ const MAX_ISOBMFF_SCAN_BYTES = 65_536;
 
 /**
  * AVIF stores the display size in an ISOBMFF `ispe` box inside `meta`. The scan
- * is bounded in both depth and bytes, and only the first `ispe` is read, which
- * is the primary item's size for the single-image files the extractors accept.
+ * is bounded in both depth and bytes, and the largest `ispe` wins, so a small
+ * leading box cannot hide the size the decoder will allocate.
  */
 function readAvifDimensions(data: Uint8Array): ImageDimensions | undefined {
   if (data.length < 16) return undefined;
@@ -151,10 +151,19 @@ function findIspeBox(
 ): ImageDimensions | undefined {
   if (depth > 4) return undefined;
   let offset = start;
+  let largest: ImageDimensions | undefined;
+  const consider = (candidate: ImageDimensions | undefined) => {
+    if (
+      candidate &&
+      (!largest || candidate.width * candidate.height > largest.width * largest.height)
+    ) {
+      largest = candidate;
+    }
+  };
 
   while (offset + 8 <= end) {
     const size = u32(data, offset);
-    if (size === undefined) return undefined;
+    if (size === undefined) return largest;
     const type = String.fromCharCode(
       data[offset + 4],
       data[offset + 5],
@@ -162,21 +171,18 @@ function findIspeBox(
       data[offset + 7],
     );
     const boxEnd = size === 0 ? end : offset + size;
-    if (size !== 0 && (size < 8 || boxEnd > end)) return undefined;
+    if (size !== 0 && (size < 8 || boxEnd > end)) return largest;
 
     if (type === "ispe") {
       const width = u32(data, offset + 12);
       const height = u32(data, offset + 16);
-      return width && height ? { width, height } : undefined;
-    }
-    if (type === "meta") {
-      const found = findIspeBox(data, offset + 12, boxEnd, depth + 1);
-      if (found) return found;
+      if (width && height) consider({ width, height });
+    } else if (type === "meta") {
+      consider(findIspeBox(data, offset + 12, boxEnd, depth + 1));
     } else if (type === "iprp" || type === "ipco") {
-      const found = findIspeBox(data, offset + 8, boxEnd, depth + 1);
-      if (found) return found;
+      consider(findIspeBox(data, offset + 8, boxEnd, depth + 1));
     }
     offset = boxEnd;
   }
-  return undefined;
+  return largest;
 }
