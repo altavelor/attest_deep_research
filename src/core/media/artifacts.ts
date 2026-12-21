@@ -14,9 +14,12 @@ import type {
   TableArtifact,
   TimelineArtifact,
 } from "./blockTypes";
+import { isImageCrop, type ImageCrop } from "./imageCropRules";
 import { isPublicHttpsUrl, isSafeVaultImagePath, validateImageUrl } from "./imagePolicy";
 
 export { ARTIFACT_LIMITS };
+export { isImageCrop, MIN_CROP_SIDE } from "./imageCropRules";
+export type { ImageCrop };
 
 export const CHART_TYPES = ["bar", "line", "scatter", "pie"] as const;
 export const REPORT_CHART_ID_PREFIX = "report-chart-";
@@ -40,6 +43,7 @@ export interface AnswerImage {
   vaultSource?: AnswerImageVaultSource;
   alt: string;
   caption?: string;
+  crop?: ImageCrop;
   sourceUrl: string;
   sourceLabel: string;
 
@@ -102,6 +106,7 @@ export function isAnswerImage(value: unknown): value is AnswerImage {
     typeof value.alt === "string" &&
     value.alt.length <= ARTIFACT_LIMITS.altLength &&
     isOptionalBoundedString(value.caption, ARTIFACT_LIMITS.captionLength) &&
+    (value.crop === undefined || isImageCrop(value.crop)) &&
     isBoundedString(value.sourceUrl, ARTIFACT_LIMITS.urlLength) &&
     isSafeSourceUrl(value.sourceUrl, hasVaultSource) &&
     isBoundedString(value.sourceLabel, ARTIFACT_LIMITS.titleLength) &&

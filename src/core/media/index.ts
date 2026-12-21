@@ -8,6 +8,8 @@ export {
   isAnswerImage,
   isDrawablePie,
   isDumbbellShaped,
+  isImageCrop,
+  MIN_CROP_SIDE,
   removeArtifactMarkers,
   REPORT_CHART_ID_PREFIX,
   sanitizeAnswerArtifacts,
@@ -21,6 +23,7 @@ export type {
   ChartPoint,
   ChartSeries,
   ChartType,
+  ImageCrop,
   ImageGalleryArtifact,
 } from "./artifacts";
 
