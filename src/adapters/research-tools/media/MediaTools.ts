@@ -219,7 +219,7 @@ export const PresentImageGalleryTool = defineTool<
           `${imageId} is not an image discovered in this answer.`,
         );
       }
-      const image = toAnswerImage(candidate);
+      const image = candidate.pageRender ? undefined : toAnswerImage(candidate);
       if (!image) {
         return toolFailure("unusable-image", `${imageId} cannot be displayed safely.`);
       }

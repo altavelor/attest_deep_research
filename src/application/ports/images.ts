@@ -50,6 +50,10 @@ export interface ArtifactSnapshotProvider {
 
 export interface FigureRegistry extends ArtifactSnapshotProvider {
   figure(request: FigureRequest): AnswerImage | undefined;
+  /** The web PDF page a handle stands for, or undefined for any other handle. */
+  pageRenderCandidate(handle: string): { source: PdfPageSource; page: number } | undefined;
+  /** Records the stored picture of a page handle, which `figure` then places. */
+  settle(handle: string, chatImage: string): void;
 }
 
 export type ImageFailureCode =
@@ -125,6 +129,16 @@ export interface PageRenderer {
   ): Promise<PageRenderResult>;
   /** Drops the rendered pages a run kept, once the run is over. */
   release?(): void;
+}
+
+export type PdfDocumentResult =
+  | { ok: true; bytes: Uint8Array }
+  | { ok: false; code: "document-changed" | "document-unavailable"; message: string };
+
+/** Supplies the bytes of a PDF that is not in the vault; a source holds at most a few documents. */
+export interface PdfDocumentSource {
+  load(source: PdfPageSource, options?: { signal?: AbortSignal }): Promise<PdfDocumentResult>;
+  dispose(): void;
 }
 
 /** `contentHash` is the fingerprint the pages were read at, which a render of them must match. */

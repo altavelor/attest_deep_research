@@ -8,6 +8,7 @@ import {
   type PdfRenderPage,
   type PdfRenderRuntime,
 } from "@apps/obsidian/pdfPageRenderer";
+import type { PdfDocumentSource } from "@application/ports";
 import { settle } from "../support/async";
 import { runPastDeadline } from "../support/timers";
 
@@ -43,7 +44,7 @@ interface Behaviour {
   pages?: number;
 }
 
-function setup(behaviour: Behaviour = {}) {
+function setup(behaviour: Behaviour = {}, documents?: PdfDocumentSource) {
   const surfaces: Array<PageSurface & { released: boolean }> = [];
   let open = 0;
   const peak = { open: 0 };
@@ -110,7 +111,7 @@ function setup(behaviour: Behaviour = {}) {
     },
   };
   return {
-    renderer: new PdfPageRenderer(runtime),
+    renderer: new PdfPageRenderer(runtime, documents ? { documents } : {}),
     behaviour,
     surfaces,
     destroyed,
@@ -147,6 +148,55 @@ describe("PdfPageRenderer", () => {
     expect(surfaces.every((surface) => surface.released)).toBe(true);
     expect(destroyed).toHaveBeenCalledTimes(5);
     expect(cleaned).toHaveBeenCalledTimes(5);
+  });
+
+  it("draws a page of a web PDF from a copy of the document source's bytes and releases the source with the run", async () => {
+    const bytes = new Uint8Array([1, 2, 3]);
+    const dispose = vi.fn();
+    const load = vi.fn<PdfDocumentSource["load"]>(async () => ({ ok: true, bytes }));
+    const { renderer, opened } = setup({}, { load, dispose });
+    const web = { kind: "web" as const, url: "https://a.example/x.pdf", fileBytes: 3 };
+
+    expect(await renderer.render(web, 2)).toMatchObject({ ok: true });
+    expect(await renderer.render(web, 2)).toMatchObject({ ok: true });
+    expect(load).toHaveBeenCalledTimes(1);
+    const handed = opened.mock.calls[0]![0].data as Uint8Array;
+    expect(handed).toEqual(bytes);
+    expect(handed.buffer).not.toBe(bytes.buffer);
+
+    load.mockResolvedValueOnce({
+      ok: false,
+      code: "document-changed",
+      message: "The PDF changed after its pages were listed.",
+    });
+    expect(await renderer.render({ ...web, fileBytes: 4 }, 1)).toEqual({
+      ok: false,
+      code: "document-changed",
+      message: "The PDF changed after its pages were listed.",
+    });
+    load.mockResolvedValueOnce({
+      ok: false,
+      code: "document-unavailable",
+      message: "The PDF could not be downloaded.",
+    });
+    expect(await renderer.render({ ...web, url: "https://b.example/x.pdf" }, 1)).toEqual({
+      ok: false,
+      code: "page-render-failed",
+      message: "The PDF could not be downloaded.",
+    });
+    expect(await renderer.render({ ...web, url: "https://u:p@a.example/x.pdf" }, 1)).toMatchObject({
+      ok: false,
+      message: "The address is not a web PDF.",
+    });
+
+    load.mockImplementationOnce(async () => {
+      renderer.release();
+      return { ok: true, bytes };
+    });
+    expect(await renderer.render({ ...web, fileBytes: 5 }, 1)).toMatchObject({ ok: true });
+    expect(dispose).toHaveBeenCalledTimes(1);
+    await renderer.render({ ...web, fileBytes: 5 }, 1);
+    expect(load).toHaveBeenCalledTimes(5);
   });
 
   it("keeps the three most recently used pages and drops them all on release", async () => {
