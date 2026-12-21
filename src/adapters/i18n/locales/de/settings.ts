@@ -31,6 +31,8 @@ export const settings: EnSettingsMessages = {
   "settings.advanced.deleteChats.done": "Gelöschte Chats: {count}.",
   "settings.advanced.deleteChats.incomplete":
     "Gelöschte Chats: {deleted}. Nicht gelöscht: {rest} (laufen noch oder konnten nicht entfernt werden).",
+  "settings.advanced.deleteChats.pagesKept":
+    "Gespeicherte Webseiten von {count} gelöschten Chats konnten nicht entfernt werden. Zum Wiederholen erneut „Löschen“ ausführen.",
 
   "settings.dataSources.heading": "Datenquellen",
   "settings.dataSources.desc": "Was der Chat außer dem eigenen Wissen des Modells lesen kann.",

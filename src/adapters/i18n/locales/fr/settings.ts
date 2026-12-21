@@ -30,6 +30,8 @@ export const settings: EnSettingsMessages = {
   "settings.advanced.deleteChats.done": "Chats supprimés : {count}.",
   "settings.advanced.deleteChats.incomplete":
     "Chats supprimés : {deleted}. Non supprimés : {rest} (en cours ou impossibles à supprimer).",
+  "settings.advanced.deleteChats.pagesKept":
+    "Les pages web enregistrées de {count} chats supprimés n'ont pas pu être supprimées. Relancez Supprimer pour réessayer.",
 
   "settings.dataSources.heading": "Sources de données",
   "settings.dataSources.desc":

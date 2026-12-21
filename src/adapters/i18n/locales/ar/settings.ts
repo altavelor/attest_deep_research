@@ -28,6 +28,8 @@ export const settings: EnSettingsMessages = {
   "settings.advanced.deleteChats.done": "المحادثات المحذوفة: {count}.",
   "settings.advanced.deleteChats.incomplete":
     "المحادثات المحذوفة: {deleted}. غير المحذوفة: {rest} (جارية أو تعذّر حذفها).",
+  "settings.advanced.deleteChats.pagesKept":
+    "تعذّر حذف صفحات الويب المحفوظة لـ {count} من المحادثات المحذوفة. اضغط حذف مرة أخرى لإعادة المحاولة.",
 
   "settings.dataSources.heading": "مصادر البيانات",
   "settings.dataSources.desc": "ما يمكن للمحادثة قراءته إلى جانب معرفة النموذج نفسه.",

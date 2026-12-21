@@ -47,6 +47,10 @@ import type {
   ChatSessionViewProbe,
 } from "./chatSessionTypes";
 
+export interface DeleteChatOutcome {
+  pagesKept: boolean;
+}
+
 const RUN_ACTIVE = "The plan cannot be edited while this chat is running.";
 
 export interface ChatSessionManagerOptions {
@@ -81,6 +85,7 @@ export class ChatSessionManager {
   private readonly startRequests = new Map<string, Promise<ChatRunStartResult>>();
   private readonly saveRequests = new Map<string, Promise<void>>();
   private readonly deleting = new Set<string>();
+  private readonly orphanedPages = new Set<string>();
   private readonly editingPlans = new Set<string>();
   private queue: string[] = [];
   private readonly views = new Set<ChatSessionViewProbe>();
@@ -314,7 +319,7 @@ export class ChatSessionManager {
    * waits for a start already in flight, refuses once that run owns the chat,
    * and blocks a start from resurrecting the file while the deletion runs.
    */
-  async deleteChat(chatId: string): Promise<void> {
+  async deleteChat(chatId: string): Promise<DeleteChatOutcome> {
     await this.awaitPendingWrites(chatId);
     if (!this.canDeleteChat(chatId)) {
       throw new Error(`Chat ${chatId} is running and cannot be deleted.`);
@@ -323,12 +328,11 @@ export class ChatSessionManager {
     this.deleting.add(chatId);
     const session = this.getSessionByChatId(chatId);
     const runtime = session ? this.sessions.get(session.sessionId) : undefined;
+    let pagesKept = false;
     try {
       await runtime?.discardWrites();
       await this.options.repository.deleteChat(chatId);
-      await this.options.environment.webPages
-        ?.delete(chatId)
-        .catch((error: unknown) => this.options.environment.logError?.(error));
+      pagesKept = !(await this.deleteWebPages(chatId));
     } catch (error) {
       runtime?.reopenWrites();
       throw error;
@@ -337,12 +341,30 @@ export class ChatSessionManager {
     }
     if (session) this.sessions.delete(session.sessionId);
     await runtime?.dispose().catch((error: unknown) => this.options.environment.logError?.(error));
+    return { pagesKept };
   }
 
-  /** Deletes every saved chat that is not running; see deleteAllChats for the result. */
+  private async deleteWebPages(chatId: string): Promise<boolean> {
+    try {
+      await this.options.environment.webPages?.delete(chatId);
+      this.orphanedPages.delete(chatId);
+      return true;
+    } catch (error) {
+      this.orphanedPages.add(chatId);
+      this.options.environment.logError?.(error);
+      return false;
+    }
+  }
+
+  /**
+   * Deletes every saved chat that is not running; see deleteAllChats for the result. It first
+   * retries the saved web pages of chats deleted earlier whose pages could not be removed.
+   */
   deleteAllChats(): Promise<DeleteAllChatsResult> {
     return deleteAllChats({
       repository: this.options.repository,
+      orphanedPages: [...this.orphanedPages],
+      deleteWebPages: (chatId) => this.deleteWebPages(chatId),
       canDeleteChat: (chatId) => this.canDeleteChat(chatId),
       deleteChat: (chatId) => this.deleteChat(chatId),
       logError: (error) => this.options.environment.logError?.(error),

@@ -29,6 +29,8 @@ export const settings = {
   "settings.advanced.deleteChats.done": "Deleted chats: {count}.",
   "settings.advanced.deleteChats.incomplete":
     "Deleted chats: {deleted}. Not deleted: {rest} (running or could not be removed).",
+  "settings.advanced.deleteChats.pagesKept":
+    "Saved web pages of {count} deleted chats could not be removed. Run Delete again to retry.",
 
   "settings.dataSources.heading": "Data sources",
   "settings.dataSources.desc": "What the chat can read besides the model's own knowledge.",

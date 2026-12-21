@@ -616,11 +616,56 @@ describe("chat session manager deletion guard", () => {
 
     const result = await manager.deleteAllChats();
 
-    expect(result).toEqual({ deleted: 2, kept: 1, failed: 1 });
+    expect(result).toEqual({ deleted: 2, kept: 1, failed: 1, pagesKept: 0 });
     expect((await repository.listChats()).map((chat) => chat.id).sort()).toEqual(
       ["idle-b", running.chatId!].sort(),
     );
     expect(logError).toHaveBeenCalledOnce();
+  });
+
+  it("counts the saved web pages that stay behind and retries them on the next delete all", async () => {
+    const deletePages = vi
+      .fn<(id: string) => Promise<void>>()
+      .mockRejectedValueOnce(new Error("Cannot delete the web index."))
+      .mockResolvedValue(undefined);
+    const logError = vi.fn();
+    const { manager, repository } = createTestSessionManager({
+      logError,
+      webPages: {
+        open: () => {
+          throw new Error("The test only deletes the web index.");
+        },
+        delete: deletePages,
+        dispose: () => undefined,
+      },
+    });
+    await repository.saveChat({
+      id: "idle-a",
+      title: "idle-a",
+      createdAt: "2026-06-01T09:00:00.000Z",
+      updatedAt: "2026-06-01T10:00:00.000Z",
+      messages: [],
+      lastAnswer: null,
+      attachedContextPaths: [],
+      chatSettings: settings,
+      unreadCompletion: false,
+    });
+
+    expect(await manager.deleteAllChats()).toEqual({
+      deleted: 1,
+      kept: 0,
+      failed: 0,
+      pagesKept: 1,
+    });
+    expect(logError).toHaveBeenCalledOnce();
+
+    expect(await manager.deleteAllChats()).toEqual({
+      deleted: 0,
+      kept: 0,
+      failed: 0,
+      pagesKept: 0,
+    });
+    expect(deletePages.mock.calls.map(([id]) => id)).toEqual(["idle-a", "idle-a"]);
   });
 
   it("skips an ordinary save while the run-start save of the same chat is in flight", async () => {

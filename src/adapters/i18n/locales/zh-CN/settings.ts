@@ -27,6 +27,8 @@ export const settings: EnSettingsMessages = {
   "settings.advanced.deleteChats.done": "已删除聊天：{count}。",
   "settings.advanced.deleteChats.incomplete":
     "已删除聊天：{deleted}。未删除：{rest}（正在运行或无法删除）。",
+  "settings.advanced.deleteChats.pagesKept":
+    "无法移除 {count} 个已删除聊天所保存的网页。再次点击“删除”即可重试。",
 
   "settings.dataSources.heading": "数据来源",
   "settings.dataSources.desc": "除模型自身知识外，聊天可以读取的内容。",

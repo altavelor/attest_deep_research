@@ -30,6 +30,8 @@ export const settings: EnSettingsMessages = {
   "settings.advanced.deleteChats.done": "Удалено чатов: {count}.",
   "settings.advanced.deleteChats.incomplete":
     "Удалено чатов: {deleted}. Не удалено: {rest} (выполняются или не удалось удалить).",
+  "settings.advanced.deleteChats.pagesKept":
+    "Сохранённые веб-страницы удалённых чатов ({count}) не удалось убрать. Нажмите «Удалить» ещё раз, чтобы повторить.",
 
   "settings.dataSources.heading": "Источники данных",
   "settings.dataSources.desc": "Что чат может читать помимо собственных знаний модели.",

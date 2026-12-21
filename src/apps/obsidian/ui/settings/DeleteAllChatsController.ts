@@ -41,13 +41,14 @@ export class DeleteAllChatsController {
       const result = await this.options.deleteAll();
       await this.options.afterDelete();
       const rest = result.kept + result.failed;
-      this.options.notify(
+      const summary =
         rest === 0
           ? t("settings.advanced.deleteChats.done", { count: result.deleted })
-          : t("settings.advanced.deleteChats.incomplete", {
-              deleted: result.deleted,
-              rest: rest,
-            }),
+          : t("settings.advanced.deleteChats.incomplete", { deleted: result.deleted, rest });
+      this.options.notify(
+        result.pagesKept === 0
+          ? summary
+          : `${summary} ${t("settings.advanced.deleteChats.pagesKept", { count: result.pagesKept })}`,
       );
     } catch (error) {
       this.options.notify(toUserMessage(error));

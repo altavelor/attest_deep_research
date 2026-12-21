@@ -35,7 +35,7 @@ function harness(deleteAll: () => Promise<DeleteAllChatsResult>) {
 
 describe("delete all chats", () => {
   it("deletes nothing on cancel and reports the count after the confirmation", async () => {
-    const deleteAll = vi.fn(async () => ({ deleted: 3, kept: 0, failed: 0 }));
+    const deleteAll = vi.fn(async () => ({ deleted: 3, kept: 0, failed: 0, pagesKept: 0 }));
     const { controller, notify, afterDelete, button } = harness(deleteAll);
 
     controller.request();
@@ -55,7 +55,7 @@ describe("delete all chats", () => {
   it("reports chats that were kept or failed and storage errors", async () => {
     const failure = new Error("Vault is read-only.");
     const results: Array<DeleteAllChatsResult | Error> = [
-      { deleted: 1, kept: 1, failed: 1 },
+      { deleted: 1, kept: 1, failed: 1, pagesKept: 2 },
       failure,
     ];
     const { controller, notify, button } = harness(async () => {
@@ -72,7 +72,7 @@ describe("delete all chats", () => {
     await settle();
 
     expect(notify.mock.calls.map(([message]) => message)).toEqual([
-      "Deleted chats: 1. Not deleted: 2 (running or could not be removed).",
+      "Deleted chats: 1. Not deleted: 2 (running or could not be removed). Saved web pages of 2 deleted chats could not be removed. Run Delete again to retry.",
       toUserMessage(failure),
     ]);
   });
@@ -87,7 +87,7 @@ describe("delete all chats", () => {
     controller.request();
 
     expect(document.querySelectorAll("button").length).toBe(dialogs);
-    pending.resolve({ deleted: 0, kept: 0, failed: 0 });
+    pending.resolve({ deleted: 0, kept: 0, failed: 0, pagesKept: 0 });
     await settle();
     expect(notify).toHaveBeenCalledOnce();
   });
