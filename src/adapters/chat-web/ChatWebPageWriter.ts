@@ -56,6 +56,7 @@ export class ChatWebPageWriter {
             },
             writeSignal,
             () => (changed = true),
+            invalidManifest === "reject" ? files.pruneGuard() : undefined,
           );
         } finally {
           quota.end();

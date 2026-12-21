@@ -58,7 +58,7 @@ export function sessionContentMatchesSavedChat(
   return contentText(live) === contentText(stored);
 }
 
-function contentText(value: unknown): string {
+export function contentText(value: unknown): string {
   return JSON.stringify(value, (_key, entry: unknown) =>
     isRecord(entry)
       ? Object.fromEntries(

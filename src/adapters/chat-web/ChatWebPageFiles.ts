@@ -110,6 +110,20 @@ export class ChatWebPageFiles {
     return true;
   }
 
+  /** Compares the unstaged manifest with the one that selected the prune candidates. */
+  pruneGuard(): (fileSystem: FileSystemPort) => Promise<void> {
+    const expected = this.manifestDigest;
+    return async (fileSystem) => {
+      const stat = await fileSystem.stat(this.manifest);
+      if (!stat && expected === undefined) return;
+      if (stat?.kind === "file" && stat.size <= MAX_MANIFEST_BYTES) {
+        const bytes = await fileSystem.readBinary(this.manifest);
+        if (bytes.byteLength === stat.size && sha256Hex(bytes) === expected) return;
+      }
+      throw new Error("The chat web pages manifest changed before pruning.");
+    };
+  }
+
   private async hasEntries(folder: string): Promise<boolean> {
     return (
       (await this.fileSystem.exists(folder)) && (await this.fileSystem.list(folder)).length > 0

@@ -440,6 +440,14 @@ it("saves attachments edited during the rollback commit without losing the draft
   const save = manager.save(sessionId);
   released.resolve();
   await pruning.promise;
+  const attachmentSaved = vi.fn();
+  void save.then(attachmentSaved);
+  await settle();
+  expect(attachmentSaved).toHaveBeenCalledOnce();
+  await expect(manager.rollbackLastTurn(sessionId)).resolves.toEqual({
+    ok: false,
+    refusal: "run-active",
+  });
   manager.update(sessionId, { draft: "Typed during cleanup" });
   finishPruning.resolve();
   await expect(rollback).resolves.toMatchObject({ ok: true });
@@ -552,7 +560,15 @@ it("uses the committed chat to prune and rejects a reload belonging to another c
   const { manager, repository } = createTestSessionManager({ webPages: web.store });
   const saved = await repository.saveChat({ ...twoTurnChat(), sourceRegistry: web.sourceRegistry });
   const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
-  vi.spyOn(repository, "loadChat").mockResolvedValueOnce({ ...saved, id: "other-chat" });
+  const commit = repository.commitChatDocument.bind(repository);
+  vi.spyOn(repository, "commitChatDocument").mockImplementationOnce(async (change) => {
+    const committed = await commit(change);
+    vi.spyOn(repository, "loadChatDocument").mockResolvedValueOnce({
+      base: committed.base,
+      chat: { ...committed.chat, id: "other-chat" },
+    });
+    return committed;
+  });
 
   await expect(manager.rollbackLastTurn(sessionId)).resolves.toMatchObject({ ok: true });
   expect(manager.getSession(sessionId)).toMatchObject({ chatId: saved.id, messages: keptMessages });
@@ -605,9 +621,11 @@ it("leaves all page files when the manifest becomes unreadable before pruning", 
   const manifest = `${folder}/pages.json`;
   const intact = await web.fileSystem.readText(manifest);
   const before = web.fileSystem.filePaths();
-  vi.spyOn(repository, "loadChat").mockImplementationOnce(async () => {
+  const commit = repository.commitChatDocument.bind(repository);
+  vi.spyOn(repository, "commitChatDocument").mockImplementationOnce(async (change) => {
+    const committed = await commit(change);
     await web.fileSystem.writeText(manifest, "{broken");
-    return (await repository.loadChatDocument(saved.id))?.chat ?? null;
+    return committed;
   });
 
   await expect(manager.rollbackLastTurn(sessionId)).resolves.toMatchObject({
@@ -622,4 +640,151 @@ it("leaves all page files when the manifest becomes unreadable before pruning", 
   await web.fileSystem.writeText(manifest, intact);
   expect(await web.pages.text("candidate")).toBe(page("candidate").text);
   expect(await web.pages.text("untouched")).toBe(page("untouched").text);
+});
+
+it.each(["external transcript edit", "recovered file"] as const)(
+  "rejects queued and later saves after rollback encounters a %s",
+  async (conflict) => {
+    const files = new MemoryFileSystem();
+    const repository = new FileChatRepository({ fileSystem: files, folder: "chats" });
+    const { manager } = createTestSessionManager({ repository });
+    const saved = await repository.saveChat(twoTurnChat());
+    const intact = await files.readText(chatPath);
+    const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
+    const pending = deferred<void>();
+    const proceed = deferred<void>();
+    const commit = repository.commitChatDocument.bind(repository);
+    vi.spyOn(repository, "commitChatDocument").mockImplementationOnce(async (change) => {
+      pending.resolve();
+      await proceed.promise;
+      return commit(change);
+    });
+
+    const rollback = manager.rollbackLastTurn(sessionId);
+    await pending.promise;
+    manager.update(sessionId, { attachedContextPaths: ["Local.md"] });
+    const code = conflict === "recovered file" ? "unreadable-section" : "document-conflict";
+    const rejectedSave = expect(manager.save(sessionId)).rejects.toMatchObject({ code });
+    if (conflict === "recovered file") {
+      await files.writeText(`${chatPath}.prev`, intact);
+      await files.writeText(chatPath, "{broken");
+    } else {
+      await repository.saveChat({
+        ...saved,
+        messages: [...saved.messages, { ...question, content: "Another window" }],
+      });
+    }
+    const disk = await files.readText(chatPath);
+    proceed.resolve();
+
+    await expect(rollback).resolves.toMatchObject({ ok: false, error: { code } });
+    await rejectedSave;
+    await expect(manager.save(sessionId)).rejects.toMatchObject({ code });
+    expect(manager.getSession(sessionId)?.attachedContextPaths).toEqual(["Local.md"]);
+    expect(await files.readText(chatPath)).toBe(disk);
+  },
+);
+
+it("retains an attachment added in the microtask following the live content check", async () => {
+  let editDuringCheck: (() => void) | undefined;
+  const { manager, repository } = createTestSessionManager({
+    persistDiagnostics: () => {
+      if (editDuringCheck) queueMicrotask(editDuringCheck);
+      editDuringCheck = undefined;
+      return false;
+    },
+  });
+  const saved = await repository.saveChat(twoTurnChat());
+  const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
+  let save: Promise<void> | undefined;
+  editDuringCheck = () => {
+    manager.update(sessionId, { attachedContextPaths: ["First.md", "Microtask.md"] });
+    save = manager.save(sessionId);
+  };
+
+  await expect(manager.rollbackLastTurn(sessionId)).resolves.toMatchObject({ ok: true });
+  await save;
+  expect((await repository.loadChat(saved.id))?.attachedContextPaths).toEqual([
+    "First.md",
+    "Second.md",
+    "Microtask.md",
+  ]);
+});
+
+it("settles an accepted attachment save when unloading during page cleanup", async () => {
+  const web = indexedPages();
+  await web.seed();
+  const { manager, repository } = createTestSessionManager({ webPages: web.store });
+  const saved = await repository.saveChat(twoTurnChat());
+  const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
+  const entered = deferred<void>();
+  const cleanup = deferred<void>();
+  vi.spyOn(web.pages, "pruneUnchanged").mockImplementationOnce(async () => {
+    entered.resolve();
+    await cleanup.promise;
+    return 0;
+  });
+
+  const rollback = manager.rollbackLastTurn(sessionId);
+  await entered.promise;
+  manager.update(sessionId, { attachedContextPaths: ["Before unload.md"] });
+  const save = manager.save(sessionId);
+  await manager.dispose();
+  await save;
+  cleanup.resolve();
+  await rollback;
+
+  expect((await repository.loadChat(saved.id))?.attachedContextPaths).toEqual(["Before unload.md"]);
+});
+
+it("preserves settings changed on disk and reapplies only settings edited during rollback", async () => {
+  const { manager, repository } = createTestSessionManager();
+  const saved = await repository.saveChat(twoTurnChat());
+  const { sessionId } = manager.adoptChat(saved, {
+    ...DOCUMENT_CHAT_SETTINGS,
+    researchMode: "instant",
+  });
+  const entered = deferred<void>();
+  const proceed = deferred<void>();
+  const commit = repository.commitChatDocument.bind(repository);
+  const externalSettings = { ...saved.chatSettings, chatModelProfileId: "other-profile" };
+  vi.spyOn(repository, "commitChatDocument").mockImplementationOnce(async (change) => {
+    entered.resolve();
+    await proceed.promise;
+    const committed = await commit(change);
+    await repository.saveChat({ ...committed.chat, chatSettings: externalSettings });
+    return committed;
+  });
+
+  const rollback = manager.rollbackLastTurn(sessionId);
+  await entered.promise;
+  const settings = manager.getSession(sessionId)!.chatSettings;
+  manager.update(sessionId, { chatSettings: { ...settings, thinkingLevel: "thorough" } });
+  const save = manager.save(sessionId);
+  proceed.resolve();
+
+  await expect(rollback).resolves.toMatchObject({ ok: true });
+  await save;
+  const expected = { ...externalSettings, thinkingLevel: "thorough" };
+  expect(manager.getSession(sessionId)?.chatSettings).toEqual(expected);
+  expect((await repository.loadChat(saved.id))?.chatSettings).toEqual(expected);
+});
+
+it("keeps a manifest updated after prune staging started", async () => {
+  const web = setupChatWebPages();
+  await web.pages.save(page("candidate"));
+  const manifest = `${folder}/pages.json`;
+  const intact = await web.fileSystem.readText(manifest);
+  const newer = intact.replace('"version":"first"', '"version":"refetched"');
+  const rename = web.fileSystem.rename.bind(web.fileSystem);
+  vi.spyOn(web.fileSystem, "rename").mockImplementation(async (from, to) => {
+    await rename(from, to);
+    if (to.endsWith("/.pending/journal.json")) await web.fileSystem.writeText(manifest, newer);
+  });
+
+  await expect(web.pages.pruneUnchanged(await web.pages.list())).rejects.toThrow(
+    "The chat web pages manifest changed before pruning.",
+  );
+  expect(await web.fileSystem.readText(manifest)).toBe(newer);
+  expect(await web.pages.text("candidate")).toBe(page("candidate").text);
 });
