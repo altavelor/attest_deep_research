@@ -27,9 +27,9 @@ const FIRST_PASS_QUALITY = 0.85;
 const SECOND_PASS_QUALITY = 0.7;
 const BASE64_CHUNK = 0x8000;
 
-type Surface = OffscreenCanvas | HTMLCanvasElement;
+export type Surface = OffscreenCanvas | HTMLCanvasElement;
 
-function createSurface(width: number, height: number): Surface {
+export function createSurface(width: number, height: number): Surface {
   if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(width, height);
   const canvas = activeDocument.createElement("canvas");
   canvas.width = width;
@@ -37,13 +37,19 @@ function createSurface(width: number, height: number): Surface {
   return canvas;
 }
 
-function contextOf(surface: Surface): OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D {
+export function contextOf(
+  surface: Surface,
+): OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D {
   const context = surface.getContext("2d");
   if (!context) throw new Error("A 2D canvas context is unavailable.");
   return context as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 }
 
-async function surfaceBlob(surface: Surface, mimeType: string, quality: number): Promise<Blob> {
+export async function surfaceBlob(
+  surface: Surface,
+  mimeType: string,
+  quality: number,
+): Promise<Blob> {
   if (typeof OffscreenCanvas !== "undefined" && surface instanceof OffscreenCanvas) {
     return surface.convertToBlob({ type: mimeType, quality });
   }
@@ -57,7 +63,7 @@ async function surfaceBlob(surface: Surface, mimeType: string, quality: number):
   });
 }
 
-function shrinkSurface(surface: Surface): void {
+export function shrinkSurface(surface: Surface): void {
   surface.width = 0;
   surface.height = 0;
 }
