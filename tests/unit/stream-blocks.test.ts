@@ -31,4 +31,28 @@ describe("stream blocks", () => {
       tail: "Next",
     });
   });
+
+  it("keeps the items of one list together across blank lines but splits a list from the text after it", () => {
+    expect(splitStreamBlocks("- first\n\n- second\n\n3. third\n\nAfter\n\n- other")).toEqual({
+      settled: ["- first\n\n- second\n\n3. third", "After"],
+      tail: "- other",
+    });
+  });
+
+  it("does not split a document that holds a reference or footnote definition", () => {
+    const reference = "See [source][ref]\n\nMore text\n\n[ref]: https://example.com";
+    const footnote = "Claim[^1]\n\nMore\n\n[^1]: Note";
+    const fenced = "Intro\n\n```\n[ref]: not a definition\n```\n\nEnd";
+
+    expect(splitStreamBlocks(reference)).toEqual({ settled: [], tail: reference });
+    expect(splitStreamBlocks(footnote)).toEqual({ settled: [], tail: footnote });
+    expect(splitStreamBlocks(fenced).settled).toHaveLength(2);
+  });
+
+  it("keeps a math block whole across its blank lines", () => {
+    expect(splitStreamBlocks("Before\n\n$$\na\n\nb\n$$\n\nAfter")).toEqual({
+      settled: ["Before", "$$\na\n\nb\n$$"],
+      tail: "After",
+    });
+  });
 });
