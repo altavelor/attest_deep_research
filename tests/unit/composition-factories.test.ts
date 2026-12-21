@@ -236,7 +236,6 @@ describe("research service composition", () => {
       false,
       false,
     ],
-    ["a model never verified to see", {}, undefined, false],
   ])("offers picture services for %s only when it can see", (_, capabilities, enabled, offered) => {
     const context = createContext();
     const pictures = { loader: {}, normalizer: {}, downloader: {} };

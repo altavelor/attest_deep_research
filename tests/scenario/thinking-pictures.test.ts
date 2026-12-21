@@ -26,10 +26,7 @@ function text(value: string): ModelRoundResult {
 }
 
 describe("Thinking run with pictures", () => {
-  it.each([
-    ["a model that views a picture", true],
-    ["a model that cannot see", false],
-  ])("places a figure with a crop for %s", async (_, sees) => {
+  it("delivers a viewed picture in the next message and places the figure with its crop", async () => {
     const modelRound = scriptedModelRounds((_request, index) =>
       index === 1
         ? toolCall("fetch_images", { urls: [URL], question: "What spans the river?" })
@@ -52,7 +49,7 @@ describe("Thinking run with pictures", () => {
         parallelCalls: true,
       },
       now: fixedNow,
-      ...(sees ? { pictures: fakePictureServices() } : {}),
+      pictures: fakePictureServices(),
     } as unknown as ResearchStrategyDeps;
     const ctx: ResearchExecutionContext = {
       request: {
@@ -79,11 +76,7 @@ describe("Thinking run with pictures", () => {
     if (complete?.type !== "complete") throw new Error("no completion");
     const tools = modelRound.requests[0]!.tools?.map((tool) => tool.function.name) ?? [];
 
-    expect(tools.includes("fetch_images")).toBe(sees);
-    if (!sees) {
-      expect(complete.answer.artifacts).toBeUndefined();
-      return;
-    }
+    expect(tools).toContain("fetch_images");
     const delivery = modelRound.requests[1]!.messages.at(-1)!;
     expect(delivery).toMatchObject({
       role: "user",

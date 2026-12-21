@@ -1049,12 +1049,8 @@ describe("ResearchService", () => {
     expect(availability[0]).toMatchObject({ retrieverAvailable: false, searchMode: "webOnly" });
   });
 
-  it.each([
-    ["offers", true],
-    ["withholds", false],
-  ])(
-    "%s picture services to the thinking toolset by the availability flag",
-    async (_, available) => {
+  it("offers picture services to the thinking toolset only when the availability flag is set", async () => {
+    const answer = async (available: boolean) => {
       const images: unknown[] = [];
       const service = new ResearchService({
         toolsetFactory: (options) => {
@@ -1076,14 +1072,14 @@ describe("ResearchService", () => {
         pictureServices: fakePictureServices(),
         now: fixedNow,
       });
-
       await collectAsync(
         service.answer({ question: "q", mode: "thinking", searchMode: "webOnly" }),
       );
+      return images[0] !== undefined;
+    };
 
-      expect(images[0] !== undefined).toBe(available);
-    },
-  );
+    expect([await answer(true), await answer(false)]).toEqual([true, false]);
+  });
 
   it("builds the page extractor on the page reading model when one is given", async () => {
     const chatModel = new FakeChatModel([[{ content: "Answer.", isComplete: true }]]);

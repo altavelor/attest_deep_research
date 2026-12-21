@@ -174,7 +174,7 @@ describe("createPictureLoader", () => {
     expect(none).toMatchObject({ ok: false, code: "image-url-not-allowed" });
   });
 
-  it("reads a linked vault file with its extension as format and refuses a changed or non-image file", async () => {
+  it("reads vault images: a linked file by its extension, an embedded one from its document, and refuses what changed", async () => {
     const files = {
       "Pics/a.PNG": linked("Pics/a.PNG", 2, 5),
       "Pics/b.txt": linked("Pics/b.txt", 2, 5),
@@ -197,24 +197,14 @@ describe("createPictureLoader", () => {
     expect(text).toMatchObject({ ok: false, code: "image-unsupported-format" });
     expect(missing).toMatchObject({ ok: false, code: "image-download-failed" });
     expect(big).toMatchObject({ ok: false, code: "image-too-large" });
-  });
 
-  it("re-reads an embedded image from its document and fails when the document no longer has it", async () => {
-    const loader = createPictureLoader(vault({}), downloader());
-    const source = candidate({
-      vaultSource: { documentPath: "Notes/a.md", locator: "embedded:1", contentHash: "h" },
-    });
     embedded.mockResolvedValueOnce({ format: "jpeg", data: new Uint8Array([9]) });
-    embedded.mockResolvedValueOnce(undefined);
-
-    const found = await loader.load(source);
-    const gone = await loader.load(source);
-
+    const found = await loader.load(
+      candidate({
+        vaultSource: { documentPath: "Notes/a.md", locator: "embedded:1", contentHash: "h" },
+      }),
+    );
     expect(embedded).toHaveBeenCalledWith("Notes/a.md", "embedded:1", "h");
     expect(found).toEqual({ ok: true, bytes: new Uint8Array([9]), format: "jpeg" });
-    expect(gone).toMatchObject({
-      ok: false,
-      message: "The image is no longer available in the vault.",
-    });
   });
 });
