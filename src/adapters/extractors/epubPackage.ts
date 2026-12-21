@@ -18,7 +18,8 @@ export const MAX_LENIENT_CHAPTERS = 200;
  * Reads the spine chapters and the image entries of an EPUB package. The strict form requires every
  * chapter and joins paths as the text extractor always has. The lenient form, for image scans,
  * takes the strict path when the archive has it and otherwise resolves `..` segments, skips
- * chapters the archive lacks, reads each chapter once and stops at a bounded number of chapters.
+ * chapters the archive lacks and stops at a repeated chapter or at a bounded number of chapters, so
+ * the offsets of every chapter it reads equal those of the text extractor.
  */
 export function readEpubPackage(archive: ZipArchive, lenient: boolean): EpubPackage {
   const packagePath = readRootfilePath(requireEntry(archive, "META-INF/container.xml"));
@@ -40,7 +41,9 @@ export function readEpubPackage(archive: ZipArchive, lenient: boolean): EpubPack
     const path = [joinZipPath(directory, href), joinArchivePath(directory, href)].find(
       (candidate) => archive.bytes(candidate) !== undefined,
     );
-    if (path !== undefined) chapters.add(path);
+    if (path === undefined) continue;
+    if (chapters.has(path)) break;
+    chapters.add(path);
   }
   const imagePaths = new Set(
     [...manifest.values()]

@@ -305,6 +305,18 @@ describe("epub image extraction rejects unusable packages", () => {
     expect(refs).toHaveLength(MAX_LENIENT_CHAPTERS);
     expect(refs.at(-1)).toBe(`zip:OEBPS/i${MAX_LENIENT_CHAPTERS - 1}.png`);
     expect(text.match(/Once/g)).toHaveLength(1);
+
+    const repeatedThenNew = epub({
+      "OEBPS/content.opf":
+        '<package><manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/><item id="b" href="b.xhtml" media-type="application/xhtml+xml"/><item id="ia" href="ia.png" media-type="image/png"/><item id="ib" href="ib.png" media-type="image/png"/></manifest>' +
+        '<spine><itemref idref="a"/><itemref idref="a"/><itemref idref="b"/></spine></package>',
+      "OEBPS/a.xhtml": '<p>Alpha</p><img src="ia.png"/>',
+      "OEBPS/b.xhtml": '<p>Beta</p><img src="ib.png"/>',
+      "OEBPS/ia.png": pngBytes,
+      "OEBPS/ib.png": pngBytes,
+    });
+
+    expect(locators("books/repeat.epub", repeatedThenNew)).toEqual(["zip:OEBPS/ia.png"]);
   });
 
   it("reads a leading-slash chapter where the text extractor does, else from the archive root", () => {
