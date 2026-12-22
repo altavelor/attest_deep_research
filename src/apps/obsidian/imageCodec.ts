@@ -139,16 +139,16 @@ function refusal(
 }
 
 /**
- * Makes an image fit what providers accept: it keeps a small JPEG, PNG or WebP
- * untouched and otherwise decodes, scales and re-encodes through a codec. The
- * result is base64 for a chat image part.
+ * Makes an image fit what providers accept: unless asked to re-encode it keeps a small
+ * JPEG, PNG or WebP untouched, and otherwise decodes, scales and re-encodes through a
+ * codec. The result is base64 for a chat image part.
  */
 export class CanvasImageNormalizer implements ImageNormalizer {
   constructor(private readonly codec: ImageCodec) {}
 
   async prepare(
     source: { bytes: Uint8Array; format: EligibleImageFormat; width?: number; height?: number },
-    options?: { signal?: AbortSignal },
+    options?: { signal?: AbortSignal; reencode?: boolean },
   ): Promise<ImagePrepareResult> {
     options?.signal?.throwIfAborted();
     if (sniffImageFormat(source.bytes) !== source.format) {
@@ -162,7 +162,7 @@ export class CanvasImageNormalizer implements ImageNormalizer {
     const byteLength = source.bytes.byteLength;
     const plan = planImagePreparation({ format: source.format, ...header, byteLength });
     if ("reject" in plan) return refusal(plan.reject, "The image has more pixels than allowed.");
-    if (plan.action === "keep") {
+    if (plan.action === "keep" && !options?.reencode) {
       return {
         ok: true,
         image: { mimeType: plan.mimeType, base64: toBase64(source.bytes), byteLength, ...header },
@@ -185,7 +185,7 @@ export class CanvasImageNormalizer implements ImageNormalizer {
       drawn = await decoded.draw(actual.width, actual.height);
       options?.signal?.throwIfAborted();
 
-      let mimeType = plan.mimeType;
+      let mimeType: ImageWireType = plan.mimeType === "image/webp" ? "image/png" : plan.mimeType;
       let encoded = await this.codec.encode(drawn, mimeType, FIRST_PASS_QUALITY);
       if (encoded.byteLength > WIRE_IMAGE_MAX_BYTES) {
         mimeType = "image/jpeg";

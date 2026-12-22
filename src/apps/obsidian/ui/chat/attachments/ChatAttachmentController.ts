@@ -118,7 +118,9 @@ export class ChatAttachmentController {
     if (bytes.byteLength > MAX_ATTACHMENT_INPUT_BYTES) return tooLarge;
     const format = sniffImageFormat(bytes);
     if (!format) return { reason: t("chat.attachments.notImage") };
-    const prepared = await normalizer.prepare({ bytes, format }).catch(() => undefined);
+    const prepared = await normalizer
+      .prepare({ bytes, format }, { reencode: true })
+      .catch(() => undefined);
     if (!prepared?.ok) return { reason: t("chat.attachments.unusable") };
     const { mimeType, base64, width, height, byteLength } = prepared.image;
     const id = crypto.randomUUID();

@@ -20,9 +20,15 @@ export function imageFile(name: string, bytes: Uint8Array<ArrayBuffer> = pngByte
   return new File([bytes], name, { type: "image/png" });
 }
 
-/** Keeps the bytes as they are, so what is stored can be compared with what was chosen. */
+/**
+ * Keeps the bytes as they are, so what is stored can be compared with what was chosen, and
+ * refuses a picture it was not asked to re-encode, which would keep its metadata.
+ */
 const keepingNormalizer: ImageNormalizer = {
-  async prepare({ bytes }) {
+  async prepare({ bytes }, options) {
+    if (!options?.reencode) {
+      return { ok: false, code: "image-undecodable", message: "Metadata would be kept." };
+    }
     return {
       ok: true,
       image: {

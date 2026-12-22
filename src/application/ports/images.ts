@@ -96,9 +96,10 @@ export type ImagePrepareResult =
   { ok: true; image: PreparedImage } | { ok: false; code: ImageFailureCode; message: string };
 
 export interface ImageNormalizer {
+  /** `reencode` redraws even a picture that already fits, so its metadata is not passed on. */
   prepare(
     source: { bytes: Uint8Array; format: EligibleImageFormat; width?: number; height?: number },
-    options?: { signal?: AbortSignal },
+    options?: { signal?: AbortSignal; reencode?: boolean },
   ): Promise<ImagePrepareResult>;
 }
 

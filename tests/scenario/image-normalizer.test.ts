@@ -3,7 +3,7 @@ import { vi } from "vitest";
 import { CanvasImageNormalizer } from "@apps/obsidian/imageCodec";
 import type { ImageCodec } from "@apps/obsidian/imageCodec";
 import { WIRE_IMAGE_MAX_BYTES } from "@core/media";
-import { avifBytes, jpegBytes, pngBytes } from "../support/imageBytes";
+import { avifBytes, jpegBytes, pngBytes, webpBytes } from "../support/imageBytes";
 
 function fakeCodec(
   options: {
@@ -45,6 +45,22 @@ function prepare(codec: ImageCodec, source: Source, signal?: AbortSignal) {
 }
 
 describe("CanvasImageNormalizer", () => {
+  it("redraws a picture that already fits when asked to, and writes a WebP as PNG", async () => {
+    const { codec, encode } = fakeCodec({ decoded: { width: 800, height: 600 } });
+    const redraw = (bytes: Uint8Array, format: "jpeg" | "webp") =>
+      new CanvasImageNormalizer(codec).prepare({ bytes, format }, { reencode: true });
+
+    expect(await redraw(jpegBytes(800, 600), "jpeg")).toMatchObject({
+      ok: true,
+      image: { mimeType: "image/jpeg", base64: btoa("\u0007".repeat(10)), byteLength: 10 },
+    });
+    expect(await redraw(webpBytes(800, 600), "webp")).toMatchObject({
+      ok: true,
+      image: { mimeType: "image/png", width: 800, height: 600 },
+    });
+    expect(encode).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps a small JPEG untouched and scales an AVIF through the codec", async () => {
     const kept = fakeCodec();
     const jpeg = jpegBytes(800, 600);
