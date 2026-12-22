@@ -88,6 +88,18 @@ describe("FileChatImageStore", () => {
     await expect(store.adopt("../x", "chat-1")).rejects.toThrow("Invalid chat image owner.");
   });
 
+  it("forgets where a deleted pending session was moved", async () => {
+    const { store } = setup();
+    const png = pngBytes(8, 8, 50);
+    await store.save(pending("session-1"), "one", png, "image/png");
+    await store.adopt("session-1", "chat-1");
+
+    await store.delete(pending("session-1"));
+
+    expect(await store.read(pending("session-1"), "one")).toBeUndefined();
+    expect((await store.read(chat("chat-1"), "one"))?.bytes).toEqual(png);
+  });
+
   it("removes a chat's pending pictures with it and sweeps every pending folder but no chat folder", async () => {
     const { store, fileSystem } = setup();
     const png = pngBytes(8, 8, 50);

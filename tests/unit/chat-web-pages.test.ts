@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { ChatWebPageJobs } from "@adapters/chat-web/ChatWebPageJobs";
-import type { PdfPageInfo } from "@core/chat/chatWebPage";
+import { readPdfInfo, type PdfPageInfo } from "@core/chat/chatWebPage";
+import { MAX_PDF_PAGES, PDF_RESPONSE_BYTES } from "@core/web";
 
 import { chatId, folder, page, setupChatWebPages as setup } from "../support/chatWebPages";
 import { deferred } from "../support/subAgentSessions";
@@ -307,6 +308,19 @@ describe("chat web pages", () => {
       expect((await reopened.get("scan"))?.pdf).toBeUndefined();
       expect(await reopened.get("other")).toBeDefined();
     }
+  });
+
+  it("reads PDF facts up to the download limit and the page count limit", () => {
+    const flagged = Array.from({ length: MAX_PDF_PAGES }, (_, index) => ({
+      page: index + 1,
+      reasons: ["text-gap"],
+    }));
+    const facts = { pages: MAX_PDF_PAGES, fileBytes: PDF_RESPONSE_BYTES, flagged };
+
+    expect(readPdfInfo(facts)).toEqual(facts);
+    expect(readPdfInfo({ ...facts, fileBytes: PDF_RESPONSE_BYTES + 1 })).toBeUndefined();
+    expect(readPdfInfo({ ...facts, pages: MAX_PDF_PAGES + 1 })).toBeUndefined();
+    expect(readPdfInfo({ ...facts, flagged: [...flagged, flagged[0]] })).toBeUndefined();
   });
 
   it("keeps at most 500 images of a page and reads their descriptions and positions tolerantly", async () => {

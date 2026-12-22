@@ -9,6 +9,7 @@ import {
   type ArtifactRenderOptions,
 } from "@apps/obsidian/ui/chat/artifacts/artifactRenderer";
 import { renderAssistantMessageContent } from "@apps/obsidian/ui/chat/assistantMessageRenderer";
+import { resolveAnswerImageSource } from "@apps/obsidian/ui/chat/artifacts/imageSourceResolver";
 import type { ChatTranscriptOptions } from "@apps/obsidian/ui/chat/ChatTranscript";
 import type { ChatDisplayMessage } from "@core/conversation";
 import type { AnswerArtifact, ChartArtifact } from "@core/media";
@@ -240,6 +241,19 @@ describe("pictures a chat stored", () => {
       );
       expect(host.querySelector(".attest-artifact__unavailable")).not.toBeNull();
     }
+  });
+
+  it("asks the store for no picture whose id could name another file, even when the image skipped validation", async () => {
+    const read = vi.fn();
+
+    const source = await resolveAnswerImageSource(
+      { ...stored, chatImage: "../chat-2/page_1" },
+      { app: vaultApp({}), chatImages: { read } },
+      true,
+    );
+
+    expect(source).toBeUndefined();
+    expect(read).not.toHaveBeenCalled();
   });
 
   it("renders nothing for a stored picture whose id could name another file", async () => {

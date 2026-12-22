@@ -164,6 +164,24 @@ describe("readPdfPage", () => {
     if (result.ok) expect(result.content).not.toContain("[page 2]");
   });
 
+  it("lists the pages of a scan up to the size limit, whole when they fit exactly", async () => {
+    const scan: PdfPageTextParser = {
+      async *parsePages() {
+        yield { pageNumber: 1, text: "", hasMore: true };
+        yield { pageNumber: 2, text: "", hasMore: false };
+      },
+    };
+    const whole = "[page 1]\n(no text layer)\n\n[page 2]\n(no text layer)";
+    const read = (maxContentChars: number) =>
+      readPdfPage(data, scan, maxContentChars, undefined, { acceptNoText: true });
+
+    await expect(read(whole.length)).resolves.toMatchObject({ content: whole, truncated: false });
+    await expect(read(whole.length - 1)).resolves.toMatchObject({
+      content: "[page 1]\n(no text layer)",
+      truncated: true,
+    });
+  });
+
   it("reports a stalled or aborted parse as a timeout", async () => {
     const parsePages = vi.fn(async function* (_data: ArrayBuffer, _signal?: AbortSignal) {
       yield await new Promise<never>(() => {});

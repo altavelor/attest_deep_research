@@ -115,6 +115,19 @@ describe("settlePageFigures", () => {
     await settlePageFigures(fence(throwing.handles[0]!), throwing.deps);
     expect(throwing.saved).toEqual([]);
 
+    const late = setup();
+    const controller = new AbortController();
+    late.render.mockImplementationOnce(async () => {
+      controller.abort();
+      return { ok: true, bytes: new Uint8Array([1]), format: "jpeg", width: 6, height: 8 } as const;
+    });
+    await settlePageFigures(fence(late.handles[0]!), {
+      ...late.deps,
+      signal: controller.signal,
+    });
+    expect(late.render).toHaveBeenCalledTimes(1);
+    expect(late.saved).toEqual([]);
+
     const stopped = setup();
     await settlePageFigures(fence(stopped.handles[0]!), {
       ...stopped.deps,

@@ -634,8 +634,11 @@ describe("chat session manager deletion guard", () => {
   it("moves the pictures of a new chat to it before its run begins, deletes those of a discarded session and reads a chat's pictures by its owner", async () => {
     const order: string[] = [];
     const gated = createGatedService();
+    let moved!: () => void;
+    const moving = new Promise<void>((resolve) => (moved = resolve));
     const adopt = vi.fn(async () => {
       order.push("adopt");
+      await moving;
     });
     const remove = vi.fn(async () => undefined);
     const logError = vi.fn();
@@ -659,7 +662,11 @@ describe("chat session manager deletion guard", () => {
     const session = newSession(manager);
     await manager.readChatImage(session.sessionId, "one");
     expect(read).toHaveBeenLastCalledWith({ kind: "pending", sessionId: session.sessionId }, "one");
-    await manager.start(session.sessionId, request("Question?"));
+    const starting = manager.start(session.sessionId, request("Question?"));
+    await settle();
+    expect(order).toEqual(["adopt"]);
+    moved();
+    await starting;
     await settle();
     await manager.readChatImage(session.sessionId, "one");
 

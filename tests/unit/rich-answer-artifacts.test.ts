@@ -76,6 +76,17 @@ describe("answer artifact contracts", () => {
     expect(isAnswerArtifact(cropped([0, 0, 0.5, 0.5]))).toBe(false);
   });
 
+  it("accepts a stored picture by a bounded id and drops one whose id could name another file", () => {
+    const stored = (chatImage: unknown) => ({
+      ...gallery,
+      images: [{ ...gallery.images[0]!, chatImage }],
+    });
+    expect(isAnswerArtifact(stored("a".repeat(64)))).toBe(true);
+    expect(isAnswerArtifact(stored("a".repeat(65)))).toBe(false);
+    expect(isAnswerArtifact(stored("../other/page"))).toBe(false);
+    expect(isAnswerArtifact(stored(""))).toBe(false);
+  });
+
   it("drops malformed artifacts instead of failing the answer", () => {
     const artifacts = sanitizeAnswerArtifacts([
       gallery,

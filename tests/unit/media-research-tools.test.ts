@@ -367,6 +367,22 @@ describe("present_image_gallery", () => {
     expect(artifacts.snapshot()).toBeUndefined();
   });
 
+  it("refuses a web PDF page, which has no picture until the answer places it", async () => {
+    const { artifacts, tool } = toolWith([]);
+    const handle = artifacts.registerWebPage(
+      { url: "https://docs.example.com/a.pdf", fileBytes: 5, title: "A" },
+      1,
+    );
+
+    const result = (await run(tool, { imageIds: [handle] })) as any;
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "unusable-image", message: `${handle} cannot be displayed safely.` },
+    });
+    expect(artifacts.snapshot()).toBeUndefined();
+  });
+
   it("deduplicates repeated handles", () => {
     const { tool } = toolWith([candidate("a")]);
     const parsed = tool.parseInput({ imageIds: ["img_1", "img_1"] });
