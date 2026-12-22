@@ -216,6 +216,26 @@ export const chat: EnChatMessages = {
   "chat.notice.chatForked": "Chat bifurcado en uno nuevo",
   "chat.notice.forkFailed": "No se pudo bifurcar el chat: {reason}",
   "chat.notice.forkBlocked": "Detenga la ejecución antes de bifurcar este chat.",
+  "chat.rollback.title": "¿Deshacer el último turno?",
+  "chat.rollback.text": "La última pregunta y su respuesta se eliminarán de este chat.",
+  "chat.rollback.messages": "Mensajes eliminados: {count}",
+  "chat.rollback.webPages": "Páginas web eliminadas: {count}",
+  "chat.rollback.subAgentSessions": "Sesiones de subagentes eliminadas: {count}",
+  "chat.rollback.note":
+    "Su pregunta vuelve al cuadro de mensaje. Las notas ya guardadas en la bóveda permanecen. Esta acción no se puede deshacer.",
+  "chat.rollback.confirm": "Deshacer",
+  "chat.notice.rolledBack": "Último turno deshecho",
+  "chat.notice.rollbackFailed": "No se pudo deshacer el turno: {reason}",
+  "chat.rollback.refusal.first-turn":
+    "Este es el primer turno del chat; no hay nada a lo que volver.",
+  "chat.rollback.refusal.research-turn":
+    "No se puede deshacer un turno de Deep Research. Bifurque el chat en su lugar.",
+  "chat.rollback.refusal.compacted-turn":
+    "Este turno se incluyó en un resumen del historial y no se puede deshacer.",
+  "chat.rollback.refusal.sub-agent-continued":
+    "Una sesión de subagente de este turno también pertenece a un turno anterior, por lo que no se puede deshacer.",
+  "chat.rollback.refusal.run-active": "Detenga la ejecución antes de deshacer.",
+  "chat.rollback.refusal.no-turn": "No hay nada que deshacer.",
   "chat.notice.chatRecoveredFromPrevious":
     "Este chat se restauró desde su versión guardada anterior porque no se pudo leer el archivo más reciente. Los subagentes quedan desactivados en él hasta que el chat se vuelva a guardar.",
   "chat.notice.openIndexSettings": "Abrir los ajustes del índice",
@@ -226,6 +246,7 @@ export const chat: EnChatMessages = {
   "chat.message.edit": "Editar la pregunta",
   "chat.message.copy": "Copiar el mensaje",
   "chat.message.fork": "Bifurcar el chat",
+  "chat.message.rollback": "Deshacer el último turno",
   "chat.message.tokens": "Tokens: {input} de entrada · {output} de salida",
   "chat.message.diagnostic": "Abrir el informe de diagnóstico",
   "chat.answer.empty":

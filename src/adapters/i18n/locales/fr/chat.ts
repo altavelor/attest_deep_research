@@ -218,6 +218,26 @@ export const chat: EnChatMessages = {
   "chat.notice.chatForked": "Chat dupliqué dans un nouveau chat",
   "chat.notice.forkFailed": "Impossible de dupliquer le chat : {reason}",
   "chat.notice.forkBlocked": "Arrêtez l’exécution avant de dupliquer ce chat.",
+  "chat.rollback.title": "Annuler le dernier tour ?",
+  "chat.rollback.text": "La dernière question et sa réponse seront retirées de ce chat.",
+  "chat.rollback.messages": "Messages supprimés : {count}",
+  "chat.rollback.webPages": "Pages web supprimées : {count}",
+  "chat.rollback.subAgentSessions": "Sessions de sous-agents supprimées : {count}",
+  "chat.rollback.note":
+    "Votre question revient dans la zone de saisie. Les notes déjà enregistrées dans le coffre sont conservées. Cette action est irréversible.",
+  "chat.rollback.confirm": "Annuler le tour",
+  "chat.notice.rolledBack": "Dernier tour annulé",
+  "chat.notice.rollbackFailed": "Impossible d’annuler le tour : {reason}",
+  "chat.rollback.refusal.first-turn":
+    "C’est le premier tour du chat ; il n’y a rien à quoi revenir.",
+  "chat.rollback.refusal.research-turn":
+    "Un tour Deep Research ne peut pas être annulé. Dupliquez plutôt le chat.",
+  "chat.rollback.refusal.compacted-turn":
+    "Ce tour a été intégré à un résumé de l’historique et ne peut pas être annulé.",
+  "chat.rollback.refusal.sub-agent-continued":
+    "Une session de sous-agent de ce tour appartient aussi à un tour antérieur ; le tour ne peut donc pas être annulé.",
+  "chat.rollback.refusal.run-active": "Arrêtez l’exécution avant d’annuler.",
+  "chat.rollback.refusal.no-turn": "Il n’y a rien à annuler.",
   "chat.notice.chatRecoveredFromPrevious":
     "Ce chat a été restauré depuis sa version enregistrée précédente, car le dernier fichier était illisible. Les sous-agents y restent désactivés jusqu’au prochain enregistrement du chat.",
   "chat.notice.openIndexSettings": "Ouvrir les paramètres d’index",
@@ -228,6 +248,7 @@ export const chat: EnChatMessages = {
   "chat.message.edit": "Modifier la question",
   "chat.message.copy": "Copier le message",
   "chat.message.fork": "Dupliquer le chat",
+  "chat.message.rollback": "Annuler le dernier tour",
   "chat.message.tokens": "Jetons : {input} en entrée · {output} en sortie",
   "chat.message.diagnostic": "Ouvrir le rapport de diagnostic",
   "chat.answer.empty":

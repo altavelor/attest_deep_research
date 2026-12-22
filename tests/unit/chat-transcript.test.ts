@@ -12,6 +12,7 @@ import {
 import { createTranslator } from "@adapters/i18n";
 import { isIntermediateResearchMessage } from "@apps/obsidian/ui/chat/deep-research/researchMessageActions";
 import { installObsidianDomHelpers, resetDom } from "../support/domHarness";
+import { takeNotices } from "../support/obsidian";
 import { pendingResearch } from "../support/deepResearch";
 import { planReviewControls } from "../support/researchCards";
 
@@ -71,6 +72,26 @@ describe("ChatTranscript", () => {
 
     renderChatTranscript(transcript, options({ messages }));
     expect(forks()).toHaveLength(0);
+
+    const onRollback = vi.fn();
+    const rollback = () =>
+      transcript.querySelector<HTMLButtonElement>(".attest-chat__message-rollback");
+    const rollbackAction = { disabledReason: null, onRollback };
+    renderChatTranscript(transcript, options({ messages, forkAction, rollbackAction }));
+    expect(rollback()?.previousElementSibling).toBe(forks()[0]);
+    rollback()?.click();
+    expect(onRollback).toHaveBeenCalledOnce();
+
+    takeNotices();
+    renderChatTranscript(
+      transcript,
+      options({ messages, rollbackAction: { disabledReason: "Too early", onRollback } }),
+    );
+    expect(rollback()?.getAttribute("aria-disabled")).toBe("true");
+    expect(rollback()?.getAttribute("title")).toBe("Too early");
+    rollback()?.click();
+    expect(onRollback).toHaveBeenCalledOnce();
+    expect(takeNotices().map((notice) => notice.message)).toEqual(["Too early"]);
   });
 
   it("shows the empty state when only internal compaction markers remain", () => {

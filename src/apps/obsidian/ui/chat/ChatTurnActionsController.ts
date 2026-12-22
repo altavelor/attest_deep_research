@@ -1,20 +1,33 @@
 import type { Translate } from "@adapters/i18n";
-import type { ChatSessionManager, ForkResult, ForkSource } from "@application/use-cases/chat";
+import type {
+  ChatSessionManager,
+  ForkResult,
+  ForkSource,
+  RollbackOutcome,
+  RollbackPreview,
+} from "@application/use-cases/chat";
 import { normalizeTitle } from "@core/chat/savedChat";
 import { toUserMessage } from "@core/errors";
+import { rollbackRefusalText } from "./rollbackRefusalText";
 
 export interface ChatTurnActionsContext {
-  sessions: Pick<ChatSessionManager, "forkChat">;
+  sessions: Pick<ChatSessionManager, "forkChat" | "previewRollback" | "rollbackLastTurn">;
   t: Translate;
   notify: (message: string) => void;
   chatTitle: (source: ForkSource) => string;
   refreshSavedChats: () => Promise<void>;
   openChat: (chatId: string) => Promise<void>;
+  closeSubAgents: (sessionId: string) => void;
+  resetViewState: () => void;
+  renderAll: () => void;
+  focusComposer: () => void;
+  openRollbackModal: (preview: RollbackPreview, onConfirm: () => void) => void;
 }
 
 /** Runs the chat-level actions of the transcript and the history list. */
 export class ChatTurnActionsController {
   private forking = false;
+  private rollingBack = false;
 
   constructor(private readonly context: ChatTurnActionsContext) {}
 
@@ -32,6 +45,54 @@ export class ChatTurnActionsController {
     } finally {
       this.forking = false;
     }
+  }
+
+  /** Previews the last turn and removes it once the user confirms. */
+  async rollback(sessionId: string): Promise<void> {
+    await this.exclusiveRollback(async () => {
+      const outcome = await this.context.sessions.previewRollback(sessionId);
+      if (!outcome.ok) this.reportRefusedRollback(outcome);
+      else {
+        this.context.openRollbackModal(outcome.preview, () => void this.confirm(sessionId));
+      }
+    });
+  }
+
+  private async confirm(sessionId: string): Promise<void> {
+    await this.exclusiveRollback(async () => {
+      const outcome = await this.context.sessions.rollbackLastTurn(sessionId);
+      if (!outcome.ok) {
+        this.reportRefusedRollback(outcome);
+        this.context.renderAll();
+        return;
+      }
+      this.context.closeSubAgents(sessionId);
+      this.context.resetViewState();
+      this.context.renderAll();
+      this.context.focusComposer();
+      this.context.notify(this.context.t("chat.notice.rolledBack"));
+    });
+  }
+
+  private async exclusiveRollback(run: () => Promise<void>): Promise<void> {
+    if (this.rollingBack) return;
+    this.rollingBack = true;
+    try {
+      await run();
+    } catch (error) {
+      this.context.notify(toUserMessage(error));
+    } finally {
+      this.rollingBack = false;
+    }
+  }
+
+  private reportRefusedRollback(outcome: Exclude<RollbackOutcome, { ok: true }>): void {
+    const { t, notify } = this.context;
+    notify(
+      "refusal" in outcome
+        ? rollbackRefusalText(outcome.refusal, t)
+        : t("chat.notice.rollbackFailed", { reason: toUserMessage(outcome.error) }),
+    );
   }
 
   private async report(result: ForkResult): Promise<void> {

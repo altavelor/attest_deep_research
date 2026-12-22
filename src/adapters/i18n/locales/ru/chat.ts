@@ -213,6 +213,24 @@ export const chat: EnChatMessages = {
   "chat.notice.chatForked": "Создано ответвление в новом чате",
   "chat.notice.forkFailed": "Не удалось ответвить чат: {reason}",
   "chat.notice.forkBlocked": "Остановите выполнение, прежде чем ответвлять этот чат.",
+  "chat.rollback.title": "Откатить последний ход?",
+  "chat.rollback.text": "Последний вопрос и ответ на него будут удалены из этого чата.",
+  "chat.rollback.messages": "Удаляемых сообщений: {count}",
+  "chat.rollback.webPages": "Удаляемых веб-страниц: {count}",
+  "chat.rollback.subAgentSessions": "Удаляемых сессий субагентов: {count}",
+  "chat.rollback.note":
+    "Ваш вопрос вернётся в поле ввода. Уже сохранённые в хранилище заметки останутся. Это действие нельзя отменить.",
+  "chat.rollback.confirm": "Откатить",
+  "chat.notice.rolledBack": "Последний ход откачен",
+  "chat.notice.rollbackFailed": "Не удалось откатить ход: {reason}",
+  "chat.rollback.refusal.first-turn": "Это первый ход чата, откатываться некуда.",
+  "chat.rollback.refusal.research-turn":
+    "Ход Deep Research нельзя откатить. Вместо этого ответвите чат.",
+  "chat.rollback.refusal.compacted-turn": "Этот ход вошёл в сводку истории, и его нельзя откатить.",
+  "chat.rollback.refusal.sub-agent-continued":
+    "Сессия субагента из этого хода относится и к более раннему ходу, поэтому откатить ход нельзя.",
+  "chat.rollback.refusal.run-active": "Остановите выполнение перед откатом.",
+  "chat.rollback.refusal.no-turn": "Откатывать нечего.",
   "chat.notice.chatRecoveredFromPrevious":
     "Чат восстановлен из предыдущей сохранённой версии, потому что последний файл не удалось прочитать. Субагенты в нём отключены до следующего сохранения чата.",
   "chat.notice.openIndexSettings": "Открыть настройки индекса",
@@ -223,6 +241,7 @@ export const chat: EnChatMessages = {
   "chat.message.edit": "Изменить вопрос",
   "chat.message.copy": "Копировать сообщение",
   "chat.message.fork": "Ответвить чат",
+  "chat.message.rollback": "Откатить последний ход",
   "chat.message.tokens": "Токены: {input} вход · {output} выход",
   "chat.message.diagnostic": "Открыть диагностический отчёт",
   "chat.answer.empty": "Модель не написала ответ. Спросите ещё раз или выберите другую модель.",

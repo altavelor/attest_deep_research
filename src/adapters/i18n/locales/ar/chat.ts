@@ -208,6 +208,25 @@ export const chat: EnChatMessages = {
   "chat.notice.chatForked": "تم التفريع إلى محادثة جديدة",
   "chat.notice.forkFailed": "تعذّر تفريع المحادثة: {reason}",
   "chat.notice.forkBlocked": "أوقف التشغيل قبل تفريع هذه المحادثة.",
+  "chat.rollback.title": "هل تريد التراجع عن الجولة الأخيرة؟",
+  "chat.rollback.text": "سيُحذف السؤال الأخير وإجابته من هذه المحادثة.",
+  "chat.rollback.messages": "الرسائل المحذوفة: {count}",
+  "chat.rollback.webPages": "صفحات الويب المحذوفة: {count}",
+  "chat.rollback.subAgentSessions": "جلسات الوكلاء الفرعيين المحذوفة: {count}",
+  "chat.rollback.note":
+    "يعود سؤالك إلى مربع الرسالة. تبقى الملاحظات التي حفظتها في الخزنة. لا يمكن التراجع عن هذا الإجراء.",
+  "chat.rollback.confirm": "تراجع",
+  "chat.notice.rolledBack": "تم التراجع عن الجولة الأخيرة",
+  "chat.notice.rollbackFailed": "تعذّر التراجع عن الجولة: {reason}",
+  "chat.rollback.refusal.first-turn":
+    "هذه هي الجولة الأولى في المحادثة؛ لا يوجد ما يمكن الرجوع إليه.",
+  "chat.rollback.refusal.research-turn":
+    "لا يمكن التراجع عن جولة Deep Research. فرّع المحادثة بدلًا من ذلك.",
+  "chat.rollback.refusal.compacted-turn": "دُمجت هذه الجولة في ملخص السجل ولا يمكن التراجع عنها.",
+  "chat.rollback.refusal.sub-agent-continued":
+    "تنتمي جلسة وكيل فرعي في هذه الجولة إلى جولة سابقة أيضًا، لذا لا يمكن التراجع عن الجولة.",
+  "chat.rollback.refusal.run-active": "أوقف التشغيل قبل التراجع.",
+  "chat.rollback.refusal.no-turn": "لا يوجد ما يمكن التراجع عنه.",
   "chat.notice.chatRecoveredFromPrevious":
     "تمت استعادة هذه المحادثة من نسختها المحفوظة السابقة لتعذّر قراءة الملف الأحدث. تبقى الوكلاء الفرعيون معطّلين فيها حتى يتم حفظ المحادثة مجددًا.",
   "chat.notice.openIndexSettings": "فتح إعدادات الفهرس",
@@ -218,6 +237,7 @@ export const chat: EnChatMessages = {
   "chat.message.edit": "تحرير السؤال",
   "chat.message.copy": "نسخ الرسالة",
   "chat.message.fork": "تفريع المحادثة",
+  "chat.message.rollback": "التراجع عن الجولة الأخيرة",
   "chat.message.tokens": "الرموز: {input} إدخال · {output} إخراج",
   "chat.message.diagnostic": "فتح تقرير التشخيص",
   "chat.answer.empty": "لم يكتب النموذج إجابة. اطرح السؤال مرة أخرى أو اختر نموذجًا آخر.",

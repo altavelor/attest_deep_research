@@ -1,4 +1,4 @@
-import { setIcon } from "obsidian";
+import { Notice, setIcon } from "obsidian";
 
 import { lastActionMessageIndex } from "@core/chat/lastTurn";
 import {
@@ -13,7 +13,7 @@ import { isIntermediateResearchMessage } from "./deep-research/researchMessageAc
 
 /**
  * Renders the per-message actions: editing and copying for a question, copying and note actions for
- * an answer, and forking on the last message. An answer that follows a workflow timeline carries them
+ * an answer, and forking and rolling back on the last message. An answer that follows a workflow timeline carries them
  * at the top of its final answer block; every other message carries them in its header row.
  */
 export function renderMessageActions(
@@ -75,18 +75,44 @@ export function renderMessageActions(
       () => options.onAppendAnswerToActiveNote(message.answer!),
     );
   }
-  if (options.forkAction && index === lastActionMessageIndex(options.messages)) {
+  const { forkAction, rollbackAction } = options;
+  if ((forkAction || rollbackAction) && index === lastActionMessageIndex(options.messages)) {
     if (ensureActions().childElementCount > 0) {
       ensureActions().createSpan({ cls: "attest-chat__message-actions-separator" });
     }
-    createMessageIconButton(
-      ensureActions(),
-      "git-fork",
-      options.t("chat.message.fork"),
-      "attest-chat__message-fork",
-      options.forkAction,
-    );
+    if (forkAction) {
+      createMessageIconButton(
+        ensureActions(),
+        "git-fork",
+        options.t("chat.message.fork"),
+        "attest-chat__message-fork",
+        forkAction,
+      );
+    }
+    if (rollbackAction) createRollbackButton(ensureActions(), rollbackAction, options);
   }
+}
+
+/** Keeps a refused rollback clickable so that touch screens can show the reason too. */
+function createRollbackButton(
+  containerEl: HTMLElement,
+  { disabledReason, onRollback }: NonNullable<ChatTranscriptOptions["rollbackAction"]>,
+  options: ChatTranscriptOptions,
+): void {
+  const button = createMessageIconButton(
+    containerEl,
+    "undo-2",
+    options.t("chat.message.rollback"),
+    "attest-chat__message-rollback",
+    () => {
+      if (disabledReason === null) onRollback();
+      else new Notice(disabledReason);
+    },
+  );
+  if (disabledReason === null) return;
+  button.addClass("is-disabled");
+  button.setAttr("aria-disabled", "true");
+  button.setAttr("title", disabledReason);
 }
 
 function createMessageIconButton(
