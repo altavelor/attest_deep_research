@@ -4,13 +4,13 @@ import type {
   ChatWebPages,
   ChatWebPagesStore,
 } from "@application/ports";
-import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
+import { matchesPruneCandidate, type ChatWebPageRecord } from "@core/chat/chatWebPage";
 import { findInText, hostAllowed } from "@core/web";
 
 type FakePage = ChatWebPageRecord & { text: string };
 
-export function fakeChatWebPages(maxPageChars = 4_000_000): ChatWebPages {
-  return buildFakeChatWebPages(new Map(), maxPageChars);
+export function fakeChatWebPages(maxPageChars = 4_000_000, now = () => new Date()): ChatWebPages {
+  return buildFakeChatWebPages(new Map(), maxPageChars, now);
 }
 
 export function fakeChatWebPagesStore(maxPageChars = 4_000_000): ChatWebPagesStore {
@@ -38,14 +38,18 @@ export function fakeChatWebPagesStore(maxPageChars = 4_000_000): ChatWebPagesSto
   };
 }
 
-function buildFakeChatWebPages(entries: Map<string, FakePage>, maxPageChars: number): ChatWebPages {
+function buildFakeChatWebPages(
+  entries: Map<string, FakePage>,
+  maxPageChars: number,
+  now = () => new Date(),
+): ChatWebPages {
   const downloads = new Map<string, ChatWebDownload>();
   const jobs = new Set<Promise<void>>();
   return {
     maxPageChars,
     background: new AbortController().signal,
     save: async (input, _signal, options) => {
-      const date = new Date().toISOString();
+      const date = now().toISOString();
       const entry = {
         ...input,
         fetchedAt: date,
@@ -116,6 +120,17 @@ function buildFakeChatWebPages(entries: Map<string, FakePage>, maxPageChars: num
     remove: async (id) => {
       entries.delete(id);
       downloads.delete(id);
+    },
+    pruneUnchanged: async (candidates) => {
+      let removed = 0;
+      for (const candidate of candidates) {
+        const page = entries.get(candidate.evidenceId);
+        if (page && !downloads.has(page.evidenceId) && matchesPruneCandidate(page, candidate)) {
+          entries.delete(page.evidenceId);
+          removed += 1;
+        }
+      }
+      return removed;
     },
     clear: async () => {
       entries.clear();

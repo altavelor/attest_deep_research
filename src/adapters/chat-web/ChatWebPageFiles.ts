@@ -5,6 +5,8 @@ import { ELIGIBLE_IMAGE_FORMATS } from "@core/media/imagePolicy";
 import { isRecord, resolveInsideVaultFolder, sha256Hex } from "@shared";
 import { CHAT_WEB_MANIFEST_BYTES } from "./chatWebFileLimits";
 
+export type InvalidManifestPolicy = "discard" | "skip" | "reject";
+
 const SCHEMA_VERSION = 1;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { ignoreBOM: true, fatal: true });
@@ -91,17 +93,35 @@ export class ChatWebPageFiles {
     return this.data;
   }
 
-  /** Returns false for an invalid index that the caller has no right to discard. */
-  async prepareWrite(signal: AbortSignal, discardInvalid = true): Promise<boolean> {
+  /** Refreshes the manifest before the writer applies its policy for invalid records. */
+  async prepareWrite(signal: AbortSignal, policy: InvalidManifestPolicy): Promise<boolean> {
     try {
       await this.loadManifest(true);
     } catch (error) {
       this.forget();
       throw error;
     }
-    if (this.invalid && !discardInvalid) return false;
+    if (this.invalid && policy === "reject") {
+      this.forget();
+      throw new Error("Invalid chat web pages manifest.");
+    }
+    if (this.invalid && policy === "skip") return false;
     if (this.invalid && !signal.aborted) await this.clear();
     return true;
+  }
+
+  /** Compares the unstaged manifest with the one that selected the prune candidates. */
+  pruneGuard(): (fileSystem: FileSystemPort) => Promise<void> {
+    const expected = this.manifestDigest;
+    return async (fileSystem) => {
+      const stat = await fileSystem.stat(this.manifest);
+      if (!stat && expected === undefined) return;
+      if (stat?.kind === "file" && stat.size <= CHAT_WEB_MANIFEST_BYTES) {
+        const bytes = await fileSystem.readBinary(this.manifest);
+        if (bytes.byteLength === stat.size && sha256Hex(bytes) === expected) return;
+      }
+      throw new Error("The chat web pages manifest changed before pruning.");
+    };
   }
 
   private async hasEntries(folder: string): Promise<boolean> {

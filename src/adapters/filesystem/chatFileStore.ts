@@ -52,14 +52,37 @@ export class ChatFileStore {
   /** Writes the text through a temp file and an atomic replace, removing the temp file on failure. */
   async replace(id: string, text: string, previousText: string | null): Promise<void> {
     const main = this.mainPath(id);
-    if (previousText !== null) await this.writeAtomically(`${main}.prev`, previousText);
-    await this.writeAtomically(main, text);
+    if (previousText === null) {
+      await this.writeAtomically(main, text);
+      return;
+    }
+    const previous = `${main}.prev`;
+    const original = (await this.fileSystem.exists(previous))
+      ? await this.fileSystem.readBinary(previous)
+      : null;
+    try {
+      await this.writeAtomically(previous, previousText);
+      await this.writeAtomically(main, text);
+    } catch (error) {
+      if ((await this.fileSystem.readText(main).catch(() => null)) === text) return;
+      try {
+        if (original === null) await this.fileSystem.removeReplaceable(previous);
+        else await this.writeAtomically(previous, original);
+      } catch (restoreError) {
+        throw new AggregateError(
+          [error, restoreError],
+          "The prior chat generation could not be restored.",
+        );
+      }
+      throw error;
+    }
   }
 
-  private async writeAtomically(path: string, text: string): Promise<void> {
+  private async writeAtomically(path: string, content: string | Uint8Array): Promise<void> {
     const temp = `${path}.tmp`;
     try {
-      await this.fileSystem.writeText(temp, text);
+      if (typeof content === "string") await this.fileSystem.writeText(temp, content);
+      else await this.fileSystem.writeBinary(temp, content);
       await this.fileSystem.rename(temp, path);
     } catch (error) {
       await this.fileSystem.remove(temp).catch(() => undefined);

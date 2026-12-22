@@ -115,5 +115,6 @@ export function baselineOf(chat: SavedChat, sections: ChatSections): ChatFileBas
       sections.get(DEEP_RESEARCH) ?? "",
     ]),
     subAgents: sections.get(SUB_AGENTS) ?? "",
+    runState: sections.get("lastRun") ?? "",
   };
 }

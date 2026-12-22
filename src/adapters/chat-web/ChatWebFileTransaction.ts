@@ -83,11 +83,12 @@ export class ChatWebFileTransaction {
     stage: () => Promise<boolean>,
     signal: AbortSignal,
     onChange?: () => void,
+    beforeApply?: (files: FileSystemPort) => Promise<void>,
   ): Promise<boolean> {
     this.staging = true;
     try {
       if (!(await stage()) || signal.aborted) return false;
-      await this.commit(signal);
+      await this.commit(signal, beforeApply);
       if (this.changes.size) onChange?.();
       this.staging = false;
       await this.removeDroppedFolders();
@@ -191,8 +192,12 @@ export class ChatWebFileTransaction {
     }
   }
 
-  private async commit(signal: AbortSignal): Promise<void> {
+  private async commit(
+    signal: AbortSignal,
+    beforeApply?: (files: FileSystemPort) => Promise<void>,
+  ): Promise<void> {
     const entries: JournalEntry[] = [];
+    let applying = false;
     try {
       for (const [absolute, data] of this.changes) {
         checkSignal(signal);
@@ -214,6 +219,8 @@ export class ChatWebFileTransaction {
         await this.fileSystem.rename(staging, this.journal);
       };
       await publishJournal();
+      if (beforeApply) await beforeApply(this.fileSystem);
+      applying = true;
       for (const [index, entry] of entries.entries()) {
         checkSignal(signal);
         const target = this.target(entry.path);
@@ -235,7 +242,8 @@ export class ChatWebFileTransaction {
       }
     } catch (error) {
       this.recovered = false;
-      await this.recover(false).catch(() => undefined);
+      const recovery = applying ? this.recover(false) : this.finish(false, true);
+      await recovery.catch(() => undefined);
       throw error;
     }
     await this.finish(false, true);

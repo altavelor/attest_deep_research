@@ -8,14 +8,18 @@ import type {
   ChatWebSearchResult,
   FileSystemPort,
 } from "@application/ports";
-import type { ChatWebPageInput, ChatWebPageRecord } from "@core/chat/chatWebPage";
+import {
+  matchesPruneCandidate,
+  type ChatWebPageInput,
+  type ChatWebPageRecord,
+} from "@core/chat/chatWebPage";
 import { MAX_STORED_PAGE_CHARS } from "@core/web";
 import { resolveInsideVaultFolder, type ConcurrencyLimiter } from "@shared";
 import { ChatWebPageCitations } from "./ChatWebPageCitations";
 import { ChatWebPageEmbedder } from "./ChatWebPageEmbedder";
 import { ChatWebFileTransaction, type ChatWebTransactionQueue } from "./ChatWebFileTransaction";
 import { copyChatWebFolderInTransaction, type CopyHooks } from "./ChatWebFolderCopy";
-import { ChatWebPageFiles } from "./ChatWebPageFiles";
+import { ChatWebPageFiles, type InvalidManifestPolicy } from "./ChatWebPageFiles";
 import { failedChatWebPage, prepareChatWebPage } from "./chatWebPageRecords";
 import {
   abortChatWebPageReads,
@@ -316,6 +320,36 @@ export class FileChatWebPages implements ChatWebPages {
     await removal;
   }
 
+  async pruneUnchanged(candidates: readonly ChatWebPageRecord[]): Promise<number> {
+    const removed = await this.writer.write(
+      async (pages, write) => {
+        for (const candidate of candidates) {
+          const { evidenceId } = candidate;
+          const page = pages.get(evidenceId);
+          if (
+            !page ||
+            write.removed.has(evidenceId) ||
+            this.citations.has(evidenceId) ||
+            this.jobs.downloads.has(evidenceId) ||
+            hasChatWebPageReads(this, evidenceId) ||
+            !matchesPruneCandidate(page, candidate)
+          )
+            continue;
+
+          this.quota.guardRemoval(evidenceId);
+          if (page.state === "indexed") await this.vectors.remove(page);
+          await this.files.remove(evidenceId, true);
+          write.removed.add(evidenceId);
+        }
+        return write.removed.size;
+      },
+      undefined,
+      undefined,
+      "reject",
+    );
+    return removed ?? 0;
+  }
+
   clear(): Promise<void> {
     if (this.closed) return Promise.resolve();
     this.controller.abort();
@@ -348,7 +382,7 @@ export class FileChatWebPages implements ChatWebPages {
       async (bytes) => {
         size = bytes;
       },
-      false,
+      "skip",
     );
     return size;
   }
@@ -453,8 +487,8 @@ export class FileChatWebPages implements ChatWebPages {
     run: ChatWebWriteRun<T>,
     signal?: AbortSignal,
     written = this.written,
-    discardInvalid?: boolean,
+    invalidManifest?: InvalidManifestPolicy,
   ): Promise<T | undefined> {
-    return this.writer.write(run, signal, written, discardInvalid);
+    return this.writer.write(run, signal, written, invalidManifest);
   }
 }

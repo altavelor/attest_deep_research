@@ -1,7 +1,7 @@
 import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
 import type { ChatWebFileTransaction } from "./ChatWebFileTransaction";
 import type { ChatWebPageCitations } from "./ChatWebPageCitations";
-import type { ChatWebPageFiles } from "./ChatWebPageFiles";
+import type { ChatWebPageFiles, InvalidManifestPolicy } from "./ChatWebPageFiles";
 import { linkChatWebAbort, type ChatWebPageJobs, type ChatWebWrite } from "./ChatWebPageJobs";
 import type { ChatWebPageQuota } from "./ChatWebPageQuota";
 import type { ChatWebPageVectors } from "./ChatWebPageVectors";
@@ -31,7 +31,7 @@ export class ChatWebPageWriter {
     run: ChatWebWriteRun<T>,
     signal?: AbortSignal,
     written?: (bytes: number) => Promise<void>,
-    discardInvalid = true,
+    invalidManifest: InvalidManifestPolicy = "discard",
   ): Promise<T | undefined> {
     const { transaction, files, vectors, citations, quota, jobs } = this.context;
     let size: number | undefined;
@@ -40,8 +40,8 @@ export class ChatWebPageWriter {
     return transaction
       .enqueue(async () => {
         if (writeSignal.aborted) return;
-        await citations.reconcile();
-        const writable = await files.prepareWrite(writeSignal, discardInvalid);
+        await citations.reconcile(invalidManifest === "reject");
+        const writable = await files.prepareWrite(writeSignal, invalidManifest);
         if (!writable || writeSignal.aborted) return;
         quota.begin(linked.abort);
         const write: ChatWebWrite = { removed: new Set() };
@@ -56,6 +56,7 @@ export class ChatWebPageWriter {
             },
             writeSignal,
             () => (changed = true),
+            invalidManifest === "reject" ? files.pruneGuard() : undefined,
           );
         } finally {
           quota.end();

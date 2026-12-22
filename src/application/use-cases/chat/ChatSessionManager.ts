@@ -1,4 +1,4 @@
-import type { ChatRepository } from "@application/ports/chat";
+import { ChatStorageError, type ChatRepository } from "@application/ports/chat";
 import {
   researchSectionView,
   type SaveChatInput,
@@ -25,7 +25,7 @@ import {
 import { toUserMessage } from "@core/errors";
 import type { SubAgentInspectionPort } from "@application/ports/subAgent";
 import { checkPlanReplacementAdmission } from "@application/use-cases/research/deep-research";
-import { chatSaveInput } from "./chatSaveInput";
+import { chatSaveInput, sessionContentMatchesSavedChat } from "./chatSaveInput";
 import { deleteAllChats, type DeleteAllChatsResult } from "./deleteAllChats";
 import { ensureBaseline, recordCompaction, recordSettingsChange } from "./chatJournal";
 import { ChatSessionRuntime, type ChatSessionRuntimeHost } from "./ChatSessionRuntime";
@@ -39,6 +39,12 @@ import {
   type SessionAfter,
   type SessionRewrite,
 } from "./chatSessionRewrite";
+import {
+  previewRollback,
+  rollbackLastTurnOf,
+  type RollbackContext,
+  type RollbackOutcome,
+} from "./rollbackLastTurn";
 import {
   createIdleSessionState,
   resolveRunInput,
@@ -95,6 +101,9 @@ export class ChatSessionManager {
   private readonly editingPlans = new Set<string>();
   private readonly finishing = new Set<string>();
   private readonly rewriting = new Set<string>();
+  private readonly rollbackWrites = new Map<string, Promise<boolean>>();
+  private readonly rollbackSaves = new Map<string, Promise<void>>();
+  private readonly cleaningRollback = new Set<string>();
   private queue: string[] = [];
   private readonly views = new Set<ChatSessionViewProbe>();
   private lastDisplayedSessionId: string | null = null;
@@ -192,6 +201,24 @@ export class ChatSessionManager {
   ): void {
     const state = this.getSession(sessionId);
     if (!state) return;
+    if (
+      (this.rollbackWrites.has(sessionId) || this.cleaningRollback.has(sessionId)) &&
+      (patch.messages !== undefined ||
+        patch.lastAnswer !== undefined ||
+        patch.sourceRegistry !== undefined)
+    ) {
+      this.emitError(
+        sessionId,
+        new Error("Wait for rollback to finish before editing the conversation."),
+      );
+      const {
+        messages: _messages,
+        lastAnswer: _answer,
+        sourceRegistry: _registry,
+        ...composer
+      } = patch;
+      patch = composer;
+    }
     const previous = state.chatSettings;
     Object.assign(state, patch);
     if (patch.chatSettings && this.options.persistDiagnostics()) {
@@ -202,7 +229,13 @@ export class ChatSessionManager {
   /** Journals a history compaction of a live session while diagnostics are kept. */
   recordCompaction(sessionId: string, compactedCount: number, automatic: boolean): void {
     const state = this.getSession(sessionId);
-    if (!state || !this.options.persistDiagnostics()) return;
+    if (
+      !state ||
+      !this.options.persistDiagnostics() ||
+      this.rollbackWrites.has(sessionId) ||
+      this.cleaningRollback.has(sessionId)
+    )
+      return;
     recordCompaction(state, compactedCount, automatic, this.options.environment.now());
   }
 
@@ -212,6 +245,29 @@ export class ChatSessionManager {
    * roll back a run-start snapshot nor recreate a deleted chat.
    */
   async save(sessionId: string): Promise<void> {
+    if (this.disposed) return;
+    const rollback = this.rollbackWrites.get(sessionId);
+    if (rollback) {
+      const pending = this.rollbackSaves.get(sessionId);
+      if (pending) return pending;
+      const save = rollback.then((ready) => {
+        if (!ready) {
+          throw new ChatStorageError("chat-missing", "The chat closed before it could be saved.");
+        }
+        return this.saveNow(sessionId);
+      });
+      this.rollbackSaves.set(sessionId, save);
+      try {
+        await save;
+      } finally {
+        this.rollbackSaves.delete(sessionId);
+      }
+      return;
+    }
+    await this.saveNow(sessionId);
+  }
+
+  private async saveNow(sessionId: string): Promise<void> {
     const saveRequest = this.persistSession(sessionId);
     this.saveRequests.set(sessionId, saveRequest);
     try {
@@ -228,21 +284,80 @@ export class ChatSessionManager {
     rewrite: SessionRewrite,
     after?: SessionAfter,
   ): Promise<RewriteOutcome> {
+    return this.runSessionRewrite(sessionId, rewrite, after, "persist-live");
+  }
+
+  previewRollback(sessionId: string): Promise<RollbackOutcome> {
+    return previewRollback(this.rollbackContext(), sessionId);
+  }
+
+  rollbackLastTurn(sessionId: string): Promise<RollbackOutcome> {
+    return rollbackLastTurnOf(this.rollbackContext(), sessionId);
+  }
+
+  private rollbackContext(): RollbackContext {
+    return {
+      repository: this.options.repository,
+      webPages: this.options.environment.webPages,
+      sessionState: (id) => this.getSession(id),
+      isBusy: (id) => this.sessionBusy(id),
+      rewrite: (id, rewrite, after) => this.runSessionRewrite(id, rewrite, after, "stored-only"),
+      setDraft: (id, draft) => this.update(id, { draft }),
+      logError: (error) => this.options.environment.logError?.(error),
+    };
+  }
+
+  private runSessionRewrite(
+    sessionId: string,
+    rewrite: SessionRewrite,
+    after: SessionAfter | undefined,
+    preparation: "persist-live" | "stored-only",
+  ): Promise<RewriteOutcome> {
+    let releaseWrites: ((ready: boolean) => void) | undefined;
     return rewriteSession(
       {
         repository: this.options.repository,
         getRuntime: (id) => this.sessions.get(id),
-        replaceRuntime: (id, runtime) => this.sessions.set(id, runtime),
+        replaceRuntime: (id, runtime) => {
+          this.sessions.set(id, runtime);
+          if (this.rollbackWrites.delete(id)) {
+            this.cleaningRollback.add(id);
+            releaseWrites?.(true);
+          }
+        },
         isBusy: (id) => this.sessionBusy(id),
         isDisposed: () => this.disposed,
-        persist: async (id) => {
-          const runtime = this.sessions.get(id);
-          if (runtime) await runtime.persist(this.saveInput(runtime.state));
-        },
+        ...(preparation === "persist-live"
+          ? {
+              persist: async (id: string) => {
+                const runtime = this.sessions.get(id);
+                if (runtime) await runtime.persist(this.saveInput(runtime.state));
+              },
+            }
+          : {
+              matchesStored: (state: ChatSessionState, chat: SavedChat) =>
+                sessionContentMatchesSavedChat(state, chat, this.options.persistDiagnostics()),
+              needsRuntime: (id: string) => this.rollbackSaves.has(id),
+            }),
         settle: (chatId) => this.awaitPendingWrites(chatId),
-        createRuntime: (state) => new ChatSessionRuntime(state, this.runtimeHost()),
-        begin: (id) => this.rewriting.add(id),
-        end: (id) => this.rewriting.delete(id),
+        createRuntime: (state, source) => new ChatSessionRuntime(state, this.runtimeHost(), source),
+        begin: (id) => {
+          this.rewriting.add(id);
+          if (preparation === "stored-only") {
+            this.rollbackWrites.set(
+              id,
+              new Promise((resolve) => {
+                releaseWrites = resolve;
+              }),
+            );
+          }
+        },
+        end: (id) => {
+          this.rewriting.delete(id);
+          this.rollbackWrites.delete(id);
+          this.cleaningRollback.delete(id);
+          releaseWrites?.(false);
+        },
         emit: (id, kind) => this.emit(id, kind),
         logError: (error) => this.options.environment.logError?.(error),
       },
@@ -268,7 +383,7 @@ export class ChatSessionManager {
   }
 
   private async persistSession(sessionId: string): Promise<void> {
-    if (this.rewriting.has(sessionId)) return;
+    if (this.rewriting.has(sessionId) && !this.cleaningRollback.has(sessionId)) return;
     const runtime = this.sessions.get(sessionId);
     const state = runtime?.state;
     if (!runtime || !state || state.messages.length === 0) return;
@@ -615,12 +730,28 @@ export class ChatSessionManager {
     const completedAt = now.toISOString();
     const logError = (error: unknown): void => this.options.environment.logError?.(error);
 
-    for (const runtime of this.sessions.values()) {
+    for (const [id, runtime] of this.sessions) {
       const state = runtime.state;
       if (!isNonTerminalChatSessionStatus(state.status)) {
-        writes.push(runtime.dispose().catch(logError));
+        const rollbackSave = this.rollbackSaves.get(id);
+        const save = this.saveRequests.get(id);
+        if (rollbackSave || save) {
+          writes.push(
+            Promise.allSettled([rollbackSave, save])
+              .then(() => {
+                const current = this.sessions.get(id) ?? runtime;
+                this.sessions.delete(id);
+                return current.dispose();
+              })
+              .catch(logError),
+          );
+        } else {
+          this.sessions.delete(id);
+          writes.push(runtime.dispose().catch(logError));
+        }
         continue;
       }
+      this.sessions.delete(id);
       const runId = state.activeRunId;
       if (runId) runtime.fence(runId);
       runtime.abort();
@@ -663,7 +794,6 @@ export class ChatSessionManager {
     this.pending.clear();
     this.executions.clear();
     this.listeners.clear();
-    this.sessions.clear();
     this.views.clear();
     this.lastDisplayedSessionId = null;
     return Promise.allSettled(writes).then(() => undefined);
