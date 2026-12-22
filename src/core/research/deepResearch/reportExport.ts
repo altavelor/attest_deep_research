@@ -1,3 +1,5 @@
+import { attachedDisplayPath, isAttachedFilePath } from "@core/chat/attachedFile";
+import { literalMarkdown } from "./literalMarkdown";
 import { artifactCitationIds } from "@core/chat/artifactCitations";
 import { expandArtifactMarkers, type AnswerArtifact } from "@core/media";
 import type { SourceReference } from "@core/model";
@@ -119,6 +121,9 @@ function linkCitations(text: string, sources: ReadonlyMap<string, SourceReferenc
 }
 
 function citationMarkup(source: SourceReference): string {
+  if (source.kind !== "web" && isAttachedFilePath(source.path)) {
+    return literalMarkdown(attachedDisplayPath(source.path));
+  }
   const title = inlineText(source.title);
   if (source.kind !== "web") {
     const target = inlineText(source.path.replace(/[[\]|#^]/gu, " "));

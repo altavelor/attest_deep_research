@@ -1,3 +1,4 @@
+import { attachedDisplaySource } from "@core/chat/attachedFile";
 import { setIcon } from "obsidian";
 
 import { RetrievedChunk } from "@core/model";
@@ -228,16 +229,17 @@ function createLabeledInput(
 }
 
 export function formatIndexSearchCitation(chunk: RetrievedChunk, t: Translate): string {
-  switch (chunk.source.kind) {
+  const source = attachedDisplaySource(chunk.source);
+  switch (source.kind) {
     case "markdown":
-      return chunk.source.headingPath.length
-        ? `${chunk.source.path} > ${chunk.source.headingPath.join(" > ")}`
-        : chunk.source.path;
+      return source.headingPath.length
+        ? `${source.path} > ${source.headingPath.join(" > ")}`
+        : source.path;
     case "pdf":
-      return `${chunk.source.path}, ${t("common.pdfPage", { page: chunk.source.pageNumber })}`;
+      return `${source.path}, ${t("common.pdfPage", { page: source.pageNumber })}`;
     case "document":
-      return chunk.source.path;
+      return source.path;
     case "web":
-      return chunk.source.url;
+      return source.url;
   }
 }

@@ -1,5 +1,6 @@
 import { citationTarget } from "./citationLinks";
 import { linkifyUrlCitations } from "./urlCitations";
+import { attachedDisplaySource, isAttachedFilePath } from "@core/chat/attachedFile";
 import { AnswerWebReference, ResearchAnswer } from "@core/answer";
 import { expandArtifactMarkers, sanitizeAnswerArtifacts, type AnswerImage } from "@core/media";
 import { Citation, SourceReference } from "@core/model";
@@ -108,6 +109,7 @@ function gallerySections(answer: ResearchAnswer): string[] {
  */
 function galleryImageLink(image: AnswerImage): string {
   const label = literalMarkdown(image.sourceLabel);
+  if (isAttachedFilePath(image.sourceUrl)) return label;
   if (/^https?:\/\//i.test(image.sourceUrl)) {
     const destination = markdownLinkDestination(image.sourceUrl);
     return destination ? `[${label}](${destination})` : label;
@@ -162,6 +164,9 @@ function citationsMarkdown(
  * escaped and a destination that could terminate the link degrades to plain text.
  */
 function citationLink(source: SourceReference): string {
+  if (source.kind !== "web" && isAttachedFilePath(source.path)) {
+    return literalMarkdown(formatCitation(attachedDisplaySource(source)).label);
+  }
   const label = escapeLinkText(formatCitation(source).label);
   const target = citationTarget(source);
   const destination =

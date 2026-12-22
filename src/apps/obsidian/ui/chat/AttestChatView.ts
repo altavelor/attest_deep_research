@@ -79,6 +79,7 @@ import {
 } from "./chatViewHelpers";
 import type { ChatWebPages, DocumentImageResolver } from "@application/ports";
 import type { AttachedFileStore } from "@application/ports";
+import { isAttachedFilePath } from "@core/chat/attachedFile";
 import type { Translate, UiTranslator } from "@adapters/i18n";
 import { legacyIndexImageNotice, searchUnavailableMessage } from "./chatViewStatus";
 import { contextWindowUsage } from "./contextWindowUsage";
@@ -1460,6 +1461,7 @@ export class AttestChatView extends ItemView {
 
   private async openCitation(citation: Citation): Promise<void> {
     const target = citationTarget(citation);
+    if (isAttachedFilePath(target.target)) return;
 
     if (target.kind === "web") {
       const url = normalizeExternalUrl(target.target);

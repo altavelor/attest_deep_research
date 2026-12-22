@@ -62,6 +62,21 @@ describe("CitationPopover", () => {
     expect(onOpenChunk).toHaveBeenCalledWith(refs[0]?.chunk);
     expect(onHighlight).toHaveBeenNthCalledWith(1, refs[0]?.key, true);
     expect(onHighlight).toHaveBeenNthCalledWith(2, refs[0]?.key, false);
+
+    const disk = createContainer();
+    const onOpenDisk = vi.fn();
+    const source = { ...chunk("disk").source, path: "attest-file:one/Disk.md" };
+    renderCitationBlocks(disk, buildCitationRefs([{ ...chunk("disk"), source }]), {
+      t,
+      onOpenChunk: onOpenDisk,
+      onHighlight,
+    });
+    const block = disk.querySelector<HTMLElement>(".attest-chat__citation-block")!;
+    block.click();
+
+    expect(onOpenDisk).not.toHaveBeenCalled();
+    expect(block.getAttribute("role")).toBeNull();
+    expect(block.textContent).not.toContain("attest-file:");
   });
 
   it("opens, highlights, and closes a positioned citation popover", () => {

@@ -204,12 +204,24 @@ it("keeps vault paths with spaces and parentheses clickable in the bibliography"
           pageNumber: 7,
         },
       },
+      {
+        id: "disk-1",
+        label: "Disk",
+        source: {
+          id: "disk-1",
+          kind: "pdf",
+          title: "Disk",
+          path: "attest-file:one/Report](x).pdf",
+          pageNumber: 2,
+        },
+      },
     ],
   };
 
   const note = formatResearchAnswerNote(spaced);
   expect(note).toContain("(<Meeting Notes/2026 Q1 (draft).md#^ab12>)");
   expect(note).toContain("(<Library/Annual Report.pdf#page=7>)");
+  expect(note).toContain("\n3. Report&#93;(x).pdf p. 2");
 });
 
 function answer(): ResearchAnswer {

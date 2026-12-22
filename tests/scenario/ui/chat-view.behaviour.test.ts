@@ -791,6 +791,18 @@ describe("chat view citation navigation", () => {
       },
     });
 
+    await openCitation(view, {
+      id: "disk-source",
+      label: "Disk source",
+      source: {
+        id: "disk-source",
+        kind: "pdf",
+        title: "Report.pdf",
+        path: "attest-file:one/Report.pdf",
+        pageNumber: 2,
+      },
+    });
+
     expect(openExternalUrl).not.toHaveBeenCalled();
     expect(workspace.openedLinks).toEqual([{ target: "Notes/Mobile.md", sourcePath: "" }]);
     await leaf.detach();
