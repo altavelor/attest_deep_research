@@ -12,7 +12,7 @@ import { settingsValues } from "@core/chat/diagnosticsSettings";
 import { createTestSessionManager } from "../support/chatSessions";
 import { settle } from "../support/async";
 import { webEvidenceId } from "@application/sources";
-import { fakeChatWebPages } from "../support/chatWebPagesFake";
+import { fakeChatWebPages, fakeChatWebPagesStore } from "../support/chatWebPagesFake";
 import { retrieved, webSource } from "../support/factories";
 
 const settings: SavedChatSettings = {
@@ -110,6 +110,123 @@ function newSession(manager: ChatSessionManager): ChatSessionState {
 }
 
 describe("chat session manager concurrency", () => {
+  it("refuses a running, empty or missing source before saving a fork", async () => {
+    const gated = createGatedService();
+    const storage = createUnorderedRepository();
+    const { repository } = storage;
+    const { manager } = createTestSessionManager({
+      repository,
+      createResearchService: gated.service,
+    });
+    const running = newSession(manager);
+    const empty = newSession(manager);
+    const existing = newSession(manager);
+    manager.update(existing.sessionId, {
+      messages: [{ role: "user", content: "Earlier", createdAt: "2026-01-01T00:00:00.000Z" }],
+    });
+    await manager.save(existing.sessionId);
+    await manager.start(running.sessionId, request("Running"));
+    const commit = vi.spyOn(repository, "commitChatDocument");
+    for (const [source, refusal] of [
+      [{ sessionId: running.sessionId }, "run-active"],
+      [{ sessionId: empty.sessionId }, "empty"],
+      [{ chatId: "missing-chat" }, "missing"],
+    ] as const) {
+      await expect(manager.forkChat(source, "Fork")).resolves.toEqual({ ok: false, refusal });
+    }
+    await expect(manager.forkChat({ sessionId: "missing-session" }, "Fork")).resolves.toEqual({
+      ok: false,
+      refusal: "missing",
+    });
+
+    expect(commit).not.toHaveBeenCalled();
+    storage.holdNextSave();
+    const start = manager.start(existing.sessionId, request("Starting"));
+    const fork = manager.forkChat({ sessionId: existing.sessionId }, "Fork");
+    const finished = vi.fn();
+    void fork.then(finished);
+    await settle();
+    expect(finished).not.toHaveBeenCalled();
+    storage.releaseHeldSave();
+    await start;
+    await expect(fork).resolves.toEqual({ ok: false, refusal: "run-active" });
+    expect(commit.mock.calls.every(([change]) => change.chatId === existing.chatId)).toBe(true);
+
+    for (const gate of gated.gates) gate.end();
+    await settle();
+  });
+
+  it("refuses rewrites without opening a document or saving live changes", async () => {
+    const gated = createGatedService();
+    const storage = createUnorderedRepository();
+    const { manager } = createTestSessionManager({
+      repository: storage.repository,
+      createResearchService: gated.service,
+    });
+    const rewrite = vi.fn(() => null);
+    const save = vi.spyOn(storage.repository, "commitChatDocument");
+    const load = vi.spyOn(storage.repository, "loadChatDocument");
+    const expectRefusal = async (sessionId: string, refusal: string) => {
+      const writes = save.mock.calls.length;
+      const loads = load.mock.calls.length;
+      await expect(manager.rewriteSession(sessionId, rewrite)).resolves.toEqual({
+        ok: false,
+        refusal,
+      });
+      expect(save).toHaveBeenCalledTimes(writes);
+      expect(load).toHaveBeenCalledTimes(loads);
+      expect(rewrite).not.toHaveBeenCalled();
+    };
+
+    const running = Array.from({ length: MAX_CONCURRENT_CHAT_SESSIONS }, () => newSession(manager));
+    const queued = newSession(manager);
+    await expectRefusal("missing-session", "missing");
+    await expectRefusal(queued.sessionId, "unsaved");
+
+    for (const session of running) await manager.start(session.sessionId, request("Running"));
+    await settle();
+    await expectRefusal(running[0]!.sessionId, "run-active");
+
+    storage.holdNextSave();
+    const start = manager.start(queued.sessionId, request("Waiting for a slot"));
+    await settle();
+    expect(queued.status).toBe("idle");
+    await expectRefusal(queued.sessionId, "run-active");
+    storage.releaseHeldSave();
+    await start;
+    expect(queued.status).toBe("queued");
+
+    storage.holdNextSave();
+    manager.stop(queued.sessionId);
+    await settle();
+    expect(queued.status).toBe("interrupted");
+    await expectRefusal(queued.sessionId, "run-active");
+    storage.releaseHeldSave();
+    await settle();
+
+    storage.holdNextSave();
+    gated.gates[0]!.emit({ type: "complete", answer: answerFor("Finished") });
+    gated.gates[0]!.end();
+    await settle();
+    expect(running[0]!.status).toBe("completed");
+    await expectRefusal(running[0]!.sessionId, "run-active");
+    storage.releaseHeldSave();
+    await settle();
+
+    let releaseRewrite = (): void => {};
+    const held = new Promise<null>((resolve) => (releaseRewrite = () => resolve(null)));
+    const blockedRewrite = vi.fn(() => held);
+    const first = manager.rewriteSession(queued.sessionId, blockedRewrite);
+    await settle();
+    expect(blockedRewrite).toHaveBeenCalledOnce();
+    await expectRefusal(queued.sessionId, "run-active");
+    releaseRewrite();
+    await expect(first).resolves.toMatchObject({ ok: true });
+    for (const gate of gated.gates.slice(1)) gate.end();
+    await settle();
+    await manager.dispose();
+  });
+
   it("runs two chats independently and routes each stream to its own session", async () => {
     const gated = createGatedService();
     const { manager } = createTestSessionManager({ createResearchService: gated.service });
@@ -560,6 +677,7 @@ describe("chat session manager deletion guard", () => {
         open: () => {
           throw new Error("The test only deletes the web index.");
         },
+        copy: vi.fn(),
         delete: deletePages,
         dispose: () => undefined,
       },
@@ -635,6 +753,7 @@ describe("chat session manager deletion guard", () => {
         open: () => {
           throw new Error("The test only deletes the web index.");
         },
+        copy: vi.fn(),
         delete: deletePages,
         dispose: () => undefined,
       },
@@ -895,7 +1014,8 @@ describe("chat session manager lifecycle", () => {
   it("passes the persisted chat ID to each turn and marks only the web pages cited in its answer", async () => {
     const webPages = fakeChatWebPages();
     const markCited = vi.spyOn(webPages, "markCited");
-    const store = { open: vi.fn(() => webPages), delete: vi.fn(), dispose: vi.fn() };
+    const store = fakeChatWebPagesStore();
+    vi.spyOn(store, "open").mockReturnValue(webPages);
     const gated = createGatedService();
     const createResearchService = vi.fn<
       NonNullable<Parameters<typeof createTestSessionManager>[0]>["createResearchService"] & {}
@@ -939,7 +1059,8 @@ describe("chat session manager lifecycle", () => {
   it("leaves the chat index alone when a run keeps its pages to itself", async () => {
     const webPages = fakeChatWebPages();
     const markCited = vi.spyOn(webPages, "markCited");
-    const store = { open: vi.fn(() => webPages), delete: vi.fn(), dispose: vi.fn() };
+    const store = fakeChatWebPagesStore();
+    vi.spyOn(store, "open").mockReturnValue(webPages);
     const gated = createGatedService();
     const { manager } = createTestSessionManager({
       createResearchService: (...args: Parameters<typeof gated.service>) =>
@@ -1187,6 +1308,7 @@ function createUnorderedRepository(): {
   };
 
   const repository: ChatRepository = {
+    reserveChatId: () => "chat-reserved",
     listChats: async () =>
       [...chats.values()].map((chat) => ({
         id: chat.id,

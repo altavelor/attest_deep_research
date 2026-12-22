@@ -1,5 +1,6 @@
 import type { FileSystemEntry, FileSystemPort, FileSystemStat } from "@application/ports";
 import { resolveInsideVaultFolder } from "@shared";
+import { CHAT_WEB_VECTOR_FILE_BYTES, chatWebVectorFileLimit } from "./chatWebFileLimits";
 
 interface JournalEntry {
   path: string;
@@ -7,10 +8,12 @@ interface JournalEntry {
 }
 
 const JOURNAL_BYTES = 8_000_000;
-const VECTOR_FILE_BYTES = 50_000_000;
-const VECTOR_MANIFEST_BYTES = 64_000;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
+
+export interface ChatWebTransactionQueue {
+  pending: Promise<unknown>;
+}
 
 /** Stages page and index writes and restores their previous files after an interrupted commit. */
 export class ChatWebFileTransaction {
@@ -20,16 +23,16 @@ export class ChatWebFileTransaction {
   private readonly vectorPrefix: string;
   private readonly changes = new Map<string, Uint8Array | null>();
   private readonly droppedFolders = new Set<string>();
-  private queue: Promise<unknown> = Promise.resolve();
   private staging = false;
   private recovered = false;
-  private vectorReadBudget = 2 * VECTOR_FILE_BYTES;
+  private vectorReadBudget = 2 * CHAT_WEB_VECTOR_FILE_BYTES;
 
   constructor(
     private readonly fileSystem: FileSystemPort,
     private readonly folder: string,
     private readonly onWarning: (error: unknown) => void,
     private readonly onUse: () => void,
+    private readonly queue: ChatWebTransactionQueue,
   ) {
     this.pending = `${folder}/.pending`;
     this.journal = `${this.pending}/journal.json`;
@@ -44,15 +47,31 @@ export class ChatWebFileTransaction {
     });
   }
 
-  enqueue<T>(run: () => T | Promise<T>, mode: "read" | "write" | "clear" = "read"): Promise<T> {
-    const result = this.queue.then(async () => {
+  enqueue<T>(
+    run: () => T | Promise<T>,
+    mode: "read" | "write" | "clear" | "copy" = "read",
+    copy?: { destination?: ChatWebFileTransaction; signal?: AbortSignal },
+  ): Promise<T> {
+    const destination = copy?.destination;
+    const ready = destination
+      ? Promise.all([this.queue.pending, destination.queue.pending])
+      : this.queue.pending;
+    const result = ready.then(async () => {
+      copy?.signal?.throwIfAborted();
       if (mode !== "clear") {
         this.onUse();
-        await this.recover(mode === "write");
+        if (mode === "copy") {
+          if (await this.fileSystem.exists(this.journal)) {
+            throw new Error("Chat web pages have an unfinished transaction.");
+          }
+        } else {
+          await this.recover(mode === "write");
+        }
       }
       return run();
     });
-    this.queue = result.catch(() => undefined);
+    this.queue.pending = result.catch(() => undefined);
+    if (destination) destination.queue.pending = this.queue.pending;
     return result;
   }
 
@@ -64,11 +83,12 @@ export class ChatWebFileTransaction {
     stage: () => Promise<boolean>,
     signal: AbortSignal,
     onChange?: () => void,
+    beforeApply?: (files: FileSystemPort) => Promise<void>,
   ): Promise<boolean> {
     this.staging = true;
     try {
       if (!(await stage()) || signal.aborted) return false;
-      await this.commit(signal);
+      await this.commit(signal, beforeApply);
       if (this.changes.size) onChange?.();
       this.staging = false;
       await this.removeDroppedFolders();
@@ -77,7 +97,7 @@ export class ChatWebFileTransaction {
       this.staging = false;
       this.changes.clear();
       this.droppedFolders.clear();
-      this.vectorReadBudget = 2 * VECTOR_FILE_BYTES;
+      this.vectorReadBudget = 2 * CHAT_WEB_VECTOR_FILE_BYTES;
     }
   }
 
@@ -172,8 +192,12 @@ export class ChatWebFileTransaction {
     }
   }
 
-  private async commit(signal: AbortSignal): Promise<void> {
+  private async commit(
+    signal: AbortSignal,
+    beforeApply?: (files: FileSystemPort) => Promise<void>,
+  ): Promise<void> {
     const entries: JournalEntry[] = [];
+    let applying = false;
     try {
       for (const [absolute, data] of this.changes) {
         checkSignal(signal);
@@ -195,6 +219,8 @@ export class ChatWebFileTransaction {
         await this.fileSystem.rename(staging, this.journal);
       };
       await publishJournal();
+      if (beforeApply) await beforeApply(this.fileSystem);
+      applying = true;
       for (const [index, entry] of entries.entries()) {
         checkSignal(signal);
         const target = this.target(entry.path);
@@ -216,7 +242,8 @@ export class ChatWebFileTransaction {
       }
     } catch (error) {
       this.recovered = false;
-      await this.recover(false).catch(() => undefined);
+      const recovery = applying ? this.recover(false) : this.finish(false, true);
+      await recovery.catch(() => undefined);
       throw error;
     }
     await this.finish(false, true);
@@ -273,7 +300,7 @@ export class ChatWebFileTransaction {
 
   private vectorLimit(path: string): number {
     if (!path.startsWith(this.vectorPrefix)) return Infinity;
-    return path === this.vectorPrefix + "manifest.json" ? VECTOR_MANIFEST_BYTES : VECTOR_FILE_BYTES;
+    return chatWebVectorFileLimit(path.slice(this.vectorPrefix.length));
   }
 
   private async unlinkJournal(): Promise<void> {

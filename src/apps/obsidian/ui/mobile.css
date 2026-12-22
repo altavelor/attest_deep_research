@@ -116,6 +116,8 @@
   .attest-chat__message-edit,
   .attest-chat__message-save-answer,
   .attest-chat__message-append-answer,
+  .attest-chat__message-fork,
+  .attest-chat__message-rollback,
   .attest-chat__saved-row .attest-chat__saved-action,
   .attest-chat__citation-copy,
   .attest-chat__submit,

@@ -17,7 +17,11 @@ import {
   normalizeTitle,
 } from "@core/chat/savedChat";
 import { createConversationSourceRegistry } from "@core/chat/sourceRegistry";
-import { isTerminalChatSessionStatus, type SavedChatRunState } from "@core/chat/chatSession";
+import {
+  isNonTerminalChatSessionStatus,
+  isTerminalChatSessionStatus,
+  type SavedChatRunState,
+} from "@core/chat/chatSession";
 import { validateSubAgentState, type SubAgentStateSnapshot } from "@core/research";
 import {
   baselineOf,
@@ -106,6 +110,7 @@ export class FileChatRepository implements ChatRepository {
       const current = await this.files.readCurrent(id);
       if (!current) return null;
       const { chat, base } = current.document;
+      assertChatIdentity(id, chat);
       return { chat: current.recovered ? { ...chat, recoveredFrom: "previous" } : chat, base };
     });
   }
@@ -121,22 +126,44 @@ export class FileChatRepository implements ChatRepository {
     });
   }
 
+  reserveChatId(): string {
+    return this.createId();
+  }
+
   async commitChatDocument(change: ChatDocumentChange): Promise<ChatDocumentCommit> {
     const creating = change.chatId === null;
     if (creating ? !change.chat || change.base : !change.base) {
       throw new Error("A chat document commit needs a baseline unless it creates the chat.");
     }
-    const id = change.chatId ?? this.createId();
+    const id = change.chatId ?? change.chat?.id ?? this.createId();
     assertSafeChatId(id);
     return this.mutateChat(id, async () => {
       await this.fileSystem.createFolder(this.folder);
-      await this.files.recoverOrphanTemp(id);
-      const current = await this.files.readCurrent(id);
-      if (creating && current) throw new Error(`Chat id collision: ${id}`);
+      if (creating && (await this.files.hasGeneration(id))) {
+        throw new Error(`Chat id collision: ${id}`);
+      }
+      if (!creating) await this.files.recoverOrphanTemp(id);
+      const current = creating ? null : await this.files.readCurrent(id);
       if (!creating && !current) {
         throw new ChatStorageError("chat-missing", "The chat file no longer exists.");
       }
-      if (current && change.base) assertBaseline(current.document, change);
+      if (current && change.base) {
+        assertChatIdentity(id, current.document.chat);
+        if (
+          change.requireCompleteBaseline &&
+          (current.recovered || current.document.chat.subAgents?.status === "unreadable")
+        ) {
+          throw new ChatStorageError(
+            "unreadable-section",
+            "The saved chat could not be read in full and was left unchanged.",
+          );
+        }
+        const run = current.document.chat.lastRun;
+        if (change.requireCompleteBaseline && run && isNonTerminalChatSessionStatus(run.status)) {
+          throw new ChatStorageError("run-active", "The saved chat has an active run.");
+        }
+        assertBaseline(current.document, change);
+      }
       if (change.subAgents) assertWritableSection(id, current, change.subAgents);
       return this.write(id, current, change.chat, change.subAgents, change.base);
     });
@@ -233,6 +260,7 @@ export class FileChatRepository implements ChatRepository {
       base: {
         content: input || !base ? fresh.content : base.content,
         subAgents: subAgents || !base ? fresh.subAgents : base.subAgents,
+        runState: fresh.runState,
       },
       subAgentRevision: subAgents?.revision ?? null,
       written,
@@ -246,7 +274,7 @@ export class FileChatRepository implements ChatRepository {
     return {
       schemaVersion: CHAT_SCHEMA_VERSION,
       id,
-      title: normalizeTitle(input.title ?? inferChatTitle(input.messages)),
+      title: normalizeTitle(input.title ?? existing?.title ?? inferChatTitle(input.messages)),
       createdAt: input.createdAt ?? existing?.createdAt ?? now,
       updatedAt: input.updatedAt ?? now,
       messages: input.messages,
@@ -306,11 +334,22 @@ function summarizeChat(chat: SavedChat): SavedChatSummary {
   };
 }
 
+function assertChatIdentity(id: string, chat: SavedChat): void {
+  if (chat.id !== id) {
+    throw new ChatStorageError(
+      "unreadable-section",
+      "The saved chat ID does not match its filename.",
+    );
+  }
+}
+
 function assertBaseline(document: ChatDocument, change: ChatDocumentChange): void {
   const base = change.base!;
   if (
-    (change.chat && document.base.content !== base.content) ||
-    (change.subAgents && document.base.subAgents !== base.subAgents)
+    ((change.chat || change.requireCompleteBaseline) && document.base.content !== base.content) ||
+    ((change.subAgents || change.requireCompleteBaseline) &&
+      document.base.subAgents !== base.subAgents) ||
+    (change.requireCompleteBaseline && document.base.runState !== base.runState)
   ) {
     throw new ChatStorageError(
       "document-conflict",

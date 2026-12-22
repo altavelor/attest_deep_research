@@ -4,7 +4,11 @@ import { listSourceModules, reachableModules } from "../../support/moduleGraph";
 
 const ENTRY_POINTS = ["src/apps/obsidian/main.ts"];
 
-const MODULES_REACHED_ONLY_BY_TESTS = ["src/apps/obsidian/pluginMetadata.ts"];
+const MODULES_REACHED_ONLY_BY_TESTS = [
+  "src/apps/obsidian/pluginMetadata.ts",
+  "src/core/chat/chatFork.ts",
+  "src/core/chat/chatRollback.ts",
+];
 
 describe("module reachability", () => {
   const modules = listSourceModules();

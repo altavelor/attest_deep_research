@@ -2,8 +2,351 @@ import { describe, expect, it, vi } from "vitest";
 
 import { chatId, folder, page, setupChatWebPages as setup } from "../support/chatWebPages";
 import { FileVectorIndexStore } from "@adapters/indexing";
+import { copyChatWebFolder } from "../../src/adapters/chat-web/ChatWebFolderCopy";
 import { deferred } from "../support/subAgentSessions";
 import { eventually, settle } from "../support/async";
+
+describe("chat web page copies", () => {
+  const target = ".attest/chat-index/fork";
+
+  it("copies the complete index byte for byte, excluding staged files", async () => {
+    const { store, pages, fileSystem } = setup();
+    await pages.save(page("kept"), undefined, { cited: true });
+    await pages.embed("kept");
+    await pages.save(page("removed"));
+    await pages.remove("removed");
+    await fileSystem.writeBinary(`${folder}/.pending/staged`, new Uint8Array([255]));
+    const source = await Promise.all(
+      fileSystem
+        .filePaths()
+        .map(async (path) => ({ path, bytes: await fileSystem.readBinary(path) })),
+    );
+    const committed = source.filter(({ path }) => !path.startsWith(`${folder}/.pending/`));
+    const list = fileSystem.list.bind(fileSystem);
+    vi.spyOn(fileSystem, "list").mockImplementation(async (path) => {
+      const entries = await list(path);
+      if (path !== folder) return entries;
+      return [
+        ...entries,
+        ...["pages/missing.txt", "vectors\\missing.bin", "invalid..name"].map((name) => ({
+          name,
+          path: name,
+          kind: "file" as const,
+        })),
+      ];
+    });
+    const measured = `${target}-measured`;
+    const byteCount = committed.reduce((sum, { bytes }) => sum + bytes.byteLength, 0);
+    expect(await copyChatWebFolder(fileSystem, folder, measured)).toBe(byteCount);
+    await fileSystem.removeFolder(measured, { recursive: true });
+
+    await store.copy(chatId, "fork");
+
+    expect(fileSystem.filePaths().filter((path) => path.startsWith(`${target}/`))).toEqual(
+      committed.map(({ path }) => target + path.slice(folder.length)),
+    );
+    for (const { path, bytes } of committed) {
+      expect(await fileSystem.readBinary(target + path.slice(folder.length))).toEqual(bytes);
+    }
+    for (const { path, bytes } of source) {
+      expect(await fileSystem.readBinary(path)).toEqual(bytes);
+    }
+    expect(await store.open("fork").text("kept")).toBe(page("kept").text);
+    await store.delete("fork");
+    expect(await fileSystem.exists(target)).toBe(false);
+  });
+
+  it("leaves no destination folder when the source has no index", async () => {
+    const { store, fileSystem } = setup();
+
+    await store.copy(chatId, "fork");
+
+    expect(await fileSystem.exists(target)).toBe(false);
+  });
+
+  it("removes the partial destination and preserves the write error if a file copy fails", async () => {
+    const { store, pages, fileSystem } = setup();
+    await pages.save(page("kept"));
+    await pages.embed("kept");
+    const originalWrite = fileSystem.writeBinary.bind(fileSystem);
+    const failure = new Error("Index write failed.");
+    let copied = 0;
+    vi.spyOn(fileSystem, "writeBinary").mockImplementation(async (path, bytes) => {
+      if (path.startsWith(`${target}/`) && ++copied === 2) throw failure;
+      await originalWrite(path, bytes);
+    });
+
+    await expect(store.copy(chatId, "fork")).rejects.toBe(failure);
+
+    expect(copied).toBe(2);
+    expect(await fileSystem.exists(target)).toBe(false);
+    expect(await pages.text("kept")).toBe(page("kept").text);
+  });
+
+  it("refuses to copy source files while a recovery journal exists and leaves the journal in place", async () => {
+    const { reopen, fileSystem, pages } = setup();
+    await pages.save(page("kept"));
+    const journal = `${folder}/.pending/journal.json`;
+    const content = JSON.stringify([{ path: "pages.json", restore: true }]);
+    await fileSystem.writeText(journal, content);
+
+    await expect(reopen().copy(chatId, "fork")).rejects.toThrow(
+      "Chat web pages have an unfinished transaction.",
+    );
+
+    expect(await fileSystem.readText(journal)).toBe(content);
+    expect(await fileSystem.exists(target)).toBe(false);
+  });
+
+  it("refuses competing copies and preserves an existing destination index", async () => {
+    const { store, fileSystem, pages } = setup();
+    await pages.save(page("source"));
+    const copying = store.copy(chatId, "fork");
+    await expect(store.copy(chatId, "fork")).rejects.toThrow(
+      "Chat web page destination already exists.",
+    );
+    await copying;
+    const manifest = await fileSystem.readBinary(`${target}/pages.json`);
+    await pages.save(page("new"));
+
+    await expect(store.copy(chatId, "fork")).rejects.toThrow(
+      "Chat web page destination already exists.",
+    );
+
+    expect(await fileSystem.readBinary(`${target}/pages.json`)).toEqual(manifest);
+  });
+
+  it("lets an existing handle and a chained copy read the complete destination", async () => {
+    const { store, fileSystem, pages } = setup();
+    const destination = store.open("fork");
+    expect(await destination.text("source")).toBeUndefined();
+    await pages.save(page("source"));
+    const expectedSize = 2 * (await store.totalSize());
+    const started = deferred<void>();
+    const finish = deferred<void>();
+    const write = fileSystem.writeBinary.bind(fileSystem);
+    vi.spyOn(fileSystem, "writeBinary").mockImplementation(async (path, bytes) => {
+      if (path.startsWith(`${target}/pages/`)) {
+        started.resolve();
+        await finish.promise;
+      }
+      await write(path, bytes);
+    });
+
+    const copying = store.copy(chatId, "fork");
+    await started.promise;
+    const reading = destination.text("source");
+    const measuring = store.totalSize();
+    const chaining = store.copy("fork", "next-fork");
+    await settle(2);
+    finish.resolve();
+    await Promise.all([copying, chaining]);
+
+    expect(await reading).toBe(page("source").text);
+    expect(await measuring).toBeGreaterThanOrEqual(expectedSize);
+    expect(await store.open("next-fork").text("source")).toBe(page("source").text);
+  });
+
+  it("preserves a destination save queued during a failing copy", async () => {
+    const { store, fileSystem, pages } = setup();
+    await pages.save(page("source"));
+    const reading = deferred<void>();
+    const finish = deferred<void>();
+    const list = fileSystem.list.bind(fileSystem);
+    vi.spyOn(fileSystem, "list").mockImplementation(async (path) => {
+      if (path === folder) {
+        reading.resolve();
+        await finish.promise;
+      }
+      return list(path);
+    });
+    const write = fileSystem.writeBinary.bind(fileSystem);
+    const failure = new Error("Index copy failed.");
+    vi.spyOn(fileSystem, "writeBinary").mockImplementation(async (path, bytes) => {
+      if (path.startsWith(`${target}/pages/`)) throw failure;
+      await write(path, bytes);
+    });
+
+    const copying = expect(store.copy(chatId, "fork")).rejects.toBe(failure);
+    await reading.promise;
+    const destination = store.open("fork");
+    const saving = destination.recordFailure({ ...page("own"), error: "Fetch failed." });
+    await settle(2);
+    finish.resolve();
+    await Promise.all([copying, saving]);
+
+    expect(await destination.get("own")).toMatchObject({ state: "failed" });
+    expect(await destination.get("source")).toBeUndefined();
+  });
+
+  it("serializes deletion through a differently cased ID on a case-insensitive vault", async () => {
+    const { store, pages, fileSystem } = setup({}, { caseInsensitive: true });
+    await pages.save(page("source"));
+    const alias = store.open("FORK");
+    expect(await alias.text("source")).toBeUndefined();
+    const writing = deferred<void>();
+    const finish = deferred<void>();
+    const write = fileSystem.writeBinary.bind(fileSystem);
+    vi.spyOn(fileSystem, "writeBinary").mockImplementation(async (path, bytes) => {
+      if (path === `${target}/pages.json`) {
+        writing.resolve();
+        await finish.promise;
+      }
+      await write(path, bytes);
+    });
+
+    const copying = store.copy(chatId, "fork");
+    await writing.promise;
+    const reading = alias.text("source");
+    const deleting = store.delete("FORK");
+    await settle(2);
+    finish.resolve();
+    await Promise.all([copying, deleting]);
+
+    expect(await reading).toBe(page("source").text);
+    expect(await fileSystem.exists(target)).toBe(false);
+  });
+
+  it("preserves distinct stored paths on a case-sensitive vault", async () => {
+    const { store, pages, fileSystem } = setup();
+    const uppercase = store.open("FORK");
+    await uppercase.save(page("upper"));
+    await pages.save(page("source"));
+
+    await store.copy(chatId, "fork");
+
+    const lowercase = store.open("fork");
+    expect(await uppercase.text("upper")).toBe(page("upper").text);
+    expect(await lowercase.text("source")).toBe(page("source").text);
+    await store.delete("FORK");
+    expect(await fileSystem.exists(target)).toBe(true);
+    expect(await lowercase.save(page("new"))).toMatchObject({ evidenceId: "new" });
+  });
+
+  it("opens a writable copied destination after deleting an earlier handle", async () => {
+    const { store, pages } = setup();
+    const earlier = store.open("fork");
+    await store.delete("fork");
+    await pages.save(page("source"));
+
+    await store.copy(chatId, "fork");
+
+    const fork = store.open("fork");
+    expect(await fork.text("source")).toBe(page("source").text);
+    expect(await fork.save(page("new"))).toMatchObject({ evidenceId: "new" });
+    expect(await earlier.save(page("late"))).toBeUndefined();
+  });
+
+  it("waits for an in-flight write to roll back when disposing the store", async () => {
+    const { store, pages, fileSystem } = setup();
+    await pages.save(page("source"));
+    const writing = deferred<void>();
+    const finish = deferred<void>();
+    const write = fileSystem.writeBinary.bind(fileSystem);
+    vi.spyOn(fileSystem, "writeBinary").mockImplementation(async (path, bytes) => {
+      if (path === `${target}/pages.json`) {
+        writing.resolve();
+        await finish.promise;
+      }
+      await write(path, bytes);
+    });
+
+    const copying = store.copy(chatId, "fork").catch((error: unknown) => error);
+    await writing.promise;
+    const disposed = vi.fn();
+    const disposing = Promise.resolve(store.dispose()).then(disposed);
+    await settle(2);
+    const resolvedBeforeCleanup = disposed.mock.calls.length;
+    finish.resolve();
+    await disposing;
+
+    expect(resolvedBeforeCleanup).toBe(0);
+    expect(await copying).toMatchObject({ name: "AbortError" });
+    expect(await fileSystem.exists(target)).toBe(false);
+    await expect(store.copy(chatId, "after-disposal")).rejects.toMatchObject({
+      name: "AbortError",
+    });
+  });
+
+  it("removes only the files the failed copy created", async () => {
+    const { store, fileSystem, pages } = setup();
+    await pages.save(page("source"));
+    const write = fileSystem.writeBinary.bind(fileSystem);
+    const other = `${target}/independent.txt`;
+    const failure = new Error("Index copy failed after writing.");
+    vi.spyOn(fileSystem, "writeBinary").mockImplementation(async (path, bytes) => {
+      await write(path, bytes);
+      if (path === `${target}/pages.json`) {
+        await write(other, new TextEncoder().encode("independent data"));
+        throw failure;
+      }
+    });
+
+    await expect(store.copy(chatId, "fork")).rejects.toBe(failure);
+
+    expect(fileSystem.filePaths().filter((path) => path.startsWith(`${target}/`))).toEqual([other]);
+    expect(await fileSystem.readText(other)).toBe("independent data");
+  });
+
+  it.each([target, `${target}/pages`])(
+    "cleans up when creating %s takes effect before rejecting",
+    async (failedPath) => {
+      const { store, fileSystem, pages } = setup();
+      await pages.save(page("source"));
+      const other = `${target}-unrelated/keep.txt`;
+      await fileSystem.writeText(other, "independent data");
+      const create = fileSystem.createFolder.bind(fileSystem);
+      const failure = new Error("Folder creation failed.");
+      const failing = vi.spyOn(fileSystem, "createFolder").mockImplementation(async (path) => {
+        await create(path);
+        if (path === failedPath) throw failure;
+      });
+
+      await expect(store.copy(chatId, "fork")).rejects.toBe(failure);
+      expect(await fileSystem.exists(target)).toBe(false);
+      expect(await pages.text("source")).toBe(page("source").text);
+      expect(await fileSystem.readText(other)).toBe("independent data");
+
+      failing.mockRestore();
+      await store.copy(chatId, "fork");
+      expect(await store.open("fork").text("source")).toBe(page("source").text);
+    },
+  );
+
+  it.each([
+    ["pages.json", 50_000_000],
+    ["pages/61.txt", 12_000_000],
+    ["vectors/manifest.json", 64_000],
+    ["vectors/shard.bin", 50_000_000],
+  ])("refuses an oversized %s before reading it", async (path, limit) => {
+    const { store, fileSystem } = setup();
+    const source = `${folder}/${path}`;
+    await fileSystem.writeText(source, "a");
+    const stat = fileSystem.stat.bind(fileSystem);
+    vi.spyOn(fileSystem, "stat").mockImplementation(async (path) =>
+      path === source ? { kind: "file", size: limit + 1, modifiedTime: 0 } : stat(path),
+    );
+    const read = vi.spyOn(fileSystem, "readBinary");
+
+    await expect(store.copy(chatId, "fork")).rejects.toThrow("Invalid chat web file size.");
+
+    expect(read).not.toHaveBeenCalledWith(source);
+    expect(await fileSystem.exists(target)).toBe(false);
+  });
+
+  it("refuses a source whose read returns a different byte count than its stat", async () => {
+    const { store, fileSystem } = setup();
+    const source = `${folder}/pages.json`;
+    await fileSystem.writeText(source, "a");
+    vi.spyOn(fileSystem, "readBinary").mockResolvedValueOnce(Uint8Array.of(1, 2));
+
+    await expect(store.copy(chatId, "fork")).rejects.toThrow(
+      "Chat web file size changed during copy.",
+    );
+
+    expect(await fileSystem.exists(target)).toBe(false);
+  });
+});
 
 describe("chat web page vector storage", () => {
   it("reads back saved UTF-8 text and embeds its exact slices at each offset", async () => {

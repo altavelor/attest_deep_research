@@ -1,8 +1,10 @@
 import type { ResearchAnswer } from "@core/answer";
-import { inferChatTitle, type SaveChatInput } from "@core/chat/savedChat";
+import { inferChatTitle, type SaveChatInput, type SavedChat } from "@core/chat/savedChat";
 import { normalizeSubAgentTimeline } from "@core/chat/subAgentTimeline";
 import { stripChainDisplayFields, stripMessageDiagnostics } from "@core/conversation";
 import type { ChatDiagnosticJournal } from "@core/diagnosticsJournal";
+import { isRecord } from "@shared";
+import { adoptedSettingsOf, sessionStateFromSavedChat } from "./chatSessionSnapshots";
 import type { ChatSessionState } from "./chatSessionTypes";
 
 /**
@@ -14,7 +16,7 @@ export function chatSaveInput(state: ChatSessionState, persistDiagnostics: boole
   const displayFree = stripChainDisplayFields(timeline.messages);
   return {
     id: state.chatId ?? undefined,
-    title: inferChatTitle(state.messages),
+    ...(state.chatId === null ? { title: inferChatTitle(state.messages) } : {}),
     messages: persistDiagnostics ? displayFree : stripMessageDiagnostics(displayFree),
     lastAnswer: persistDiagnostics
       ? state.lastAnswer
@@ -32,6 +34,40 @@ export function chatSaveInput(state: ChatSessionState, persistDiagnostics: boole
       ? { researchSection: state.deepResearch.section }
       : {}),
   };
+}
+
+export function sessionContentMatchesSavedChat(
+  state: ChatSessionState,
+  chat: SavedChat,
+  persistDiagnostics: boolean,
+): boolean {
+  const savedState = sessionStateFromSavedChat(state.sessionId, chat, chat.chatSettings);
+  const { diagnosticJournal: _liveJournal, ...live } = chatSaveInput(state, persistDiagnostics);
+  const { diagnosticJournal: _storedJournal, ...stored } = chatSaveInput(
+    savedState,
+    persistDiagnostics,
+  );
+  const adopted = adoptedSettingsOf(state);
+  if (
+    adopted &&
+    contentText(adopted.stored) === contentText(stored.chatSettings) &&
+    contentText(adopted.resolved) === contentText(live.chatSettings)
+  ) {
+    live.chatSettings = stored.chatSettings;
+  }
+  return contentText(live) === contentText(stored);
+}
+
+export function contentText(value: unknown): string {
+  return JSON.stringify(value, (_key, entry: unknown) =>
+    isRecord(entry)
+      ? Object.fromEntries(
+          Object.keys(entry)
+            .sort()
+            .map((key) => [key, entry[key]]),
+        )
+      : entry,
+  );
 }
 
 function hasJournalContent(journal: ChatDiagnosticJournal): boolean {

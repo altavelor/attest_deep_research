@@ -124,8 +124,9 @@ export function abortChatWebPageReads(pages: ChatWebPages, evidenceId: string): 
   generation?.forEach((abort) => abort());
 }
 
-export function hasChatWebPageReads(pages: ChatWebPages): boolean {
-  return Boolean(pageReads.get(pages)?.size);
+export function hasChatWebPageReads(pages: ChatWebPages, evidenceId?: string): boolean {
+  const reads = pageReads.get(pages);
+  return evidenceId === undefined ? Boolean(reads?.size) : reads?.has(evidenceId) === true;
 }
 
 /** Links a read to the chat and to the page's current removal generation. */

@@ -1,0 +1,134 @@
+import {
+  ChatWebCopyDestinationExistsError,
+  type ChatRepository,
+  type ChatWebPagesStore,
+} from "@application/ports";
+import { isNonTerminalChatSessionStatus } from "@core/chat/chatSession";
+import { forkSaveInput, saveInputOfChat } from "@core/chat/chatFork";
+import type { SaveChatInput, SavedChat } from "@core/chat/savedChat";
+import type { ChatSessionState } from "./chatSessionTypes";
+
+export type ForkSource = { sessionId: string } | { chatId: string };
+
+export type ForkRefusal = "run-active" | "empty" | "missing";
+
+export type ForkResult =
+  | { ok: true; chatId: string }
+  | { ok: false; refusal: ForkRefusal }
+  | { ok: false; error: unknown };
+
+export interface ForkContext {
+  repository: ChatRepository;
+  webPages?: ChatWebPagesStore;
+  now(): Date;
+  sessionIdOf(chatId: string): string | undefined;
+  sessionState(sessionId: string): ChatSessionState | undefined;
+  isBusy(sessionId: string): boolean;
+  saveInput(state: ChatSessionState): SaveChatInput;
+  settle(chatId: string): Promise<void>;
+  deleteWebPages(chatId: string): Promise<boolean>;
+  logError(error: unknown): void;
+}
+
+type ForkSnapshot =
+  { ok: true; chatId: string | null; input: SaveChatInput } | { ok: false; refusal: ForkRefusal };
+
+/** Copies the pages under a reserved ID first, so the new chat appears only once it is complete. */
+export async function forkChatSession(
+  context: ForkContext,
+  source: ForkSource,
+  title: string,
+): Promise<ForkResult> {
+  try {
+    const snapshot = await snapshotOf(context, source, title);
+    if (!snapshot.ok) return snapshot;
+    const chatId = context.repository.reserveChatId();
+    const pages = snapshot.chatId === null ? undefined : context.webPages;
+    try {
+      if (pages && snapshot.chatId !== null) await pages.copy(snapshot.chatId, chatId);
+      await context.repository.commitChatDocument({
+        chatId: null,
+        chat: { ...snapshot.input, id: chatId },
+      });
+    } catch (error) {
+      if (pages && !(error instanceof ChatWebCopyDestinationExistsError)) {
+        await deleteForkPages(context, chatId);
+      }
+      return { ok: false, error };
+    }
+    return { ok: true, chatId };
+  } catch (error) {
+    return { ok: false, error };
+  }
+}
+
+async function snapshotOf(
+  context: ForkContext,
+  source: ForkSource,
+  title: string,
+): Promise<ForkSnapshot> {
+  if ("sessionId" in source) return snapshotOfSession(context, source.sessionId, title);
+  const sessionId = context.sessionIdOf(source.chatId);
+  if (sessionId !== undefined) return snapshotOfSession(context, sessionId, title);
+
+  const chat = await context.repository.loadChat(source.chatId);
+  if (hasActiveRun(chat)) return { ok: false, refusal: "run-active" };
+  const adopted = context.sessionIdOf(source.chatId);
+  if (adopted !== undefined) return snapshotOfSession(context, adopted, title);
+  if (!chat) return { ok: false, refusal: "missing" };
+  if (chat.id !== source.chatId)
+    throw new Error("The saved chat ID does not match the fork source.");
+  if (!chat.messages.length) return { ok: false, refusal: "empty" };
+  return snapshot(context, source.chatId, saveInputOfChat(chat), title);
+}
+
+/** Captures the first session bound to the chat, because a later duplicate may hold a stale copy. */
+async function snapshotOfSession(
+  context: ForkContext,
+  sessionId: string,
+  title: string,
+): Promise<ForkSnapshot> {
+  const initial = context.sessionState(sessionId);
+  if (!initial) return { ok: false, refusal: "missing" };
+  const chatId = initial.chatId;
+  if (chatId !== null) {
+    await context.settle(chatId);
+    sessionId = context.sessionIdOf(chatId) ?? sessionId;
+    if (
+      context.sessionState(sessionId)?.status === "interrupted" &&
+      hasActiveRun(await context.repository.loadChat(chatId))
+    ) {
+      return { ok: false, refusal: "run-active" };
+    }
+  }
+  const state = context.sessionState(sessionId);
+  if (!state) return { ok: false, refusal: "missing" };
+  if (context.isBusy(sessionId)) return { ok: false, refusal: "run-active" };
+  if (!state.messages.length) return { ok: false, refusal: "empty" };
+  return snapshot(context, state.chatId, context.saveInput(state), title);
+}
+
+function hasActiveRun(chat: SavedChat | null): boolean {
+  return chat?.lastRun !== undefined && isNonTerminalChatSessionStatus(chat.lastRun.status);
+}
+
+function snapshot(
+  context: ForkContext,
+  chatId: string | null,
+  input: SaveChatInput,
+  title: string,
+): ForkSnapshot {
+  return {
+    ok: true,
+    chatId,
+    input: forkSaveInput(input, { title, at: context.now().toISOString() }),
+  };
+}
+
+async function deleteForkPages(context: ForkContext, chatId: string): Promise<void> {
+  try {
+    await context.deleteWebPages(chatId);
+  } catch (error) {
+    context.logError(error);
+  }
+}

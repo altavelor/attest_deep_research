@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { linkChatWebPageRead } from "@adapters/chat-web";
-import { page, setupChatWebPages as setup } from "../support/chatWebPages";
+import { chatId, page, setupChatWebPages as setup } from "../support/chatWebPages";
 import { deferred } from "../support/subAgentSessions";
 import { settle } from "../support/async";
 
@@ -13,6 +13,141 @@ async function ids(pages: { list(): Promise<{ evidenceId: string }[]> }): Promis
 }
 
 describe("total size limit over the chat indexes", () => {
+  it("counts a copied index and evicts uncited pages from another chat", async () => {
+    const { store, pages, capacity, onWarning } = setup();
+    const other = store.open("other");
+    await pages.save(page("source", text(1000)));
+    await other.save(page("uncited", text(3000)));
+    capacity.totalBytes = await store.totalSize();
+
+    await store.copy(chatId, "fork");
+
+    expect(await ids(other)).toEqual([]);
+    expect(await ids(pages)).toEqual(["source"]);
+    expect(await ids(store.open("fork"))).toEqual(["source"]);
+    expect(await store.totalSize()).toBeLessThanOrEqual(capacity.totalBytes);
+    expect(onWarning).not.toHaveBeenCalled();
+  });
+
+  it("can evict the source when it is the only chat with reclaimable pages", async () => {
+    const { store, pages, capacity } = setup();
+    await pages.save(page("source", text(1000)));
+    capacity.totalBytes = (await store.totalSize()) + 40;
+
+    await store.copy(chatId, "fork");
+
+    expect(await ids(pages)).toEqual([]);
+    expect(await ids(store.open("fork"))).toEqual(["source"]);
+    expect(await store.totalSize()).toBeLessThanOrEqual(capacity.totalBytes);
+  });
+
+  it("accounts for a copy that completes during an earlier write's quota scan", async () => {
+    const { store, pages, fileSystem, capacity } = setup();
+    await store.open("first").save(page("first-page", text(1600)));
+    const second = store.open("second");
+    await second.save(page("second-page", text(4000)));
+    await pages.save(page("source", text(2800)), undefined, { cited: true });
+    capacity.totalBytes = await store.totalSize();
+    const scanning = deferred<void>();
+    const finishScan = deferred<void>();
+    const list = fileSystem.list.bind(fileSystem);
+    let paused = false;
+    vi.spyOn(fileSystem, "list").mockImplementation(async (path) => {
+      const entries = await list(path);
+      if (path === root && !paused) {
+        paused = true;
+        scanning.resolve();
+        await finishScan.promise;
+      }
+      return entries;
+    });
+    const published = deferred<void>();
+    const write = fileSystem.writeBinary.bind(fileSystem);
+    vi.spyOn(fileSystem, "writeBinary").mockImplementation(async (path, bytes) => {
+      await write(path, bytes);
+      if (path === `${root}/fork/pages.json`) published.resolve();
+    });
+
+    const writing = store.open("writer").save(page("writer-page", text(500)));
+    await scanning.promise;
+    const copying = store.copy(chatId, "fork");
+    await published.promise;
+    await settle(2);
+    finishScan.resolve();
+    await Promise.all([copying, writing]);
+
+    expect(await ids(second)).toEqual([]);
+    expect(await store.totalSize()).toBeLessThanOrEqual(capacity.totalBytes);
+  });
+
+  it("keeps an in-flight copy out of eviction while another chat writes", async () => {
+    const { store, pages, fileSystem, capacity } = setup();
+    await pages.save(page("source", text(1000)));
+    const download = deferred<void>();
+    pages.track("downloading", download.promise);
+    capacity.totalBytes = await store.totalSize();
+    const targetManifest = `${root}/fork/pages.json`;
+    const published = deferred<void>();
+    const finishCopy = deferred<void>();
+    const write = fileSystem.writeBinary.bind(fileSystem);
+    vi.spyOn(fileSystem, "writeBinary").mockImplementation(async (path, bytes) => {
+      await write(path, bytes);
+      if (path === targetManifest) {
+        published.resolve();
+        await finishCopy.promise;
+      }
+    });
+    const read = vi.spyOn(fileSystem, "readBinary");
+
+    const copying = store.copy(chatId, "fork");
+    await published.promise;
+    const quotaScan = deferred<void>();
+    const list = fileSystem.list.bind(fileSystem);
+    vi.spyOn(fileSystem, "list").mockImplementation(async (path) => {
+      const entries = await list(path);
+      if (path === root) quotaScan.resolve();
+      return entries;
+    });
+    const writing = store.open("writer").save(page("new", text(1000)));
+    await quotaScan.promise;
+
+    finishCopy.resolve();
+    await Promise.all([copying, writing]);
+    download.resolve();
+
+    expect(read).not.toHaveBeenCalledWith(targetManifest);
+    expect(await ids(store.open("fork"))).toEqual(["source"]);
+  });
+
+  it("settles a copy's quota before deleting its destination", async () => {
+    const { store, pages, fileSystem, capacity } = setup();
+    const other = store.open("other");
+    await other.save(page("other", text(3000)));
+    await pages.save(page("source", text(1000)), undefined, { cited: true });
+    capacity.totalBytes = await store.totalSize();
+    const scanning = deferred<void>();
+    const finishScan = deferred<void>();
+    const list = fileSystem.list.bind(fileSystem);
+    vi.spyOn(fileSystem, "list").mockImplementation(async (path) => {
+      if (path === root) {
+        scanning.resolve();
+        await finishScan.promise;
+      }
+      return list(path);
+    });
+
+    const copying = store.copy(chatId, "fork");
+    await scanning.promise;
+    const deleting = store.delete("fork");
+    await settle(2);
+    const copyPresentDuringScan = await fileSystem.exists(`${root}/fork`);
+    finishScan.resolve();
+    await Promise.all([copying, deleting]);
+
+    expect(copyPresentDuringScan).toBe(true);
+    expect(await fileSystem.exists(`${root}/fork`)).toBe(false);
+  });
+
   it("takes uncited pages from the least recently used chat, found before read, until it fits", async () => {
     const { store, capacity, fileSystem, onWarning } = setup();
     const recent = store.open("recent");

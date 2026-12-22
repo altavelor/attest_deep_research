@@ -40,11 +40,11 @@ import {
   resolveConversationEvidence,
 } from "@core/chat/sourceRegistry";
 import { artifactCitationIds } from "@core/chat/artifactCitations";
-import type { ChatRepository } from "@application/ports/chat";
+import type { ChatFileBaseline, ChatRepository, ChatStorageError } from "@application/ports/chat";
 import { validatePublicWebUrl, webEvidenceId } from "@application/sources";
 import type { SubAgentInspectionPort } from "@application/ports/subAgent";
 import { isNonTerminalChatSessionStatus } from "@core/chat/chatSession";
-import { boundResearchDepth, type SaveChatInput } from "@core/chat/savedChat";
+import { boundResearchDepth, type SaveChatInput, type SavedChat } from "@core/chat/savedChat";
 import type { ResearchRequest } from "@application/contracts/research";
 import { scheduleTimeout } from "@shared";
 import { stampRunChain } from "./chainStamping";
@@ -68,6 +68,9 @@ const COMMITTED_RESEARCH_EVENTS: ReadonlySet<ResearchStreamEvent["type"]> = new 
   "usage",
   "complete",
 ]);
+
+export type ChatSessionWriteSource =
+  { base: ChatFileBaseline; chat: SavedChat } | { error: ChatStorageError };
 
 export interface ChatSessionRuntimeHost {
   environment: ChatSessionEnvironment;
@@ -94,16 +97,21 @@ export class ChatSessionRuntime {
   constructor(
     readonly state: ChatSessionState,
     private readonly host: ChatSessionRuntimeHost,
+    source?: ChatSessionWriteSource,
   ) {
     const { environment } = host;
+    const document = source && "chat" in source ? source : undefined;
+    const section = document?.chat.subAgents;
     this.writes = new ChatWriteBuffer({
       repository: host.repository,
       getChatId: () => state.chatId,
       onChatBound: (chatId) => {
         if (state.chatId === null) state.chatId = chatId;
       },
-      base: null,
-      baseline: null,
+      base: section?.status === "ready" ? section.snapshot : null,
+      baseline: document?.base ?? null,
+      ...(source && "error" in source ? { initialConflict: source.error } : {}),
+      titleOnCreateOnly: true,
       now: () => environment.now(),
       scheduleTimeout: environment.scheduleTimeout ?? scheduleTimeout,
       onStorageError: (error) => environment.logError?.(error),

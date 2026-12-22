@@ -1,19 +1,13 @@
 import { App, Component, setIcon } from "obsidian";
 
 import { ResearchAnswer } from "@core/answer";
-import {
-  ChainItem,
-  ChatDisplayMessage,
-  messageMarkdownContent,
-  shouldShowAnswerNoteActions,
-} from "@core/conversation";
+import { ChainItem, ChatDisplayMessage } from "@core/conversation";
 import type { DocumentImageResolver } from "@application/ports";
 import { RetrievedChunk } from "@core/model";
 import type { Translate } from "@adapters/i18n";
 import { DEFAULT_LOCALE } from "@core/i18n";
 import type { LocaleCode } from "@core/i18n";
 import type { TextDirection } from "@core/i18n";
-import { copyToClipboard } from "@apps/obsidian/ui/shared/clipboard";
 import {
   type AssistantPatchOptions,
   patchAssistantMessageContent,
@@ -26,6 +20,7 @@ import {
 } from "./citations/CitationPopover";
 import { citationEvidence } from "./citations/citationEvidence";
 import { messageDisplayContent } from "./conversationFormatting";
+import { renderMessageActions } from "./messageActions";
 import { renderMessageTotals } from "./messageTotals";
 import { disposeAnswerArtifacts } from "./artifacts";
 import { disposeWorkflowNodes } from "./workflowRenderer";
@@ -39,7 +34,6 @@ import type { SubAgentDispatchEntry, SubAgentNoticeEntry } from "@core/research"
 import type { ResearchCardContext } from "./deep-research/researchPlanCard";
 import { disposePlanObservers } from "./deep-research/researchPlanObservers";
 import { disposePlanEditors } from "./deep-research/researchPlanEditor";
-import { isIntermediateResearchMessage } from "./deep-research/researchMessageActions";
 import type { ClarificationCardContext } from "./clarificationCard";
 
 export interface ChatTranscriptOptions {
@@ -64,6 +58,8 @@ export interface ChatTranscriptOptions {
   onHighlightCitation: (key: string, highlighted: boolean) => void;
   onSaveAnswerToNewNote: (answer: ResearchAnswer) => void;
   onAppendAnswerToActiveNote: (answer: ResearchAnswer) => void;
+  forkAction?: () => void;
+  rollbackAction?: { disabledReason: string | null; onRollback: () => void };
 
   documentImages?: DocumentImageResolver;
   subAgentDispatches?: readonly SubAgentDispatchEntry[];
@@ -234,91 +230,6 @@ function userMessageText(message: ChatDisplayMessage, t: Translate): string {
 
 function attachmentDisplayName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
-}
-
-/**
- * Renders the per-message actions: editing and copying for a question, and copying, note actions,
- * and the diagnostic report for an answer. An answer that follows a workflow timeline carries them
- * at the top of its final answer block; every other message carries them in its header row.
- */
-function renderMessageActions(
-  messageEl: HTMLElement,
-  message: ChatDisplayMessage,
-  index: number,
-  options: ChatTranscriptOptions,
-): void {
-  messageEl.querySelector(".attest-chat__message-actions")?.remove();
-  if (isIntermediateResearchMessage(message, options.research)) return;
-  const answerHeader = messageEl.querySelector<HTMLElement>(".attest-chat__answer-header");
-  const host =
-    answerHeader?.parentElement ??
-    messageEl.querySelector<HTMLElement>(".attest-chat__message-header");
-  if (!host) return;
-  let actions: HTMLElement | null = null;
-  const ensureActions = (): HTMLElement => {
-    if (actions) return actions;
-    actions = host.createDiv({ cls: "attest-chat__message-actions" });
-    answerHeader?.after(actions);
-    return actions;
-  };
-  const createCopyButton = (): void => {
-    createMessageIconButton(
-      ensureActions(),
-      "copy",
-      options.t("chat.message.copy"),
-      "attest-chat__message-copy",
-      () => {
-        void copyToClipboard(messageDisplayContent(message), options.t);
-      },
-    );
-  };
-  if (message.role === "user") {
-    createMessageIconButton(
-      ensureActions(),
-      "pencil",
-      options.t("chat.message.edit"),
-      "attest-chat__message-edit",
-      () => options.onEditQuestion(index),
-    );
-    createCopyButton();
-  } else if (messageMarkdownContent(message).trim().length > 0) {
-    createCopyButton();
-  }
-  if (message.role === "assistant" && shouldShowAnswerNoteActions(message)) {
-    createMessageIconButton(
-      ensureActions(),
-      "file-plus-2",
-      options.t("chat.answer.saveToNewNote"),
-      "attest-chat__message-save-answer",
-      () => options.onSaveAnswerToNewNote(message.answer!),
-    );
-    createMessageIconButton(
-      ensureActions(),
-      "file-input",
-      options.t("chat.answer.appendToActiveNote"),
-      "attest-chat__message-append-answer",
-      () => options.onAppendAnswerToActiveNote(message.answer!),
-    );
-  }
-}
-
-function createMessageIconButton(
-  containerEl: HTMLElement,
-  icon: string,
-  label: string,
-  className: string,
-  onClick: () => void,
-): HTMLButtonElement {
-  const button = containerEl.createEl("button", {
-    cls: className,
-    attr: { type: "button", "aria-label": label, title: label },
-  });
-  setIcon(button, icon);
-  button.addEventListener("click", (event) => {
-    event.stopPropagation();
-    onClick();
-  });
-  return button;
 }
 
 export function patchActiveAssistantMessage(

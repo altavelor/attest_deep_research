@@ -69,12 +69,22 @@ export interface ChatWebPages {
   markUsed(evidenceId: string, signal?: AbortSignal): Promise<void>;
   markCited(evidenceIds: readonly string[]): Promise<void>;
   remove(evidenceId: string): Promise<void>;
+  /** Removes matching generations of these pages if they have gained no citation since selection. */
+  pruneUnchanged(candidates: readonly ChatWebPageRecord[]): Promise<number>;
   clear(): Promise<void>;
   size(): Promise<number>;
 }
 
+export class ChatWebCopyDestinationExistsError extends Error {
+  constructor(message = "Chat web page destination already exists.") {
+    super(message);
+    this.name = "ChatWebCopyDestinationExistsError";
+  }
+}
+
 export interface ChatWebPagesStore {
   open(chatId: string): ChatWebPages;
+  copy(fromChatId: string, toChatId: string): Promise<void>;
   delete(chatId: string): Promise<void>;
-  dispose(): void;
+  dispose(): void | Promise<void>;
 }
