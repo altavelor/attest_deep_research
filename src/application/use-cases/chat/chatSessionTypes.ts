@@ -1,6 +1,7 @@
 import type { RunMetrics } from "@application/contracts/research";
 import type { ChatFilesLifecycle, ChatImageStore, ChatWebPagesStore } from "@application/ports";
 import type { ChatDisplayMessage } from "@core/conversation";
+import type { ChatAttachment } from "@core/chat/chatAttachment";
 import type { ClarificationReply, ResearchAnswer } from "@core/answer";
 import type {
   ConversationSourceRegistry,
@@ -76,6 +77,7 @@ export interface ChatRunRequest {
   chatHistory: ChatDisplayMessage[];
   appendQuestion: boolean;
   contextPaths: string[];
+  attachments?: ChatAttachment[];
   activeFilePath?: string;
   includeActiveFile: boolean;
   includeContextDiagnostics: boolean;

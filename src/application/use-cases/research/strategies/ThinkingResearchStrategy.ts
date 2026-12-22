@@ -11,6 +11,7 @@ import {
   dropEmptyTableColumns,
   estimateTextTokens,
   extractFollowUpQuestions,
+  IMAGE_TOKEN_ESTIMATE,
   normalizeCitationDensityWithDiagnostics,
   summarizeSubAgentTelemetry,
   thinkingWorkLimits,
@@ -60,6 +61,7 @@ import { verifyCitations } from "./citationVerification";
 import { answerFromCleanContext } from "./thinkingCleanAnswer";
 import { buildAnswerDiagnostics } from "./answerDiagnostics";
 import { createRunPictures, figureResolver, settleAnswerFigures } from "./thinkingImages";
+import { registerAttachedImages } from "./attachedImages";
 
 import {
   thinkingBudgets,
@@ -162,7 +164,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
     const searchProvider = this.deps.searchProvider?.scoped?.() ?? this.deps.searchProvider;
     const webSourceSelections: WebSourceSelectionDiagnostics[] = [];
     let omittedWebSourceSelections = 0;
-    const pictures = createRunPictures(level, this.deps.pictures);
+    const pictures = createRunPictures(level, this.deps.pictures, this.deps.chatImages);
     const remoteImageSearchAllowed =
       searchMode === "webOnly" ||
       searchMode === "indexAndWeb" ||
@@ -216,6 +218,11 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       request.forceSubAgent === true && created.tools.has(SUB_AGENT_TOOL)
         ? { ...policy, requiredTools: Object.freeze([...policy.requiredTools, SUB_AGENT_TOOL]) }
         : policy;
+    const attached = registerAttachedImages(
+      created.artifacts,
+      ctx.userImages ?? [],
+      this.deps.pictures ? request.earlierAttachments : [],
+    );
     const promptAssemblyIssues: string[] = [];
     const subAgentSessions = created.tools.has(SUB_AGENT_TOOL)
       ? await request.subAgentParent?.listSessions?.().catch(() => undefined)
@@ -228,6 +235,8 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       conversationRegistry: request.conversationRegistry,
       ...(subAgentSessions ? { subAgentSessions } : {}),
       attachedFiles: assembled?.attachments,
+      userImages: attached.userImages,
+      attachedImages: attached.attachedImages,
       toolContext: {
         availableTools: created.tools.definitions().map((d) => d.function.name),
         indexDescription: indexDescription?.text,
@@ -246,6 +255,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
     const estimatedTokens =
       estimateTextTokens(messages.map((message) => message.content).join("\n")) +
       estimateTextTokens(JSON.stringify(created.tools.definitions())) +
+      attached.userImages.length * IMAGE_TOKEN_ESTIMATE +
       (this.deps.reservedOutputTokens ?? 0);
     const maxResultChars = resolveThinkingMaxResultChars({
       contextLimitTokens: this.deps.contextLimitTokens,
@@ -342,7 +352,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         reasoning: this.deps.reasoning,
         signal: request.signal,
         ...(this.deps.translate ? { translate: this.deps.translate } : {}),
-        ...(pictures ? { picturesOutOfView: true } : {}),
+        ...(pictures && attached.userImages.length === 0 ? { picturesOutOfView: true } : {}),
         onDelta: streamDelta,
         onRoundClassified: classifyRound,
       });
@@ -356,6 +366,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       figureResolver(
         created.artifacts,
         result.ok && result.finalAnswerSource === "clean-synthesis",
+        new Set(attached.userImages.map((image) => image.handle)),
       ),
     );
     const presented = result.ok ? [...(created.artifacts.snapshot() ?? []), ...written.blocks] : [];

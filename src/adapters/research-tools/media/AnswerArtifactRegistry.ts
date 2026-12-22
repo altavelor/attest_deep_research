@@ -1,9 +1,11 @@
 import type { FigureRegistry, PdfPageSource } from "@application/ports";
 import type { FigureRequest } from "@core/research/deepResearch";
+import type { ChatAttachment } from "@core/chat/chatAttachment";
 import {
   AnswerArtifact,
   AnswerImage,
   ARTIFACT_LIMITS,
+  ATTACHMENT_SOURCE_URL,
   ImageCandidate,
   isAnswerArtifact,
   isChatImageId,
@@ -111,6 +113,30 @@ export class AnswerArtifactRegistry implements FigureRegistry {
       this.handleByCandidateId.delete(candidate.id);
     }
     return this.register([candidate])[0]?.handle ?? "";
+  }
+
+  /**
+   * Registers a picture the user attached, read from the chat's storage. Its handle is kept for
+   * the whole run, so later search results cannot push it out.
+   */
+  registerAttachment(attachment: ChatAttachment): string {
+    const label = attachment.name ?? "Attached image";
+    const handle = this.register([
+      {
+        id: `attachment:${attachment.chatImage}`,
+        origin: "attachment",
+        chatImage: attachment.chatImage,
+        width: attachment.width,
+        height: attachment.height,
+        alt: label,
+        description: "Image attached by the user",
+        descriptionSource: "context",
+        sourceUrl: ATTACHMENT_SOURCE_URL,
+        sourceLabel: label,
+      },
+    ])[0]?.handle;
+    if (handle) this.pin(handle);
+    return handle ?? "";
   }
 
   pageRenderCandidate(handle: string): { source: PdfPageSource; page: number } | undefined {

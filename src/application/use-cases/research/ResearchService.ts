@@ -57,6 +57,7 @@ import { ResearchExecutionContext, ResearchStrategyDeps } from "./strategies/Res
 import { ThinkingResearchStrategy } from "./strategies/ThinkingResearchStrategy";
 import type { AnswerTranslate } from "./pseudoToolCallCleanup";
 import { InstantResearchStrategy } from "./strategies/InstantResearchStrategy";
+import { loadUserImages } from "./strategies/attachedImages";
 import { DeepResearchStrategy } from "./deep-research";
 import type { ResearchLabelsPort } from "@application/ports/researchLabels";
 import { DEFAULT_RESEARCH_PRESET, ENGLISH_RESEARCH_LABELS } from "@core/research/deepResearch";
@@ -152,6 +153,7 @@ export class ResearchService implements ConversationEngine {
     "noteTools" | "retriever" | "searchProvider" | "urlStatusChecker" | "webPages"
   >;
   private readonly now: () => Date;
+  private readonly chatImages: ResearchServiceOptions["chatImages"];
 
   private readonly usage: TokenUsageMeter;
 
@@ -194,6 +196,7 @@ export class ResearchService implements ConversationEngine {
     this.indexDescription = options.indexDescription;
     this.toolCapabilities = toolCapabilities;
     this.apiFormat = options.apiFormat;
+    this.chatImages = options.chatImages;
 
     this.vaultPipeline = new VaultResearchPipeline({
       retriever: options.retriever,
@@ -346,7 +349,12 @@ export class ResearchService implements ConversationEngine {
       searchMode === "indexOnly" || searchMode === "indexAndWeb"
         ? this.indexDescription
         : undefined;
+    const userImages =
+      policy.strategy === "deep-research"
+        ? []
+        : await loadUserImages(this.chatImages, request.attachments);
     const ctx: ResearchExecutionContext = {
+      ...(userImages.length > 0 ? { userImages } : {}),
       request,
       question,
       searchMode,
@@ -387,6 +395,7 @@ export class ResearchService implements ConversationEngine {
         yield { type: "status", message: "Synthesizing from partial results…" };
         yield* this.answerSynthesis.synthesize({
           question,
+          ...(userImages.length > 0 ? { userImages: userImages.map((image) => image.part) } : {}),
           evidence: partialEvidence,
           citations: outcome.answer.citations ?? [],
           chatHistory: request.chatHistory,

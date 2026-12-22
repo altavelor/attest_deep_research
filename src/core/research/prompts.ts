@@ -1,8 +1,9 @@
-import { ChatMessage } from "@core/agent/protocol";
+import { ChatImagePart, ChatMessage } from "@core/agent/protocol";
 import { RetrievedChunk } from "@core/model/source";
 import { sourceLabel } from "@core/retrieval/citations";
 import { answerBlockRule, BLOCK_FORMAT_RULE } from "./answerBlockRules";
 import { ANSWER_VOICE_RULES } from "./answerVoice";
+import { type AttachedImageListing, userImagesNote } from "./userImages";
 import { AttachedFileManifestEntry, buildAttachmentManifestSection } from "./attachments";
 import { labelResearchEvidence, LabeledChunk } from "./citationLabels";
 import type { ConversationRegistryPromptView } from "@core/chat/sourceRegistry";
@@ -145,6 +146,10 @@ export interface BuildResearchPromptOptions {
   attachedFiles?: AttachedFileManifestEntry[];
 
   noteToolsAvailable?: boolean;
+
+  /** Pictures sent with the question. */
+  userImages?: readonly ChatImagePart[];
+  attachedImages?: ReadonlyArray<AttachedImageListing>;
 }
 
 export interface EstimateResearchRequestTokensOptions extends BuildResearchPromptOptions {
@@ -198,6 +203,7 @@ export function buildResearchPromptParts(options: BuildResearchPromptOptions): P
     { id: "instructions", text: instructions },
     { id: "history", text: history ? `Previous chat:\n${history}` : "" },
     { id: "question", text: `Question: ${options.question}` },
+    { id: "user-images", text: userImagesNote(options.userImages, options.attachedImages) },
     { id: "attachments", text: attachmentManifest },
     {
       id: "explicit-context",
@@ -252,7 +258,11 @@ export function estimateResearchRequestTokens(
   return (
     estimateChatMessagesTokens([
       { role: "system", content: buildResearchSystemPrompt(options.systemPromptOptions) },
-      { role: "user", content: buildResearchPrompt(options) },
+      {
+        role: "user",
+        content: buildResearchPrompt(options),
+        ...(options.userImages ? { images: [...options.userImages] } : {}),
+      },
     ]) + (options.reservedOutputTokens ?? 0)
   );
 }

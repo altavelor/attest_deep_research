@@ -1,4 +1,4 @@
-import { ChatMessage } from "@core/agent/protocol";
+import { ChatImagePart, ChatMessage } from "@core/agent/protocol";
 import type { PageToolScope, PageToolSet } from "@core/agent/tool";
 import { joinPromptParts } from "@core/diagnosticsPrompt";
 import type { PromptSectionMark } from "@core/diagnosticsPromptTypes";
@@ -28,6 +28,7 @@ import {
 import { RetrievedChunk } from "@core/model/source";
 import type { ConversationRegistryPromptView } from "@core/chat/sourceRegistry";
 import { ANSWER_VOICE_RULES } from "./answerVoice";
+import { AttachedImageListing, buildAttachedImagesSection, userImagesNote } from "./userImages";
 import { AttachedFileManifestEntry, buildAttachmentManifestSection } from "./attachments";
 import { currentDateLine, ResearchChatHistoryMessage } from "./prompts";
 import {
@@ -106,6 +107,10 @@ export interface BuildThinkingResearchMessagesOptions {
   subAgentSessions?: readonly SubAgentPromptSession[];
 
   attachedFiles?: AttachedFileManifestEntry[];
+  /** Pictures sent with the question. */
+  userImages?: readonly ChatImagePart[];
+  /** Every attached picture of the chat that has a handle in this run. */
+  attachedImages?: ReadonlyArray<AttachedImageListing>;
   toolContext: ThinkingToolContext;
 
   answersParent?: boolean;
@@ -323,6 +328,14 @@ function untrustedSections(
         }),
     ),
     optionalSection(
+      "attached-images",
+      "untrusted-data",
+      options.attachedImages?.some((image) => image.turn === "earlier") === true &&
+        capabilities.tools.has(FETCH_IMAGES_TOOL),
+      () => buildAttachedImagesSection(options.attachedImages ?? []),
+      [FETCH_IMAGES_TOOL],
+    ),
+    optionalSection(
       "explicit-evidence",
       "untrusted-data",
       Boolean(options.explicitEvidence?.length),
@@ -359,12 +372,17 @@ export function buildThinkingResearchPrompt(options: BuildThinkingResearchMessag
   for (const issue of assembled.issues) {
     options.onAssemblyIssue?.(issue);
   }
+  const note = userImagesNote(options.userImages, options.attachedImages);
 
   return {
     messages: [
       { role: "system", content: assembled.text },
       ...(options.chatHistory ?? []).map((message) => ({ ...message })),
-      { role: "user", content: options.question },
+      {
+        role: "user",
+        content: note ? `${options.question}\n\n${note}` : options.question,
+        ...(options.userImages?.length ? { images: [...options.userImages] } : {}),
+      },
     ],
     systemSections: joinPromptParts(
       assembled.sections.map((kept) => ({ id: kept.id, text: kept.content.trim() })),

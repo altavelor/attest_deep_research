@@ -2,6 +2,7 @@ import {
   ANSWER_VOICE_RULES,
   ASKED_VISUAL_RULE,
   ANSWER_BLOCK_RULE,
+  ATTACHED_IMAGES_RULE,
   assemblePromptSections,
   buildThinkingPromptSections,
   buildThinkingResearchMessages,
@@ -11,6 +12,7 @@ import {
   PROMPT_TOKEN_CEILINGS,
   PRESENTATION_RULE,
   PROACTIVE_IMAGE_RULE,
+  USER_IMAGES_NOTE,
   PromptProfileId,
   PromptSection,
   VIEW_IMAGES_RULE,
@@ -490,5 +492,44 @@ describe("static prompt token budget", () => {
     const withoutDescription = measurePromptSize(build()).tokens;
     expect(withDescription).toBeGreaterThan(PROMPT_TOKEN_CEILINGS[profile.id]);
     expect(withoutDescription).toBeLessThanOrEqual(PROMPT_TOKEN_CEILINGS[profile.id]);
+  });
+});
+
+describe("attached pictures in the prompt", () => {
+  it("sends them with the question and lists earlier ones only while they can be viewed", () => {
+    const part = {
+      handle: "img_1",
+      mimeType: "image/png" as const,
+      base64: "AA==",
+      width: 1,
+      height: 1,
+    };
+    const current = { handle: "img_1", name: "a<b>.png", turn: "current" as const };
+    const earlier = { handle: "img_2", turn: "earlier" as const };
+    const build = (
+      extra: { userImages?: (typeof part)[]; attachedImages?: (typeof current | typeof earlier)[] },
+      availableTools: string[] = [FETCH_IMAGES_TOOL],
+    ) =>
+      buildThinkingResearchPrompt({
+        question: "Q",
+        requiredTools: [],
+        toolContext: { availableTools },
+        ...extra,
+      });
+    const ids = (built: ReturnType<typeof build>) => built.systemSections.map((mark) => mark.id);
+
+    const plain = build({});
+    const sent = build({ userImages: [part], attachedImages: [current] });
+    const listed = build({ attachedImages: [earlier, current] });
+
+    expect(build({ userImages: [], attachedImages: [] }).messages).toEqual(plain.messages);
+    expect(sent.messages[0]).toEqual(plain.messages[0]);
+    expect(sent.messages.at(-1)?.images).toEqual([part]);
+    expect(sent.messages.at(-1)?.content).toContain("img_1 (a&lt;b&gt;.png)");
+    expect(sent.messages.at(-1)?.content).toContain(USER_IMAGES_NOTE);
+    expect(ids(listed)).toContain("attached-images");
+    expect(listed.messages[0]?.content).toContain(ATTACHED_IMAGES_RULE);
+    expect(listed.messages[0]?.content).toContain("img_2 | earlier turn\n");
+    expect(ids(build({ attachedImages: [earlier] }, []))).not.toContain("attached-images");
   });
 });
