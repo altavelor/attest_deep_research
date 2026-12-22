@@ -121,8 +121,8 @@ export class FileAttachedFileStore implements AttachedFileStore {
     return this.folders.delete(owner);
   }
 
-  sweepPending(): Promise<void> {
-    return this.folders.sweepPending();
+  sweepPending(after?: Promise<unknown>): Promise<void> {
+    return this.folders.sweepPending(after);
   }
 
   private async idsIn(folders: readonly string[]): Promise<string[]> {

@@ -130,6 +130,18 @@ export function createRunPictureOptions(
   };
 }
 
+const MOVES_IN_FLIGHT = Symbol.for("attest.chatFileMoves");
+
+/**
+ * The stored-file moves in flight, kept on the window: Obsidian does not await unload, so a
+ * reload must find the moves the earlier instance of the plugin is still making.
+ */
+function movesInFlight(): Set<Promise<unknown>> {
+  if (typeof window === "undefined") return new Set();
+  const host = window as { [MOVES_IN_FLIGHT]?: Set<Promise<unknown>> };
+  return (host[MOVES_IN_FLIGHT] ??= new Set<Promise<unknown>>());
+}
+
 export interface ChatFileServices {
   images: FileChatImageStore;
   files: FileAttachedFileStore;
@@ -151,7 +163,7 @@ export function createChatFileServices(
     maxFileBytes: isMobile ? MOBILE_MAX_DISK_FILE_BYTES : MAX_DISK_FILE_BYTES,
     onWarning,
   });
-  const lifecycle = new FileChatFilesLifecycle({ images, files });
+  const lifecycle = new FileChatFilesLifecycle({ images, files }, movesInFlight());
   void lifecycle.sweepPending().catch(onWarning);
   return { images, files, lifecycle };
 }

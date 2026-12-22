@@ -128,8 +128,9 @@ export class ChatOwnerFolders {
   }
 
   /** Removes every pending folder, which no session of a new plugin load can own. */
-  sweepPending(): Promise<void> {
+  sweepPending(after?: Promise<unknown>): Promise<void> {
     return this.serial(async () => {
+      await after;
       const { fileSystem, pendingRoot } = this.options;
       if (!(await fileSystem.exists(pendingRoot))) return;
       for (const entry of await fileSystem.list(pendingRoot)) {

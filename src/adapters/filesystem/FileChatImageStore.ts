@@ -102,8 +102,8 @@ export class FileChatImageStore implements ChatImageStore {
     });
   }
 
-  sweepPending(): Promise<void> {
-    return this.folders.sweepPending();
+  sweepPending(after?: Promise<unknown>): Promise<void> {
+    return this.folders.sweepPending(after);
   }
 
   private async readFile(

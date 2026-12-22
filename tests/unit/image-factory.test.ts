@@ -341,3 +341,34 @@ describe("createChatFileServices", () => {
     expect(onWarning).not.toHaveBeenCalled();
   });
 });
+
+describe("a reload of the plugin", () => {
+  it("holds its sweep until a move of the earlier instance ends", async () => {
+    vi.stubGlobal("window", {});
+    const fileSystem = new MemoryFileSystem();
+    const earlier = createChatFileServices(fileSystem, false, vi.fn());
+    const owner = { kind: "pending" as const, sessionId: "session-1" };
+    await earlier.files.save(owner, "one", "a.md", new Uint8Array([1]));
+    const rename = fileSystem.rename.bind(fileSystem);
+    let release!: () => void;
+    fileSystem.rename = async (from, to) => {
+      await new Promise<void>((resolve) => (release = resolve));
+      fileSystem.rename = rename;
+      await rename(from, to);
+    };
+    const move = earlier.lifecycle.adopt("session-1", "chat-1");
+    await settle();
+
+    const later = createChatFileServices(fileSystem, false, vi.fn());
+    await settle();
+    release();
+    await move;
+    await later.files.list(owner);
+
+    expect(fileSystem.filePaths()).toEqual([
+      ".attest/chat-files/chat-1/one.bin",
+      ".attest/chat-files/chat-1/one.json",
+    ]);
+    vi.unstubAllGlobals();
+  });
+});
