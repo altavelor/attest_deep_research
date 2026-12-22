@@ -318,6 +318,40 @@ describe("page search tools", () => {
     expect(pages.some((page) => page.error?.code === "batch-output-limit")).toBe(true);
   });
 
+  it("gives the whole room to the page list when no found page has PDF facts", async () => {
+    const webPages = fakeChatWebPages();
+    const run = session(webPages, "room");
+    const room = MAX_FIND_RESULT_CHARS - 300 - "[]".length;
+    const listedSize = (entry: { evidenceId: string; url: string }) =>
+      JSON.stringify({ ...entry, totalChars: 4, matchCount: 0 }).length + 1;
+    const entries = Array.from({ length: 15 }, (_, index) => ({
+      evidenceId: `p${index}`,
+      url: `https://example.com/${"a".repeat(150)}/${index}`,
+    }));
+    const used = entries.reduce((sum, entry) => sum + listedSize(entry), 0);
+    const last = { evidenceId: "last", url: "https://example.com/" };
+    last.url += "b".repeat(room - used - listedSize(last));
+    for (const { evidenceId, url } of [...entries, last]) {
+      await webPages.save({
+        evidenceId,
+        url,
+        finalUrl: url,
+        title: "Page",
+        snippet: "",
+        contentType: "text/plain",
+        version: "v",
+        truncated: false,
+        status: "read",
+        text: "text",
+      });
+    }
+
+    const found = await run.find({ query: "absent", mode: "literal" });
+
+    expect((found as { value: { pages: unknown[] } }).value.pages).toHaveLength(16);
+    expect((found as { value: object }).value).not.toHaveProperty("omittedPages");
+  });
+
   it("narrows the context around the hit when one match alone would not fit the result bound", async () => {
     const s = session(fakeChatWebPages(), "s1");
     const control = "\u0001".repeat(1_000);
