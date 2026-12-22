@@ -353,6 +353,7 @@ export const chat: EnChatMessages = {
   "chat.files.readFailed": "Impossible de lire le fichier.",
   "chat.files.sizeKilobytes": "{size} Ko",
   "chat.files.sizeMegabytes": "{size} Mo",
+  "chat.attachments.copying": "Copie des fichiers joints…",
   "chat.files.moreRefused": "{count} autres fichiers n'ont pas été ajoutés.",
   "chat.attachments.moveFailed":
     "Les fichiers joints n'ont pas pu être déplacés dans ce chat, la question n'a donc pas été envoyée. Réessayez.",

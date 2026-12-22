@@ -81,6 +81,7 @@ function createHarness(overrides: Partial<ResearchQuestionControllerOptions> = {
     shouldIncludeActiveFileContext: () => false,
     shouldIncludeContextDiagnostics: () => false,
     getContextPaths: () => [],
+    getAttachedPaths: () => [],
     clearContextPaths: () => {},
     getSearchUnavailableMessage: () => null,
     setEditingMessageIndex: () => {},
@@ -243,24 +244,47 @@ describe("ResearchQuestionController submission", () => {
     expect(harness.stops).toBe(1);
   });
 
-  it("rewrites an edited question in place and reruns it without appending", async () => {
+  it("rewrites an edited question in place and reruns it without appending, after its files are copied", async () => {
     const messages: ChatDisplayMessage[] = [
       { role: "user", content: "Old question", createdAt: "2026-01-01T00:00:00.000Z" },
     ];
+    const chips: string[] = [];
+    let copied!: () => void;
+    let copying: Promise<void> | undefined = new Promise<void>((resolve) => {
+      copied = () => {
+        chips.push("attest-file:one/a.md");
+        copying = undefined;
+        resolve();
+      };
+    });
+    const clearContextPaths = vi.fn();
     const harness = createHarness({
+      settleContextPaths: () => copying,
+      getAttachedPaths: () => chips,
+      getContextPaths: () => [...chips],
+      clearContextPaths,
       getMessages: () => messages,
       setMessages: (_sessionId, next) => {
         messages.splice(0, messages.length, ...next);
       },
     });
 
-    await harness.controller.submitEditedQuestion(0, "New question");
+    const submitting = harness.controller.submitEditedQuestion(0, "New question");
+    await harness.controller.submitEditedQuestion(0, "Second press");
+
+    expect(harness.requests).toEqual([]);
+    expect(harness.statuses.at(-1)).toBe("Copying attached files…");
+    copied();
+    await submitting;
 
     expect(messages[0]?.content).toBe("New question");
+    expect(harness.requests).toHaveLength(1);
     expect(harness.requests[0]).toMatchObject({
       question: "New question",
       appendQuestion: false,
+      contextPaths: ["attest-file:one/a.md"],
     });
+    expect(clearContextPaths).toHaveBeenNthCalledWith(1, "session-1", ["attest-file:one/a.md"]);
   });
 });
 

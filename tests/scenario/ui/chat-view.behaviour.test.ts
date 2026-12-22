@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 
+import { FileAttachedFileStore } from "@adapters/filesystem/FileAttachedFileStore";
+import { MemoryFileSystem } from "../../support/memoryFileSystem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, TFile, View, WorkspaceLeaf, takeNotices } from "../../support/obsidian";
 import type { WorkspaceLeaf as ObsidianWorkspaceLeaf } from "obsidian";
@@ -44,7 +46,7 @@ import {
   withPlanForReview,
   type ResearchState,
 } from "@core/research/deepResearch";
-import { eventually } from "../../support/async";
+import { eventually, settle } from "../../support/async";
 import { deferred } from "../../support/subAgentSessions";
 import { fakeChatWebPages } from "../../support/chatWebPagesFake";
 
@@ -1930,4 +1932,60 @@ it("keeps the open sources view on the chat's status through mode, depth and set
   view.redisplay();
   expect(status()).toBe("Web index: on · second-model thinking conservative");
   await leaf.detach();
+});
+
+describe("chat view with files from disk", () => {
+  it("sends a question only once its files are copied and keeps the chips added since", async () => {
+    const store = new FileAttachedFileStore({ fileSystem: new MemoryFileSystem() });
+    const research = gatedResearch();
+    const { view, leaf, services } = await openView({
+      attachedFiles: store,
+      createResearchService: research.service,
+    });
+    const sessions = services.sessions;
+    const { sessionId } = view.displayedSession!;
+    const start = sessions.start.bind(sessions);
+    const started = vi.spyOn(sessions, "start").mockImplementation(async (id, request) => {
+      const result = await start(id, request);
+      sessions.update(id, {
+        attachedContextPaths: [...sessions.getSession(id)!.attachedContextPaths, "later.md"],
+      });
+      return result;
+    });
+    const file = new File(["text"], "a.md");
+    let release!: () => void;
+    Object.defineProperty(file, "arrayBuffer", {
+      value: () =>
+        new Promise<ArrayBuffer>((resolve) => (release = () => resolve(new ArrayBuffer(4)))),
+    });
+    view.contentEl
+      .querySelector<HTMLButtonElement>('button[aria-label="Attach context documents"]')!
+      .click();
+    const chooser = document.body.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(chooser, "files", { value: [file] });
+    chooser.dispatchEvent(new Event("change"));
+    document.body
+      .querySelector<HTMLButtonElement>(".attest-context-picker__actions .mod-cta")!
+      .click();
+
+    const input = view.contentEl.querySelector<HTMLTextAreaElement>(".attest-chat__input")!;
+    input.value = "What is in it?";
+    input.dispatchEvent(new Event("input"));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await settle();
+
+    expect(started).not.toHaveBeenCalled();
+    expect(view.contentEl.textContent).toContain("Copying attached files…");
+    release();
+    await eventually(() => expect(research.requests).toHaveLength(1));
+    await settle();
+
+    const session = sessions.getSession(sessionId)!;
+    const [sent] = research.requests[0].contextPaths!;
+    expect(sent).toMatch(/^attest-file:[^/]+\/a\.md$/);
+    expect(session.messages[0]?.contextPaths).toEqual([sent]);
+    expect(session.attachedContextPaths).toEqual(["later.md"]);
+    research.end(0);
+    await leaf.detach();
+  });
 });

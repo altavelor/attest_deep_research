@@ -392,8 +392,10 @@ export class AttestChatView extends ItemView {
           this.settingsOwner(sessionId).attachedContextPaths,
           this.app.vault.getFiles().map((file) => file.path),
         ),
-      clearContextPaths: (sessionId) => {
-        this.sessions.update(sessionId, { attachedContextPaths: [] });
+      getAttachedPaths: (sessionId) => this.settingsOwner(sessionId).attachedContextPaths,
+      settleContextPaths: (sessionId) => this.attachments.settled(sessionId),
+      clearContextPaths: (sessionId, sent) => {
+        this.attachments.clearSent(sessionId, sent);
         if (this.isSessionDisplayed(sessionId)) this.composer.renderAttachedContext();
       },
       getSearchUnavailableMessage: () => this.getSearchUnavailableMessage(),

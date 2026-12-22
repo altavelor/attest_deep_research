@@ -25,12 +25,34 @@ export interface RequestAttachmentsContext {
   logError?(error: unknown): void;
 }
 
+type PendingCopies = Map<string, Promise<void>>;
+
+const pendingByManager = new WeakMap<ChatSessionManager, PendingCopies>();
+
 /**
  * What the composer's add button and attachment chips do to a session's attached paths. Every
  * operation is bound to the session it started from, so switching chats cannot redirect a file.
  */
 export class RequestAttachments {
-  constructor(private readonly context: RequestAttachmentsContext) {}
+  private readonly pending: PendingCopies;
+
+  constructor(private readonly context: RequestAttachmentsContext) {
+    this.pending = pendingByManager.get(context.sessions) ?? new Map<string, Promise<void>>();
+    pendingByManager.set(context.sessions, this.pending);
+  }
+
+  /** Resolves when what was chosen for a session so far is attached; undefined when nothing waits. */
+  settled(sessionId: string): Promise<void> | undefined {
+    return this.pending.get(sessionId);
+  }
+
+  /** Removes the chips a started run took, and keeps those added since. */
+  clearSent(sessionId: string, sent: readonly string[]): void {
+    const taken = new Set(sent);
+    this.context.sessions.update(sessionId, {
+      attachedContextPaths: this.attached(sessionId).filter((path) => !taken.has(path)),
+    });
+  }
 
   async open(sessionId: string): Promise<void> {
     const { app, t } = this.context;
@@ -48,7 +70,7 @@ export class RequestAttachments {
       images: { allowed: false, reason: t("chat.files.imagesUnsupported") },
       t,
       getDirection: () => this.context.getDirection(),
-      onSubmit: (result) => void this.apply(sessionId, result),
+      onSubmit: (result) => this.enqueue(sessionId, () => this.apply(sessionId, result)),
     }).open();
   }
 
@@ -58,6 +80,17 @@ export class RequestAttachments {
       this.attached(sessionId).filter((candidate) => candidate !== path),
     );
     void this.release(sessionId, [path]);
+  }
+
+  /** Choices for one session are applied one after another, so they share its file limit. */
+  private enqueue(sessionId: string, work: () => Promise<void>): void {
+    const tail: Promise<void> = (this.pending.get(sessionId) ?? Promise.resolve())
+      .then(work)
+      .catch((error: unknown) => this.context.logError?.(error))
+      .finally(() => {
+        if (this.pending.get(sessionId) === tail) this.pending.delete(sessionId);
+      });
+    this.pending.set(sessionId, tail);
   }
 
   private async apply(sessionId: string, result: AddToRequestResult): Promise<void> {
