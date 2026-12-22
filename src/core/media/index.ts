@@ -8,6 +8,7 @@ export {
   isAnswerImage,
   isDrawablePie,
   isDumbbellShaped,
+  ATTACHMENT_SOURCE_URL,
   isChatImageId,
   isImageCrop,
   MAX_CHAT_IMAGE_ID_CHARS,

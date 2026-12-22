@@ -8,6 +8,7 @@ const ORIGIN_WEIGHT: Record<ImageCandidateOrigin, number> = {
   document: 2,
   provider: 1,
   page: 0.5,
+  attachment: 2,
 };
 
 const WEIGHTS = {

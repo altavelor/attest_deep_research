@@ -41,3 +41,6 @@ export function isChatImageId(value: unknown): value is string {
     CHAT_IMAGE_ID.test(value)
   );
 }
+
+/** The source of a picture the user attached, which has no web page or vault file to link. */
+export const ATTACHMENT_SOURCE_URL = "attachment";
