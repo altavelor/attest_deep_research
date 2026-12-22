@@ -35,6 +35,7 @@ function controller(chats: () => unknown[] = () => []) {
     onDeleteChat: vi.fn(),
     getChatStatus: () => "idle" as const,
     onStopChat: vi.fn(),
+    onForkChat: vi.fn(),
     refreshSavedChats,
   });
   return { instance, host, refreshSavedChats };

@@ -15,6 +15,7 @@ export interface SavedChatsPopoverControllerOptions {
   onDeleteChat: (id: string) => void;
   getChatStatus: (id: string) => ChatSessionStatus;
   onStopChat: (id: string) => void;
+  onForkChat: (id: string) => void;
   refreshSavedChats: () => Promise<void>;
 }
 
@@ -75,6 +76,7 @@ export class SavedChatsPopoverController {
       onDeleteChat: this.options.onDeleteChat,
       getChatStatus: this.options.getChatStatus,
       onStopChat: this.options.onStopChat,
+      onForkChat: this.options.onForkChat,
     });
   }
 

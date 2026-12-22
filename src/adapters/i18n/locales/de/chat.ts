@@ -210,6 +210,10 @@ export const chat: EnChatMessages = {
 
   "chat.notice.chatDeleted": "Chat gelöscht.",
   "chat.notice.savedChatNotFound": "Gespeicherter Chat wurde nicht gefunden.",
+  "chat.fork.title": "{title} (Abzweig)",
+  "chat.notice.chatForked": "In einen neuen Chat verzweigt",
+  "chat.notice.forkFailed": "Der Chat konnte nicht verzweigt werden: {reason}",
+  "chat.notice.forkBlocked": "Stoppen Sie den Lauf, bevor Sie diesen Chat verzweigen.",
   "chat.notice.chatRecoveredFromPrevious":
     "Dieser Chat wurde aus seiner vorherigen gespeicherten Version wiederhergestellt, weil die neueste Datei nicht lesbar war. Sub-Agenten bleiben darin aus, bis der Chat erneut gespeichert wird.",
   "chat.notice.openIndexSettings": "Index-Einstellungen öffnen",
@@ -219,6 +223,7 @@ export const chat: EnChatMessages = {
   "chat.message.contextDocuments.aria": "Kontextdokumente",
   "chat.message.edit": "Frage bearbeiten",
   "chat.message.copy": "Nachricht kopieren",
+  "chat.message.fork": "Chat verzweigen",
   "chat.message.tokens": "Tokens: {input} Eingabe · {output} Ausgabe",
   "chat.message.diagnostic": "Diagnosebericht öffnen",
   "chat.answer.empty":
@@ -355,6 +360,7 @@ export const chat: EnChatMessages = {
   "chat.savedChats.rename": "Chat umbenennen",
   "chat.savedChats.delete": "Chat löschen",
   "chat.savedChats.delete.title": "Chat von der Festplatte löschen",
+  "chat.savedChats.fork": "Chat verzweigen",
   "chat.savedChats.messageCount.one": "{count} Nachricht",
   "chat.savedChats.messageCount.other": "{count} Nachrichten",
   "chat.savedChats.time.now": "jetzt",

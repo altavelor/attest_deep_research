@@ -212,6 +212,10 @@ export const chat: EnChatMessages = {
 
   "chat.notice.chatDeleted": "Chat eliminado.",
   "chat.notice.savedChatNotFound": "No se encontró el chat guardado.",
+  "chat.fork.title": "{title} (bifurcación)",
+  "chat.notice.chatForked": "Chat bifurcado en uno nuevo",
+  "chat.notice.forkFailed": "No se pudo bifurcar el chat: {reason}",
+  "chat.notice.forkBlocked": "Detenga la ejecución antes de bifurcar este chat.",
   "chat.notice.chatRecoveredFromPrevious":
     "Este chat se restauró desde su versión guardada anterior porque no se pudo leer el archivo más reciente. Los subagentes quedan desactivados en él hasta que el chat se vuelva a guardar.",
   "chat.notice.openIndexSettings": "Abrir los ajustes del índice",
@@ -221,6 +225,7 @@ export const chat: EnChatMessages = {
   "chat.message.contextDocuments.aria": "Documentos de contexto",
   "chat.message.edit": "Editar la pregunta",
   "chat.message.copy": "Copiar el mensaje",
+  "chat.message.fork": "Bifurcar el chat",
   "chat.message.tokens": "Tokens: {input} de entrada · {output} de salida",
   "chat.message.diagnostic": "Abrir el informe de diagnóstico",
   "chat.answer.empty":
@@ -358,6 +363,7 @@ export const chat: EnChatMessages = {
   "chat.savedChats.rename": "Renombrar el chat",
   "chat.savedChats.delete": "Eliminar el chat",
   "chat.savedChats.delete.title": "Eliminar el chat del disco",
+  "chat.savedChats.fork": "Bifurcar el chat",
   "chat.savedChats.messageCount.one": "{count} mensaje",
   "chat.savedChats.messageCount.other": "{count} mensajes",
   "chat.savedChats.time.now": "ahora",

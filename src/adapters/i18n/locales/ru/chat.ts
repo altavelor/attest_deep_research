@@ -209,6 +209,10 @@ export const chat: EnChatMessages = {
 
   "chat.notice.chatDeleted": "Чат удалён.",
   "chat.notice.savedChatNotFound": "Сохранённый чат не найден.",
+  "chat.fork.title": "{title} (ответвление)",
+  "chat.notice.chatForked": "Создано ответвление в новом чате",
+  "chat.notice.forkFailed": "Не удалось ответвить чат: {reason}",
+  "chat.notice.forkBlocked": "Остановите выполнение, прежде чем ответвлять этот чат.",
   "chat.notice.chatRecoveredFromPrevious":
     "Чат восстановлен из предыдущей сохранённой версии, потому что последний файл не удалось прочитать. Субагенты в нём отключены до следующего сохранения чата.",
   "chat.notice.openIndexSettings": "Открыть настройки индекса",
@@ -218,6 +222,7 @@ export const chat: EnChatMessages = {
   "chat.message.contextDocuments.aria": "Документы контекста",
   "chat.message.edit": "Изменить вопрос",
   "chat.message.copy": "Копировать сообщение",
+  "chat.message.fork": "Ответвить чат",
   "chat.message.tokens": "Токены: {input} вход · {output} выход",
   "chat.message.diagnostic": "Открыть диагностический отчёт",
   "chat.answer.empty": "Модель не написала ответ. Спросите ещё раз или выберите другую модель.",
@@ -351,6 +356,7 @@ export const chat: EnChatMessages = {
   "chat.savedChats.rename": "Переименовать чат",
   "chat.savedChats.delete": "Удалить чат",
   "chat.savedChats.delete.title": "Удалить чат с диска",
+  "chat.savedChats.fork": "Ответвить чат",
   "chat.savedChats.messageCount.one": "{count} сообщение",
   "chat.savedChats.messageCount.other": "{count} сообщений",
   "chat.savedChats.time.now": "сейчас",

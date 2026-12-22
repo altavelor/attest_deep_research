@@ -888,10 +888,10 @@ describe("saved chats from the chat view", () => {
       expect(view.contentEl.querySelector(".attest-chat__history-popover")).not.toBeNull();
     });
 
-    view.contentEl.querySelectorAll<HTMLButtonElement>(".attest-chat__saved-action")[0]?.click();
+    view.contentEl.querySelectorAll<HTMLButtonElement>(".attest-chat__saved-action")[1]?.click();
     await eventually(() => expect(setSavedChatFavorite).toHaveBeenCalledWith(summary.id, true));
 
-    view.contentEl.querySelectorAll<HTMLButtonElement>(".attest-chat__saved-action")[1]?.click();
+    view.contentEl.querySelectorAll<HTMLButtonElement>(".attest-chat__saved-action")[2]?.click();
     const titleInput = view.contentEl.querySelector<HTMLInputElement>(
       ".attest-chat__saved-title-input",
     );
@@ -908,6 +908,42 @@ describe("saved chats from the chat view", () => {
     await eventually(() => {
       expect(takeNotices().map((notice) => notice.message)).toContain("Chat deleted.");
     });
+    await leaf.detach();
+  });
+
+  it("forks the open chat, opens the copy, and keeps the chat open when a fork fails", async () => {
+    const { manager: sessions, repository } = createTestSessionManager();
+    await repository.saveChat(savedChat);
+    const { view, leaf } = await openView({
+      sessions,
+      listSavedChats: () => repository.listChats(),
+      loadSavedChat: (id) => repository.loadChat(id),
+    });
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    const fork = () =>
+      view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__message-fork");
+    await eventually(() => expect(fork()).not.toBeNull());
+    takeNotices();
+    const notices: string[] = [];
+    const collect = () => notices.push(...takeNotices().map((notice) => notice.message));
+
+    fork()?.click();
+    await eventually(() => {
+      collect();
+      expect(notices).toEqual(["Forked to a new chat"]);
+    });
+    const titles = (await repository.listChats()).map((chat) => chat.title);
+    expect(titles.sort()).toEqual(["Pending fetch", "Pending fetch (fork)"]);
+    const opened = view.displayedSession?.chatId;
+    expect(opened).not.toBe(savedChat.id);
+
+    vi.spyOn(repository, "commitChatDocument").mockRejectedValueOnce(new Error("Read-only vault"));
+    fork()?.click();
+    await eventually(() => {
+      collect();
+      expect(notices.at(-1)).toBe("The chat could not be forked: Something went wrong in Attest.");
+    });
+    expect(view.displayedSession?.chatId).toBe(opened);
     await leaf.detach();
   });
 

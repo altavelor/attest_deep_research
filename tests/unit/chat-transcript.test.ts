@@ -43,6 +43,36 @@ describe("ChatTranscript", () => {
   beforeEach(() => installObsidianDomHelpers());
   afterEach(() => resetDom());
 
+  it("puts Fork after a separator on the last conversation message only", () => {
+    const createdAt = "2026-01-01T00:00:00.000Z";
+    const transcript = document.createElement("div");
+    const forkAction = vi.fn();
+    const messages: ChatTranscriptOptions["messages"] = [
+      { role: "user", content: "Question", createdAt },
+      { role: "assistant", content: "Answer", createdAt },
+      { role: "assistant", content: "Stopped", createdAt, kind: "notice" },
+    ];
+    const forks = () => transcript.querySelectorAll(".attest-chat__message-fork");
+    const separators = () => transcript.querySelectorAll(".attest-chat__message-actions-separator");
+
+    renderChatTranscript(transcript, options({ messages, forkAction }));
+    expect(forks()).toHaveLength(1);
+    expect(forks()[0]?.closest(".attest-chat__message")?.textContent).toContain("Answer");
+    expect(forks()[0]?.previousElementSibling).toBe(separators()[0]);
+    transcript.querySelector<HTMLButtonElement>(".attest-chat__message-fork")?.click();
+    expect(forkAction).toHaveBeenCalledOnce();
+
+    renderChatTranscript(
+      transcript,
+      options({ messages: [{ role: "assistant", content: "", createdAt }], forkAction }),
+    );
+    expect(forks()).toHaveLength(1);
+    expect(separators()).toHaveLength(0);
+
+    renderChatTranscript(transcript, options({ messages }));
+    expect(forks()).toHaveLength(0);
+  });
+
   it("shows the empty state when only internal compaction markers remain", () => {
     const transcript = document.createElement("div");
     const renderEmptyState = vi.fn();

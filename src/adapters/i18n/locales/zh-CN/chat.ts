@@ -201,6 +201,10 @@ export const chat: EnChatMessages = {
 
   "chat.notice.chatDeleted": "聊天已删除。",
   "chat.notice.savedChatNotFound": "未找到已保存的聊天。",
+  "chat.fork.title": "{title}（分叉）",
+  "chat.notice.chatForked": "已分叉到新聊天",
+  "chat.notice.forkFailed": "无法分叉此聊天：{reason}",
+  "chat.notice.forkBlocked": "请先停止运行，再分叉此聊天。",
   "chat.notice.chatRecoveredFromPrevious":
     "由于无法读取最新文件，此聊天已从上一个保存版本恢复。在聊天再次保存之前，其中的子代理保持关闭。",
   "chat.notice.openIndexSettings": "打开索引设置",
@@ -210,6 +214,7 @@ export const chat: EnChatMessages = {
   "chat.message.contextDocuments.aria": "上下文文档",
   "chat.message.edit": "编辑问题",
   "chat.message.copy": "复制消息",
+  "chat.message.fork": "分叉聊天",
   "chat.message.tokens": "令牌：输入 {input} · 输出 {output}",
   "chat.message.diagnostic": "打开诊断报告",
   "chat.answer.empty": "模型未写出回答。请重新提问或选择其他模型。",
@@ -336,6 +341,7 @@ export const chat: EnChatMessages = {
   "chat.savedChats.rename": "重命名聊天",
   "chat.savedChats.delete": "删除聊天",
   "chat.savedChats.delete.title": "从磁盘删除聊天",
+  "chat.savedChats.fork": "分叉聊天",
   "chat.savedChats.messageCount.one": "{count} 条消息",
   "chat.savedChats.messageCount.other": "{count} 条消息",
   "chat.savedChats.time.now": "刚刚",
