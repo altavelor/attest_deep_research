@@ -312,6 +312,8 @@ export default class AttestPlugin extends Plugin {
           openIndexSettings: () => this.openSettingsTab(),
           openSetup: () => this.openOnboarding(),
           attachedFiles: this.chatFiles?.files,
+          chatImages: this.chatFiles?.images,
+          imageNormalizer: this.composition.pictures?.normalizer,
           resolveDocumentImage: (documentPath, locator, contentHash, chatId) => {
             const context = this.composition;
             const vault = context.warmCaches.contextFiles();

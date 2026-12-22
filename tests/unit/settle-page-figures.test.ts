@@ -46,6 +46,7 @@ function setup(options: { quota?: number; failing?: number[] } = {}) {
       return true;
     }),
     read: vi.fn(),
+    remove: vi.fn(),
     adopt: vi.fn(),
     delete: vi.fn(),
     size: vi.fn(),

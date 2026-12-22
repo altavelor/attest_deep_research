@@ -340,7 +340,6 @@ export const chat: EnChatMessages = {
   "chat.files.remove": "{name} entfernen",
   "chat.files.empty": "Noch keine Dateien von diesem Computer.",
   "chat.files.notAdded": "Nicht hinzugefügt: {reason}",
-  "chat.files.imagesUnsupported": "Bilder können noch nicht hinzugefügt werden.",
   "chat.files.folderRefused":
     "Ordner können nicht hinzugefügt werden. Wählen Sie stattdessen Dateien aus.",
   "chat.files.unsupported": "Dieser Dateityp wird nicht unterstützt.",
@@ -355,6 +354,16 @@ export const chat: EnChatMessages = {
   "chat.files.moreRefused": "{count} weitere Dateien wurden nicht hinzugefügt.",
   "chat.attachments.moveFailed":
     "Die angehängten Dateien konnten nicht in diesen Chat verschoben werden, daher wurde die Frage nicht gesendet. Versuchen Sie es erneut.",
+  "chat.attachments.needVision":
+    "Das ausgewählte Modell kann keine Bilder sehen. Wählen Sie zum Anhängen ein Modell mit Bildverständnis.",
+  "chat.attachments.deepResearch": "Bei der Tiefenrecherche können keine Bilder angehängt werden.",
+  "chat.attachments.tooMany": "Eine Frage nimmt höchstens {count} Bilder auf.",
+  "chat.attachments.notImage": "Diese Datei ist kein unterstütztes Bild.",
+  "chat.attachments.unusable":
+    "Das Bild konnte nicht für das Modell vorbereitet werden: Es ist beschädigt oder zu groß.",
+  "chat.attachments.quota":
+    "Das Bild wurde nicht gespeichert: Der Bildspeicher dieses Chats ist voll oder nicht beschreibbar. Das Löschen alter Chats schafft Platz.",
+  "chat.attachments.attached": "Angehängtes Bild",
   "chat.contextPicker.filter": "Dokumente filtern",
   "chat.contextPicker.attach": "Anhängen",
   "chat.contextPicker.collapse": "{name} einklappen",

@@ -288,6 +288,67 @@ describe("ResearchQuestionController submission", () => {
   });
 });
 
+describe("ResearchQuestionController pictures", () => {
+  it("sends the composer's pictures, counts them, keeps a question's own on edit and refuses a blind model", async () => {
+    const picture = (id: string) => ({
+      id,
+      chatImage: id,
+      mimeType: "image/png" as const,
+      width: 4,
+      height: 3,
+      bytes: 9,
+    });
+    const messages: ChatDisplayMessage[] = [
+      { role: "user", content: "Old", createdAt: "t", attachments: [picture("kept")] },
+    ];
+    let pending = [picture("new")];
+    let limit: number | undefined = 1_000;
+    let refusal: string | null = null;
+    const clearAttachments = vi.fn(() => {
+      pending = [];
+    });
+    const getImageRefusal = vi.fn(() => refusal);
+    const harness = createHarness({
+      isRunning: () => false,
+      getMessages: () => messages,
+      getContextLimitTokens: () => limit,
+      getAttachments: () => pending,
+      clearAttachments,
+      getImageRefusal,
+    });
+    const sent = () => harness.requests.map((request) => request.attachments);
+
+    await harness.controller.submitQuestion();
+    expect(sent()).toEqual([]);
+    limit = undefined;
+    await harness.controller.submitQuestion();
+    expect(sent()).toEqual([[picture("new")]]);
+    expect(clearAttachments).toHaveBeenCalledExactlyOnceWith("session-1", [picture("new")]);
+
+    pending = [picture("next")];
+    await harness.controller.submitEditedQuestion(0, "In place");
+    messages.push({ role: "assistant", content: "A", createdAt: "t" });
+    await harness.controller.submitEditedQuestion(0, "Again");
+    expect(sent().slice(1)).toEqual([[picture("kept")], [picture("kept")]]);
+    expect(clearAttachments).toHaveBeenCalledOnce();
+
+    await harness.controller.submitClarificationReply("Yes", {
+      cardId: "c",
+      skipped: true,
+    } as never);
+    expect(sent()[3]).toEqual([picture("next")]);
+    expect(getImageRefusal).toHaveBeenLastCalledWith("model-id", "thinking");
+
+    refusal = "No pictures here.";
+    pending = [picture("late")];
+    await harness.controller.submitEditedQuestion(0, "Blind edit");
+    await harness.controller.submitQuestion();
+    expect(harness.requests).toHaveLength(4);
+    expect(takeNotices().map((notice) => notice.message)).toContain("No pictures here.");
+    expect(pending).toEqual([picture("late")]);
+  });
+});
+
 describe("ResearchQuestionController card turns waiting for files", () => {
   it("sends a clarification reply and a research card turn with the model chosen at the press", async () => {
     let model = "model-of-chat-a";

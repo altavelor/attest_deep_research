@@ -343,7 +343,6 @@ export const chat: EnChatMessages = {
   "chat.files.remove": "Quitar {name}",
   "chat.files.empty": "Todavía no hay archivos de este equipo.",
   "chat.files.notAdded": "No añadido: {reason}",
-  "chat.files.imagesUnsupported": "Todavía no se pueden añadir imágenes.",
   "chat.files.folderRefused": "No se pueden añadir carpetas. Elija archivos.",
   "chat.files.unsupported": "Este tipo de archivo no es compatible.",
   "chat.files.tooLarge": "El archivo supera {size}.",
@@ -357,6 +356,16 @@ export const chat: EnChatMessages = {
   "chat.files.moreRefused": "No se añadieron otros {count} archivos.",
   "chat.attachments.moveFailed":
     "No se pudieron mover los archivos adjuntos a este chat, así que la pregunta no se envió. Inténtelo de nuevo.",
+  "chat.attachments.needVision":
+    "El modelo seleccionado no puede ver imágenes. Elija un modelo con visión para adjuntarlas.",
+  "chat.attachments.deepResearch": "No se pueden adjuntar imágenes en la Investigación profunda.",
+  "chat.attachments.tooMany": "Una pregunta admite como máximo {count} imágenes.",
+  "chat.attachments.notImage": "Este archivo no es una imagen compatible.",
+  "chat.attachments.unusable":
+    "No se pudo preparar la imagen para el modelo: está dañada o es demasiado grande.",
+  "chat.attachments.quota":
+    "La imagen no se guardó: el almacenamiento de imágenes de este chat está lleno o no permite escribir. Eliminar chats antiguos libera espacio.",
+  "chat.attachments.attached": "Imagen adjunta",
   "chat.contextPicker.filter": "Filtrar documentos",
   "chat.contextPicker.attach": "Adjuntar",
   "chat.contextPicker.collapse": "Contraer {name}",

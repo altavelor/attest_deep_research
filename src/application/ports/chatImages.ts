@@ -17,6 +17,8 @@ export interface ChatImageStore {
   ): Promise<{ bytes: Uint8Array; mimeType: ImageWireType } | undefined>;
   /** Moves the pictures of a pending session to the chat it was bound to; calling it again is harmless. */
   adopt(sessionId: string, chatId: string): Promise<void>;
+  /** Deletes one picture; a picture that is not there is not a failure. */
+  remove(owner: ChatImageOwner, id: string): Promise<void>;
   delete(owner: ChatImageOwner): Promise<void>;
   size(owner: ChatImageOwner): Promise<number>;
 }

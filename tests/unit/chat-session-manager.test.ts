@@ -63,6 +63,7 @@ function chatImageStore(overrides: Partial<TestChatImages>): TestChatImages {
   return {
     save: vi.fn(async () => true),
     read: vi.fn(async () => undefined),
+    remove: vi.fn(async () => undefined),
     adopt: vi.fn(async () => undefined),
     delete: vi.fn(async () => undefined),
     size: vi.fn(async () => 0),

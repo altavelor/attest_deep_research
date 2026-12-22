@@ -78,7 +78,9 @@ import {
   resolveChatSettings,
 } from "./chatViewHelpers";
 import type { ChatWebPages, DocumentImageResolver } from "@application/ports";
-import type { AttachedFileStore } from "@application/ports";
+import type { AttachedFileStore, ChatImageStore, ImageNormalizer } from "@application/ports";
+import { RequestImages } from "./attachments/RequestImages";
+import { imageRefusal } from "./attachments/imageRefusal";
 import { isAttachedFilePath } from "@core/chat/attachedFile";
 import type { Translate, UiTranslator } from "@adapters/i18n";
 import { legacyIndexImageNotice, searchUnavailableMessage } from "./chatViewStatus";
@@ -135,6 +137,8 @@ export interface AttestChatViewServices {
     chatId?: string | null,
   ): ReturnType<DocumentImageResolver["resolve"]>;
   attachedFiles?: AttachedFileStore;
+  chatImages?: ChatImageStore;
+  imageNormalizer?: ImageNormalizer;
   searchIndex(options: IndexSearchOptions): Promise<IndexSearchResult>;
   sessions: ChatSessionManager;
   openChatWebPages?: (
@@ -198,6 +202,7 @@ export class AttestChatView extends ItemView {
   private readonly researchExports: ResearchExportController | null;
   private readonly clarificationDrafts = new ClarificationDrafts();
   private readonly attachments: RequestAttachments;
+  private readonly images?: RequestImages;
 
   private transcriptEl: HTMLElement | null = null;
   private stageClock: number | null = null;
@@ -227,12 +232,31 @@ export class AttestChatView extends ItemView {
       t: this.t,
       onOpenChunk: (chunk) => void this.openRetrievedChunk(chunk),
     });
+    this.images =
+      services.chatImages && services.imageNormalizer
+        ? new RequestImages({
+            store: services.chatImages,
+            normalizer: services.imageNormalizer,
+            sessions: services.sessions,
+            t: this.t,
+            getRefusal: (sessionId) => {
+              const settings = services.sessions.getSession(sessionId)?.chatSettings;
+              return settings
+                ? this.imageRefusal(settings.chatModelProfileId, settings.researchMode)
+                : null;
+            },
+            onChanged: (sessionId) => {
+              if (this.isSessionDisplayed(sessionId)) this.composer.renderAttachments();
+            },
+          })
+        : undefined;
     this.attachments = new RequestAttachments({
       app: this.app,
       t: this.t,
       getDirection: () => this.services.getTranslator().direction,
       isMobile: Platform.isMobile,
       store: services.attachedFiles,
+      images: this.images,
       sessions: services.sessions,
       logError: (error) => services.logError?.(error),
       onChanged: (sessionId) => {
@@ -323,6 +347,21 @@ export class AttestChatView extends ItemView {
       },
       onOpenContextPicker: () => void this.attachments.open(this.session.sessionId),
       onRemoveContextPath: (path) => this.attachments.remove(this.session.sessionId, path),
+      getAttachments: () => this.images?.list(this.session.sessionId) ?? [],
+      onAddImages: (files) => this.attachments.add(this.session.sessionId, files, []),
+      onAddFiles: (files) => this.attachments.add(this.session.sessionId, [], files),
+      onRemoveAttachment: (id) => void this.images?.remove(this.session.sessionId, id),
+      supportsImages: () =>
+        this.imageRefusal(
+          this.currentChatSettings.chatModelProfileId,
+          this.currentChatSettings.researchMode,
+        ) === null,
+      getThumbnailOptions: () => ({
+        app: this.app,
+        t: this.t,
+        getDirection: () => this.services.getTranslator().direction,
+        chatImages: { read: (id) => this.sessions.readChatImage(this.session.sessionId, id) },
+      }),
       onUpdateModel: (model) => void this.updateChatModel(model),
       onUpdateIndex: (indexProfileId) => void this.updateIndexProfile(indexProfileId),
       onUpdateContextMode: (contextMode) => void this.updateContextMode(contextMode),
@@ -394,6 +433,9 @@ export class AttestChatView extends ItemView {
         ),
       getAttachedPaths: (sessionId) => this.settingsOwner(sessionId).attachedContextPaths,
       settleContextPaths: (sessionId) => this.attachments.settled(sessionId),
+      getAttachments: (sessionId) => this.images?.list(sessionId) ?? [],
+      clearAttachments: (sessionId, sent) => this.images?.clearSent(sessionId, sent),
+      getImageRefusal: (model, mode) => this.imageRefusal(model, mode),
       clearContextPaths: (sessionId, sent) => {
         this.attachments.clearSent(sessionId, sent);
         if (this.isSessionDisplayed(sessionId)) this.composer.renderAttachedContext();
@@ -580,6 +622,8 @@ export class AttestChatView extends ItemView {
       this.transcriptEl = null;
     }
     this.toolbarEl = null;
+    this.composer.dispose();
+    this.images?.dispose();
     this.contentEl.empty();
   }
 
@@ -1432,6 +1476,10 @@ export class AttestChatView extends ItemView {
       limitTokens: this.getContextLimitTokens(),
       reservedOutputTokens: this.getReservedOutputTokens(),
     });
+  }
+
+  private imageRefusal(model: string, mode: ResearchMode | undefined): string | null {
+    return imageRefusal(this.services.getChatModelProfiles(), model, mode, this.t);
   }
 
   private getContextLimitTokens(sessionId?: string): number | undefined {

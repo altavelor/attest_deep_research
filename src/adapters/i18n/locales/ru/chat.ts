@@ -336,7 +336,6 @@ export const chat: EnChatMessages = {
   "chat.files.remove": "Удалить {name}",
   "chat.files.empty": "Файлов с этого компьютера пока нет.",
   "chat.files.notAdded": "Не добавлено: {reason}",
-  "chat.files.imagesUnsupported": "Изображения пока нельзя добавить.",
   "chat.files.folderRefused": "Папки добавить нельзя. Выберите файлы.",
   "chat.files.unsupported": "Этот тип файла не поддерживается.",
   "chat.files.tooLarge": "Файл больше {size}.",
@@ -350,6 +349,17 @@ export const chat: EnChatMessages = {
   "chat.files.moreRefused": "Ещё не добавлено файлов: {count}.",
   "chat.attachments.moveFailed":
     "Не удалось перенести прикреплённые файлы в этот чат, поэтому вопрос не отправлен. Повторите попытку.",
+  "chat.attachments.needVision":
+    "Выбранная модель не видит изображения. Чтобы прикрепить их, выберите модель с поддержкой изображений.",
+  "chat.attachments.deepResearch":
+    "В режиме «Глубокое исследование» нельзя прикреплять изображения.",
+  "chat.attachments.tooMany": "К вопросу можно прикрепить не более {count} изображений.",
+  "chat.attachments.notImage": "Этот файл не является поддерживаемым изображением.",
+  "chat.attachments.unusable":
+    "Не удалось подготовить изображение для модели: оно повреждено или слишком велико.",
+  "chat.attachments.quota":
+    "Изображение не сохранено: хранилище изображений этого чата заполнено или недоступно для записи. Удалите старые чаты, чтобы освободить место.",
+  "chat.attachments.attached": "Прикреплённое изображение",
   "chat.contextPicker.filter": "Фильтр документов",
   "chat.contextPicker.attach": "Прикрепить",
   "chat.contextPicker.collapse": "Свернуть {name}",

@@ -327,7 +327,6 @@ export const chat = {
   "chat.files.remove": "Remove {name}",
   "chat.files.empty": "No files from this computer yet.",
   "chat.files.notAdded": "Not added: {reason}",
-  "chat.files.imagesUnsupported": "Images cannot be added yet.",
   "chat.files.folderRefused": "Folders cannot be added. Choose files instead.",
   "chat.files.unsupported": "This file type is not supported.",
   "chat.files.tooLarge": "The file is larger than {size}.",
@@ -341,6 +340,16 @@ export const chat = {
   "chat.files.moreRefused": "{count} more files were not added.",
   "chat.attachments.moveFailed":
     "The attached files could not be moved into this chat, so the question was not sent. Try again.",
+  "chat.attachments.needVision":
+    "The selected model cannot view images. Choose a model with vision to attach them.",
+  "chat.attachments.deepResearch": "Images cannot be attached in Deep Research.",
+  "chat.attachments.tooMany": "A question takes at most {count} images.",
+  "chat.attachments.notImage": "This file is not a supported image.",
+  "chat.attachments.unusable":
+    "The image could not be prepared for the model: it is damaged or too large.",
+  "chat.attachments.quota":
+    "The image was not saved: the image storage of this chat is full or cannot be written. Deleting old chats frees space.",
+  "chat.attachments.attached": "Attached image",
   "chat.contextPicker.filter": "Filter documents",
   "chat.contextPicker.attach": "Attach",
   "chat.contextPicker.collapse": "Collapse {name}",

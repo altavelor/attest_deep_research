@@ -13,7 +13,12 @@ import {
   planInstructionLengthRefusal,
   planReplacementBudgetRefusal,
 } from "@application/use-cases/research/deep-research";
-import { estimateResearchRequestTokens, type ResearchMode } from "@core/research";
+import {
+  estimateResearchRequestTokens,
+  IMAGE_TOKEN_ESTIMATE,
+  type ResearchMode,
+} from "@core/research";
+import type { ChatAttachment } from "@core/chat/chatAttachment";
 import { ChatDisplayMessage } from "@core/conversation";
 import type { Translate } from "@adapters/i18n";
 import type { ResearchSectionView, ResearchTurnInput } from "@core/research/deepResearch";
@@ -53,6 +58,12 @@ export interface ResearchQuestionControllerOptions {
   getAttachedPaths(sessionId: string): string[];
   /** Removes the chips a request took with it. */
   clearContextPaths(sessionId: string, sent: readonly string[]): void;
+  /** The pictures waiting in the composer of a session. */
+  getAttachments?(sessionId: string): readonly ChatAttachment[];
+  /** Takes the pictures a request took with it off the composer. */
+  clearAttachments?(sessionId: string, sent: readonly ChatAttachment[]): void;
+  /** Why this model in this research mode cannot take pictures, or null when it can. */
+  getImageRefusal?(model: string, mode: ResearchMode | undefined): string | null;
   /** Pending while files are still being copied into the session's request. */
   settleContextPaths?(sessionId: string): Promise<void> | undefined;
   getSearchUnavailableMessage(): string | null;
@@ -159,6 +170,15 @@ export class ResearchQuestionController {
     if (refusal) return { started: false, reason: refusal };
 
     const chatHistory = this.options.getMessages(sessionId);
+    const pictures = this.pendingPictures(sessionId);
+    const blind = this.refuseImages(
+      sessionId,
+      pictures,
+      model,
+      { ...turn, question },
+      !turn.clarificationReply,
+    );
+    if (blind) return { started: false, reason: blind };
     if (await this.historyCompactor.compactIfNeeded(sessionId, question)) {
       return this.runCapturedQuestion(
         sessionId,
@@ -171,7 +191,13 @@ export class ResearchQuestionController {
     }
 
     if (
-      this.rejectIfContextWindowExceeded(sessionId, question, chatHistory, !turn.clarificationReply)
+      this.rejectIfContextWindowExceeded(
+        sessionId,
+        question,
+        chatHistory,
+        this.pendingPictures(sessionId).length,
+        !turn.clarificationReply,
+      )
     ) {
       return { started: false, reason: this.options.t("chat.research.contextTooLong") };
     }
@@ -203,12 +229,14 @@ export class ResearchQuestionController {
     const messages = this.options.getMessages(sessionId);
     const hasAnswer = messages[index + 1]?.role === "assistant";
     const chatHistory = hasAnswer ? messages : messages.slice(0, Math.max(0, index));
+    const attachments = messages[index]?.attachments ?? [];
+    if (this.refuseImages(sessionId, attachments, model, { question })) return;
 
     if (await this.historyCompactor.compactIfNeeded(sessionId, question)) {
       return;
     }
 
-    if (this.rejectIfContextWindowExceeded(sessionId, question, chatHistory)) {
+    if (this.rejectIfContextWindowExceeded(sessionId, question, chatHistory, attachments.length)) {
       return;
     }
 
@@ -220,6 +248,7 @@ export class ResearchQuestionController {
         chatHistory,
         activeFilePath: capturedActiveFilePath,
         includeActiveFile: capturedIncludeActiveFile,
+        attachments,
       });
       return;
     }
@@ -248,6 +277,7 @@ export class ResearchQuestionController {
       contextPaths,
       activeFilePath: capturedActiveFilePath,
       includeActiveFile: capturedIncludeActiveFile,
+      attachments,
     });
   }
 
@@ -301,6 +331,8 @@ export class ResearchQuestionController {
       appendQuestion: boolean;
       chatHistory: ChatDisplayMessage[];
       contextPaths?: string[];
+      /** The pictures of an edited question; without them the composer's are sent. */
+      attachments?: ChatAttachment[];
       activeFilePath: string | undefined;
       includeActiveFile: boolean;
       research?: ResearchTurnInput;
@@ -310,6 +342,16 @@ export class ResearchQuestionController {
   ): Promise<ClarificationReplyOutcome> {
     const sent = options.contextPaths ? [] : [...this.options.getAttachedPaths(sessionId)];
     const contextPaths = options.contextPaths ?? this.options.getContextPaths(sessionId);
+    const taken = options.attachments || options.research ? [] : this.pendingPictures(sessionId);
+    const attachments = options.attachments ?? taken;
+    const blind = this.refuseImages(
+      sessionId,
+      attachments,
+      model,
+      { ...options, question },
+      !options.clarificationReply,
+    );
+    if (blind) return { started: false, reason: blind };
     await this.options.updateChatModel(sessionId, model || this.options.getCurrentModel(sessionId));
     this.setProgressStatus(sessionId, null);
 
@@ -318,6 +360,7 @@ export class ResearchQuestionController {
       chatHistory: options.chatHistory,
       appendQuestion: options.appendQuestion,
       contextPaths,
+      ...(attachments.length > 0 ? { attachments } : {}),
       activeFilePath: options.activeFilePath,
       includeActiveFile: options.includeActiveFile,
       includeContextDiagnostics: this.options.shouldIncludeContextDiagnostics(),
@@ -343,7 +386,34 @@ export class ResearchQuestionController {
       this.options.clearQuestionInput();
     }
     this.clearContextPaths(sessionId, sent);
+    if (taken.length > 0) this.options.clearAttachments?.(sessionId, taken);
     return { started: true };
+  }
+
+  private pendingPictures(sessionId: string): ChatAttachment[] {
+    return [...(this.options.getAttachments?.(sessionId) ?? [])];
+  }
+
+  /** Reports why a question with pictures cannot go to the chosen model; null when it can. */
+  private refuseImages(
+    sessionId: string,
+    attachments: readonly ChatAttachment[],
+    model: string,
+    turn: ThinkingTurnOptions & { question: string },
+    notify = true,
+  ): string | null {
+    if (attachments.length === 0) return null;
+    const { mode } = resolveRunInput(
+      { question: turn.question, thinking: turn.thinking },
+      this.options.getResearchMode(sessionId),
+    );
+    const refusal =
+      this.options.getImageRefusal?.(model || this.options.getCurrentModel(sessionId), mode) ??
+      null;
+    if (refusal === null) return null;
+    this.setProgressStatus(sessionId, refusal);
+    if (notify && this.options.isSessionDisplayed(sessionId)) new Notice(refusal);
+    return refusal;
   }
 
   private refuseAutomaticRegeneration(
@@ -373,6 +443,7 @@ export class ResearchQuestionController {
     sessionId: string,
     question: string,
     chatHistory: ChatDisplayMessage[],
+    pictures = 0,
     notify = true,
   ): boolean {
     const limit = this.options.getContextLimitTokens(sessionId);
@@ -381,13 +452,15 @@ export class ResearchQuestionController {
       return false;
     }
 
-    const estimatedTokens = estimateResearchRequestTokens({
-      question,
-      chatHistory: chatHistoryForPrompt(chatHistory),
-      evidence: [],
-      maxEvidenceItems: 0,
-      reservedOutputTokens: this.options.getReservedOutputTokens(sessionId),
-    });
+    const estimatedTokens =
+      estimateResearchRequestTokens({
+        question,
+        chatHistory: chatHistoryForPrompt(chatHistory),
+        evidence: [],
+        maxEvidenceItems: 0,
+        reservedOutputTokens: this.options.getReservedOutputTokens(sessionId),
+      }) +
+      pictures * IMAGE_TOKEN_ESTIMATE;
 
     if (estimatedTokens <= limit) {
       return false;
