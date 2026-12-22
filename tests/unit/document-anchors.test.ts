@@ -103,20 +103,25 @@ describe("document text anchors", () => {
     expect(normalizeText("a \t\r\nb\n\n\n\nc  \nd \t")).toBe("a\nb\n\nc\nd");
   });
 
-  it("stops noting images at the per-document guard", () => {
-    const docx = docxTextWithAnchors(
-      paragraph(drawing("rId1")).repeat(maxRefsPerDocument + 1) + paragraph(run("end")),
-    );
-    const epub = epubTextWithAnchors(epubOf(['<img src="a.png"/>'.repeat(maxRefsPerDocument + 1)]));
-    const fb2 = fb2TextWithAnchors(
-      `<body>${'<image l:href="#a"/>'.repeat(maxRefsPerDocument + 1)}</body>`,
-    );
-
-    expect([docx, epub, fb2].map((anchored) => anchored.anchors.length)).toEqual([
-      maxRefsPerDocument,
-      maxRefsPerDocument,
-      maxRefsPerDocument,
-    ]);
+  it.each([
+    [
+      "DOCX",
+      () =>
+        docxTextWithAnchors(
+          paragraph(drawing("rId1")).repeat(maxRefsPerDocument + 1) + paragraph(run("end")),
+        ),
+    ],
+    [
+      "EPUB",
+      () => epubTextWithAnchors(epubOf(['<img src="a.png"/>'.repeat(maxRefsPerDocument + 1)])),
+    ],
+    [
+      "FB2",
+      () =>
+        fb2TextWithAnchors(`<body>${'<image l:href="#a"/>'.repeat(maxRefsPerDocument + 1)}</body>`),
+    ],
+  ])("stops noting %s images at the per-document guard", (_format, anchored) => {
+    expect(anchored().anchors).toHaveLength(maxRefsPerDocument);
   });
 
   it("reads unclosed markup without anchors and without rescanning it", () => {

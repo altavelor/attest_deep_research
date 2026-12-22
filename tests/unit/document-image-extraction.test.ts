@@ -1,5 +1,5 @@
 import { deflateSync } from "zlib";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import {
   documentImageCandidates,
@@ -141,20 +141,26 @@ describe("markdown and text image extraction", () => {
     ]);
   });
 
-  it("keeps every embed of a long document up to the hostile-file guard, in file order", () => {
+  describe("on a note with more embeds than the guard", () => {
     const { maxRefsPerDocument } = IMAGE_EXTRACTION_LIMITS;
-    const data = Array.from({ length: maxRefsPerDocument + 20 }, (_, index) =>
-      index % 2 === 0 ? `![[img/${index}.png]]` : `![](img/${index}.png)`,
-    ).join("\n\n");
+    let data: string;
+    beforeAll(() => {
+      data = Array.from({ length: maxRefsPerDocument + 20 }, (_, index) =>
+        index % 2 === 0 ? `![[img/${index}.png|Sales chart]]` : `![Sales chart](img/${index}.png)`,
+      ).join("\n\n");
+    });
 
-    const refs = extractDocumentImages({ path: "notes/long.md", data });
+    it("keeps every embed up to the hostile-file guard, in file order", () => {
+      const refs = extractDocumentImages({ path: "notes/long.md", data });
 
-    const at = refs.map((ref) => ref.position!.at);
-    expect(at).toEqual([...at].sort((first, second) => first - second));
-    expect(refs).toHaveLength(maxRefsPerDocument);
-    expect(refs.at(-1)!.linkedPath).toBe(`notes/img/${maxRefsPerDocument - 1}.png`);
-    expect(refs[0]!.linkedPath).toBe("img/0.png");
-    expect(refs[1]!.linkedPath).toBe("notes/img/1.png");
+      expect(refs).toHaveLength(maxRefsPerDocument);
+      expect(refs.every((ref, i) => i === 0 || ref.position!.at > refs[i - 1]!.position!.at)).toBe(
+        true,
+      );
+      expect(refs.at(-1)!.linkedPath).toBe(`notes/img/${maxRefsPerDocument - 1}.png`);
+      expect(refs[0]!.linkedPath).toBe("img/0.png");
+      expect(refs[1]!.linkedPath).toBe("notes/img/1.png");
+    });
   });
 
   it("reads neighbour text only within the scan budget of a document", () => {
@@ -453,7 +459,7 @@ describe("pdf image extraction", () => {
     ]);
   });
 
-  it("stops at the hostile-file guard, numbers the images of a page and survives a digit run", () => {
+  it("stops at the hostile-file guard and numbers the images of a page", () => {
     const { maxRefsPerDocument } = IMAGE_EXTRACTION_LIMITS;
     const objects = Array.from(
       { length: maxRefsPerDocument + 5 },
@@ -462,18 +468,22 @@ describe("pdf image extraction", () => {
     ).join("");
     const pdf = Buffer.from(`%PDF-1.4\n${objects}`, "latin1");
     const data = pdf.buffer.slice(pdf.byteOffset, pdf.byteOffset + pdf.byteLength) as ArrayBuffer;
-    const digits = Buffer.from("1".repeat(300_000), "latin1");
-    const digitData = digits.buffer.slice(
-      digits.byteOffset,
-      digits.byteOffset + digits.byteLength,
-    ) as ArrayBuffer;
 
     const refs = extractDocumentImages({ path: "docs/many.pdf", data, metadataOnly: true });
 
     expect(refs).toHaveLength(maxRefsPerDocument);
     expect(new Set(refs.map((ref) => ref.locator)).size).toBe(maxRefsPerDocument);
     expect(refs.at(-1)!.locator).toBe(`page:0:${maxRefsPerDocument - 1}`);
-    expect(extractDocumentImages({ path: "docs/digits.pdf", data: digitData })).toEqual([]);
+  });
+
+  it("survives a long digit run", () => {
+    const digits = Buffer.from("1".repeat(300_000), "latin1");
+    const data = digits.buffer.slice(
+      digits.byteOffset,
+      digits.byteOffset + digits.byteLength,
+    ) as ArrayBuffer;
+
+    expect(extractDocumentImages({ path: "docs/digits.pdf", data })).toEqual([]);
   });
 
   it("maps images to pages and skips unsupported filters among dictionaries that are never closed", () => {
@@ -822,16 +832,15 @@ describe("fetched page image extraction", () => {
     expect(describe(sectioned, placed("d", sectioned.indexOf("Outro")))).toEqual(["Outro para."]);
   });
 
-  it("bounds what a hostile page contributes in image tags and meta images", () => {
-    const over = MAX_PAGE_IMAGE_TAGS + 1;
-    const metas = Array.from(
-      { length: over },
-      (_, index) => `<meta property="og:image" content="/m/${index}.png">`,
-    ).join("");
-    const imgs = Array.from({ length: over }, (_, index) => `<img src="/i/${index}.png">`).join("");
-    const base = "https://example.com/";
-    expect(extractPageImages({ html: metas, baseUrl: base })).toHaveLength(MAX_PAGE_IMAGE_TAGS);
-    expect(extractPageImages({ html: imgs, baseUrl: base })).toHaveLength(MAX_PAGE_IMAGE_TAGS);
+  it.each([
+    ["meta images", (i: number) => `<meta property="og:image" content="/m/${i}.png">`],
+    ["image tags", (i: number) => `<img src="/i/${i}.png">`],
+  ])("bounds what a hostile page contributes in %s", (_kind, tag) => {
+    const html = Array.from({ length: MAX_PAGE_IMAGE_TAGS + 1 }, (_, index) => tag(index)).join("");
+
+    expect(extractPageImages({ html, baseUrl: "https://example.com/" })).toHaveLength(
+      MAX_PAGE_IMAGE_TAGS,
+    );
   });
 
   it("survives out-of-range numeric entities in page metadata", () => {

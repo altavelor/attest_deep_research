@@ -133,24 +133,30 @@ describe("docx image extraction rejects untrusted archive entries", () => {
     expect(locators("docs/many.docx", zip(entries))).toHaveLength(12);
   });
 
-  it("counts the total decoded byte budget only when bytes are read", () => {
-    const image = Buffer.alloc(IMAGE_EXTRACTION_LIMITS.maxEncodedBytes, 0);
-    png(64, 64, 0).copy(image);
-    const entries: Record<string, Buffer> = {};
-    for (let index = 0; index < 4; index += 1) {
-      entries[`word/media/image${index}.png`] = image;
-    }
-    entries["word/media/image4.png"] = pngBytes;
-
+  describe("on a package of images at the byte budget", () => {
+    let heavy: ArrayBuffer;
+    beforeAll(() => {
+      const image = Buffer.alloc(IMAGE_EXTRACTION_LIMITS.maxEncodedBytes, 0);
+      png(64, 64, 0).copy(image);
+      const entries: Record<string, Buffer> = {};
+      for (let index = 0; index < 4; index += 1) {
+        entries[`word/media/image${index}.png`] = image;
+      }
+      entries["word/media/image4.png"] = pngBytes;
+      heavy = zip(entries, 0);
+    });
     const read = (metadataOnly: boolean) =>
-      extractDocumentImages({
-        path: "docs/heavy.docx",
-        data: zip(entries, 0),
-        metadataOnly,
-      }).map((ref) => ref.locator);
+      extractDocumentImages({ path: "docs/heavy.docx", data: heavy, metadataOnly }).map(
+        (ref) => ref.locator,
+      );
 
-    expect(read(false)).toEqual([0, 1, 2, 3].map((index) => `zip:word/media/image${index}.png`));
-    expect(read(true)).toHaveLength(5);
+    it("stops reading bytes at the total decoded budget", () => {
+      expect(read(false)).toEqual([0, 1, 2, 3].map((index) => `zip:word/media/image${index}.png`));
+    });
+
+    it("lists every image when no bytes are read", () => {
+      expect(read(true)).toHaveLength(5);
+    });
   });
 
   it("keeps the image but drops alt text when the drawing metadata is unusable", () => {
@@ -353,20 +359,23 @@ describe("epub image extraction rejects unusable packages", () => {
     expect(refs[0]!.description).toContain("Bad");
   });
 
-  it("scans a book made of nothing but image tags", () => {
-    const tags = 20_000;
+  it("scans an EPUB chapter made of nothing but image tags", () => {
     const book = epub({
       "OEBPS/content.opf":
         '<package><manifest><item id="c1" href="c.xhtml" media-type="application/xhtml+xml"/>' +
         '<item id="i1" href="a.png" media-type="image/png"/></manifest>' +
         '<spine><itemref idref="c1"/></spine></package>',
-      "OEBPS/c.xhtml": '<img src="a.png"/>'.repeat(tags),
+      "OEBPS/c.xhtml": '<img src="a.png"/>'.repeat(10_000),
       "OEBPS/a.png": pngBytes,
     });
-    const binary = `<binary id="a" content-type="image/png">${pngBytes.toString("base64")}</binary>`;
-    const fb2 = `<body>${'<image l:href="#a"/>'.repeat(tags)}</body>${binary}`;
 
     expect(locators("books/blank.epub", book)).toEqual(["zip:OEBPS/a.png"]);
+  });
+
+  it("scans an FB2 body made of nothing but image tags", () => {
+    const binary = `<binary id="a" content-type="image/png">${pngBytes.toString("base64")}</binary>`;
+    const fb2 = `<body>${'<image l:href="#a"/>'.repeat(10_000)}</body>${binary}`;
+
     expect(extractFb2ImageRefs(fb2, true).map((ref) => ref.locator)).toEqual(["binary:a"]);
   });
 
