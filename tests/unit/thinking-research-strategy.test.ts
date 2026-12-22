@@ -18,7 +18,11 @@ import type { ResearchExecutionPolicy } from "@core/research";
 import { researchModeRetrievalParameters } from "@core/research";
 import { NO_PICTURES_IN_VIEW } from "@application/use-cases/research/strategies/thinkingImages";
 import { fakePictureServices } from "../support/pictureServices";
-import { loadUserImages } from "@application/use-cases/research/strategies/attachedImages";
+import {
+  loadUserImages,
+  registerAttachedImages,
+} from "@application/use-cases/research/strategies/attachedImages";
+import { AnswerArtifactRegistry } from "@adapters/research-tools/media/AnswerArtifactRegistry";
 import { FileChatImageStore } from "@adapters/filesystem/FileChatImageStore";
 import { pngBytes } from "../support/imageBytes";
 import { MemoryFileSystem } from "../support/memoryFileSystem";
@@ -1318,6 +1322,17 @@ describe("ThinkingResearchStrategy clean answer", () => {
     expect(gallery).toMatchObject({
       images: [{ chatImage: "new", sourceUrl: "attachment", crop: { width: 0.5 } }],
     });
+
+    const many = Array.from({ length: 14 }, (_, index) => picture(`p${index}`));
+    const { attachedImages } = registerAttachedImages(
+      new AnswerArtifactRegistry(),
+      await loadUserImages(source, attachments),
+      [...many, picture("new"), many[12]!],
+    );
+    expect(attachedImages.map((image) => image.name)).toEqual([
+      ...many.slice(3).map((image) => image.name),
+      "new.png",
+    ]);
   });
 
   it("answers from a tool-less request when the model calls tools in the reserved round", async () => {

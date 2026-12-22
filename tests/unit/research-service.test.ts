@@ -1408,11 +1408,13 @@ describe("ResearchService", () => {
   it("synthesizes from partial evidence when an thinking attempt fails after gathering evidence", async () => {
     const chunk = retrieved("idx-1", markdownSource("Research/a.md"), "Partial evidence");
     let calls = 0;
+    let lastMessages: ChatMessage[] = [];
     const chatModel: ChatModelProvider = {
       async listModels() {
         return ["qwen"];
       },
-      async *streamChat() {
+      async *streamChat(request) {
+        lastMessages = request.messages;
         calls += 1;
         if (calls === 1) {
           yield {
@@ -1463,6 +1465,12 @@ describe("ResearchService", () => {
         choiceSpecific: true,
         parallelCalls: true,
       },
+      chatImages: {
+        store: {
+          read: async () => ({ bytes: new Uint8Array([1]), mimeType: "image/png" as const }),
+        } as never,
+        owner: { kind: "chat", id: "chat-1" },
+      },
       now: fixedNow,
     });
 
@@ -1472,8 +1480,12 @@ describe("ResearchService", () => {
         mode: "thinking",
         searchMode: "indexOnly",
         includeContextDiagnostics: true,
+        attachments: [
+          { id: "a", chatImage: "a", mimeType: "image/png", width: 1, height: 1, bytes: 1 },
+        ],
       }),
     );
+    expect(lastMessages.at(-1)?.images).toHaveLength(1);
 
     expect(
       events.some(

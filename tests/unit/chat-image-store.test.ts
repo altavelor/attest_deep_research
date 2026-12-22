@@ -52,8 +52,11 @@ describe("FileChatImageStore", () => {
     expect(await store.read(chat("../chat-1"), "page_1")).toBeUndefined();
     expect(fileSystem.filePaths()).toHaveLength(2);
 
+    await store.save(chat("chat-2"), "other", jpeg, "image/jpeg");
+    await store.remove(chat("chat-1"), "../chat-2/other");
+    expect(await store.read(chat("chat-2"), "other")).toBeDefined();
+    await store.remove(chat("chat-2"), "other");
     await store.remove(chat("chat-1"), "page_3");
-    await store.remove(chat("chat-1"), "../page_1");
     expect(await store.read(chat("chat-1"), "page_3")).toBeUndefined();
     expect(fileSystem.filePaths()).toHaveLength(1);
     expect(await store.save(chat("chat-1"), "page_3", jpegBytes(10, 10, 800), "image/jpeg")).toBe(

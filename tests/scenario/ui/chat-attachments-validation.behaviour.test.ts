@@ -46,6 +46,16 @@ describe("refused pictures", () => {
       ].join("\n"),
     ]);
 
+    const state = chat.manager.listSessions()[0]!;
+    chat.manager.update(state.sessionId, {
+      chatSettings: { ...state.chatSettings, researchMode: "deep-research" },
+    });
+    await chat.paste([imageFile("deep.png")]);
+    expect(notices()).toEqual(["Images cannot be attached in Deep Research."]);
+    chat.manager.update(state.sessionId, {
+      chatSettings: { ...state.chatSettings, researchMode: "instant" },
+    });
+
     chat.model.sees = false;
     const blind =
       "The selected model cannot view images. Choose a model with vision to attach them.";

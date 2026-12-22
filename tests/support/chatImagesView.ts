@@ -123,8 +123,8 @@ export async function openImageChat(options: { quotaBytes?: number } = {}) {
     sent: () => names(".attest-chat__message .attest-chat__image-open"),
     storedImages: () =>
       fileSystem.filePaths().filter((path) => path.startsWith(".attest/chat-images")),
-    async paste(pasted: File[], text = "") {
-      const event = dispatched(textarea(), "paste", "clipboardData", {
+    async paste(pasted: File[], text = "", target: Element = textarea()) {
+      const event = dispatched(target, "paste", "clipboardData", {
         files: pasted,
         getData: () => text,
       });
