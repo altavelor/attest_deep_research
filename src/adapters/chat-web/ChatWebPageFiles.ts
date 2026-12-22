@@ -3,11 +3,11 @@ import type { FileSystemPort } from "@application/ports";
 import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
 import { ELIGIBLE_IMAGE_FORMATS } from "@core/media/imagePolicy";
 import { isRecord, resolveInsideVaultFolder, sha256Hex } from "@shared";
+import { CHAT_WEB_MANIFEST_BYTES } from "./chatWebFileLimits";
 
 const SCHEMA_VERSION = 1;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { ignoreBOM: true, fatal: true });
-const MAX_MANIFEST_BYTES = 50_000_000;
 
 type PageManifest = {
   pages: Map<string, ChatWebPageRecord>;
@@ -68,7 +68,7 @@ export class ChatWebPageFiles {
       this.invalid = false;
       return (this.data ??= emptyManifest());
     }
-    if (stat.kind !== "file" || stat.size > MAX_MANIFEST_BYTES) {
+    if (stat.kind !== "file" || stat.size > CHAT_WEB_MANIFEST_BYTES) {
       throw new Error("Invalid chat web pages manifest size.");
     }
     const bytes = await this.fileSystem.readBinary(this.manifest);
@@ -230,7 +230,7 @@ export class ChatWebPageFiles {
         ...(removed.size ? { removed: [...removed] } : {}),
       }),
     );
-    if (manifest.byteLength > MAX_MANIFEST_BYTES)
+    if (manifest.byteLength > CHAT_WEB_MANIFEST_BYTES)
       throw new Error("Chat web pages manifest too large.");
     await this.fileSystem.writeBinary(this.manifest, manifest);
     this.written = true;
@@ -247,6 +247,10 @@ export class ChatWebPageFiles {
     this.data = undefined;
     this.manifestDigest = undefined;
     this.invalid = false;
+  }
+
+  forgetManifestPresence(): void {
+    this.written = false;
   }
 
   private pagePath(evidenceId: string): string {

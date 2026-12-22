@@ -447,7 +447,7 @@ describe("chat web pages", () => {
     expect(fileSystem.filePaths()).toEqual([folder + "/pages.json"]);
     const next = pages.background;
     expect(next.aborted).toBe(false);
-    store.dispose();
+    await store.dispose();
     expect(next.aborted).toBe(true);
     expect(await pages.save(page("late"))).toBeUndefined();
   });

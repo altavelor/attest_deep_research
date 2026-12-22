@@ -1,9 +1,44 @@
-import type { ChatWebDownload, ChatWebHit, ChatWebPages } from "@application/ports";
+import type {
+  ChatWebDownload,
+  ChatWebHit,
+  ChatWebPages,
+  ChatWebPagesStore,
+} from "@application/ports";
 import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
 import { findInText, hostAllowed } from "@core/web";
 
+type FakePage = ChatWebPageRecord & { text: string };
+
 export function fakeChatWebPages(maxPageChars = 4_000_000): ChatWebPages {
-  const entries = new Map<string, ChatWebPageRecord & { text: string }>();
+  return buildFakeChatWebPages(new Map(), maxPageChars);
+}
+
+export function fakeChatWebPagesStore(maxPageChars = 4_000_000): ChatWebPagesStore {
+  const chats = new Map<string, { entries: Map<string, FakePage>; pages: ChatWebPages }>();
+  return {
+    open: (id) => {
+      const existing = chats.get(id);
+      if (existing) return existing.pages;
+      const entries = new Map<string, FakePage>();
+      const pages = buildFakeChatWebPages(entries, maxPageChars);
+      chats.set(id, { entries, pages });
+      return pages;
+    },
+    copy: async (from, to) => {
+      if (chats.has(to)) throw new Error("Chat web page destination already exists.");
+      const source = chats.get(from);
+      if (!source) return;
+      const entries = structuredClone(source.entries);
+      chats.set(to, { entries, pages: buildFakeChatWebPages(entries, maxPageChars) });
+    },
+    delete: async (id) => {
+      chats.delete(id);
+    },
+    dispose: () => chats.clear(),
+  };
+}
+
+function buildFakeChatWebPages(entries: Map<string, FakePage>, maxPageChars: number): ChatWebPages {
   const downloads = new Map<string, ChatWebDownload>();
   const jobs = new Set<Promise<void>>();
   return {

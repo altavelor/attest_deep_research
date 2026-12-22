@@ -12,7 +12,7 @@ import { settingsValues } from "@core/chat/diagnosticsSettings";
 import { createTestSessionManager } from "../support/chatSessions";
 import { settle } from "../support/async";
 import { webEvidenceId } from "@application/sources";
-import { fakeChatWebPages } from "../support/chatWebPagesFake";
+import { fakeChatWebPages, fakeChatWebPagesStore } from "../support/chatWebPagesFake";
 import { retrieved, webSource } from "../support/factories";
 
 const settings: SavedChatSettings = {
@@ -631,6 +631,7 @@ describe("chat session manager deletion guard", () => {
         open: () => {
           throw new Error("The test only deletes the web index.");
         },
+        copy: vi.fn(),
         delete: deletePages,
         dispose: () => undefined,
       },
@@ -706,6 +707,7 @@ describe("chat session manager deletion guard", () => {
         open: () => {
           throw new Error("The test only deletes the web index.");
         },
+        copy: vi.fn(),
         delete: deletePages,
         dispose: () => undefined,
       },
@@ -966,7 +968,8 @@ describe("chat session manager lifecycle", () => {
   it("passes the persisted chat ID to each turn and marks only the web pages cited in its answer", async () => {
     const webPages = fakeChatWebPages();
     const markCited = vi.spyOn(webPages, "markCited");
-    const store = { open: vi.fn(() => webPages), delete: vi.fn(), dispose: vi.fn() };
+    const store = fakeChatWebPagesStore();
+    vi.spyOn(store, "open").mockReturnValue(webPages);
     const gated = createGatedService();
     const createResearchService = vi.fn<
       NonNullable<Parameters<typeof createTestSessionManager>[0]>["createResearchService"] & {}
@@ -1010,7 +1013,8 @@ describe("chat session manager lifecycle", () => {
   it("leaves the chat index alone when a run keeps its pages to itself", async () => {
     const webPages = fakeChatWebPages();
     const markCited = vi.spyOn(webPages, "markCited");
-    const store = { open: vi.fn(() => webPages), delete: vi.fn(), dispose: vi.fn() };
+    const store = fakeChatWebPagesStore();
+    vi.spyOn(store, "open").mockReturnValue(webPages);
     const gated = createGatedService();
     const { manager } = createTestSessionManager({
       createResearchService: (...args: Parameters<typeof gated.service>) =>
