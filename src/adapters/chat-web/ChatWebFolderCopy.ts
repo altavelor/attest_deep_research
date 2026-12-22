@@ -1,4 +1,8 @@
-import type { FileSystemEntry, FileSystemPort } from "@application/ports";
+import {
+  ChatWebCopyDestinationExistsError,
+  type FileSystemEntry,
+  type FileSystemPort,
+} from "@application/ports";
 import { MAX_STORED_PAGE_CHARS } from "@core/web";
 import { resolveInsideVaultFolder } from "@shared";
 import { CHAT_WEB_MANIFEST_BYTES, chatWebVectorFileLimit } from "./chatWebFileLimits";
@@ -129,7 +133,7 @@ function copiedFileLimit(path: string): number {
 }
 
 async function requireMissing(fileSystem: FileSystemPort, path: string): Promise<void> {
-  if (await fileSystem.exists(path)) throw new Error("Chat web page destination already exists.");
+  if (await fileSystem.exists(path)) throw new ChatWebCopyDestinationExistsError();
 }
 
 async function removeCopiedEntries(

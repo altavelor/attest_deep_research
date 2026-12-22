@@ -110,6 +110,52 @@ function newSession(manager: ChatSessionManager): ChatSessionState {
 }
 
 describe("chat session manager concurrency", () => {
+  it("refuses a running, empty or missing source before saving a fork", async () => {
+    const gated = createGatedService();
+    const storage = createUnorderedRepository();
+    const { repository } = storage;
+    const { manager } = createTestSessionManager({
+      repository,
+      createResearchService: gated.service,
+    });
+    const running = newSession(manager);
+    const empty = newSession(manager);
+    const existing = newSession(manager);
+    manager.update(existing.sessionId, {
+      messages: [{ role: "user", content: "Earlier", createdAt: "2026-01-01T00:00:00.000Z" }],
+    });
+    await manager.save(existing.sessionId);
+    await manager.start(running.sessionId, request("Running"));
+    const commit = vi.spyOn(repository, "commitChatDocument");
+    for (const [source, refusal] of [
+      [{ sessionId: running.sessionId }, "run-active"],
+      [{ sessionId: empty.sessionId }, "empty"],
+      [{ chatId: "missing-chat" }, "missing"],
+    ] as const) {
+      await expect(manager.forkChat(source, "Fork")).resolves.toEqual({ ok: false, refusal });
+    }
+    await expect(manager.forkChat({ sessionId: "missing-session" }, "Fork")).resolves.toEqual({
+      ok: false,
+      refusal: "missing",
+    });
+
+    expect(commit).not.toHaveBeenCalled();
+    storage.holdNextSave();
+    const start = manager.start(existing.sessionId, request("Starting"));
+    const fork = manager.forkChat({ sessionId: existing.sessionId }, "Fork");
+    const finished = vi.fn();
+    void fork.then(finished);
+    await settle();
+    expect(finished).not.toHaveBeenCalled();
+    storage.releaseHeldSave();
+    await start;
+    await expect(fork).resolves.toEqual({ ok: false, refusal: "run-active" });
+    expect(commit.mock.calls.every(([change]) => change.chatId === existing.chatId)).toBe(true);
+
+    for (const gate of gated.gates) gate.end();
+    await settle();
+  });
+
   it("refuses rewrites without opening a document or saving live changes", async () => {
     const gated = createGatedService();
     const storage = createUnorderedRepository();
@@ -1262,6 +1308,7 @@ function createUnorderedRepository(): {
   };
 
   const repository: ChatRepository = {
+    reserveChatId: () => "chat-reserved",
     listChats: async () =>
       [...chats.values()].map((chat) => ({
         id: chat.id,

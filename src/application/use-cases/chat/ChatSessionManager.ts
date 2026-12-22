@@ -25,6 +25,7 @@ import {
 import { toUserMessage } from "@core/errors";
 import type { SubAgentInspectionPort } from "@application/ports/subAgent";
 import { checkPlanReplacementAdmission } from "@application/use-cases/research/deep-research";
+import { forkChatSession, type ForkResult, type ForkSource } from "./forkChatSession";
 import { chatSaveInput, sessionContentMatchesSavedChat } from "./chatSaveInput";
 import { deleteAllChats, type DeleteAllChatsResult } from "./deleteAllChats";
 import { ensureBaseline, recordCompaction, recordSettingsChange } from "./chatJournal";
@@ -93,6 +94,7 @@ export class ChatSessionManager {
   private readonly executions = new Map<string, Promise<void>>();
   private readonly listeners = new Set<ChatSessionListener>();
   private readonly slots = new Map<string, string>();
+  private readonly forking = new Set<string>();
   private readonly starting = new Set<string>();
   private readonly startRequests = new Map<string, Promise<ChatRunStartResult>>();
   private readonly saveRequests = new Map<string, Promise<void>>();
@@ -287,6 +289,41 @@ export class ChatSessionManager {
     return this.runSessionRewrite(sessionId, rewrite, after, "persist-live");
   }
 
+  async forkChat(source: ForkSource, title: string): Promise<ForkResult> {
+    const sourceId =
+      "chatId" in source ? source.chatId : (this.getSession(source.sessionId)?.chatId ?? null);
+    if (this.isForking(sourceId) || (sourceId !== null && this.deleting.has(sourceId))) {
+      return { ok: false, refusal: "run-active" };
+    }
+    const key = sourceId?.toLowerCase();
+    if (key !== undefined) this.forking.add(key);
+    const { repository, environment } = this.options;
+    try {
+      return await forkChatSession(
+        {
+          repository,
+          webPages: environment.webPages,
+          now: () => environment.now(),
+          sessionIdOf: (id) => this.getSessionByChatId(id)?.sessionId,
+          sessionState: (id) => this.getSession(id),
+          isBusy: (id) => this.sessionBusy(id, false),
+          saveInput: (state) => this.saveInput(state),
+          settle: (id) => this.awaitPendingWrites(id),
+          deleteWebPages: (id) => this.deleteWebPages(id),
+          logError: (error) => environment.logError?.(error),
+        },
+        source,
+        title,
+      );
+    } finally {
+      if (key !== undefined) this.forking.delete(key);
+    }
+  }
+
+  private isForking(chatId: string | null): boolean {
+    return chatId !== null && this.forking.has(chatId.toLowerCase());
+  }
+
   previewRollback(sessionId: string): Promise<RollbackOutcome> {
     return previewRollback(this.rollbackContext(), sessionId);
   }
@@ -367,7 +404,7 @@ export class ChatSessionManager {
     );
   }
 
-  private sessionBusy(sessionId: string): boolean {
+  private sessionBusy(sessionId: string, includeForks = true): boolean {
     const state = this.getSession(sessionId);
     return (
       this.starting.has(sessionId) ||
@@ -377,7 +414,8 @@ export class ChatSessionManager {
       this.executions.has(sessionId) ||
       this.slots.has(sessionId) ||
       (state !== undefined &&
-        (isNonTerminalChatSessionStatus(state.status) ||
+        ((includeForks && this.isForking(state.chatId)) ||
+          isNonTerminalChatSessionStatus(state.status) ||
           (state.chatId !== null && this.deleting.has(state.chatId))))
     );
   }
@@ -422,6 +460,9 @@ export class ChatSessionManager {
   }
 
   private planEditRefusal(sessionId: string, state: ChatSessionState): string | null {
+    if (this.isForking(state.chatId)) {
+      return "The plan cannot be edited while a chat fork is being saved.";
+    }
     if (this.editingPlans.has(sessionId)) return "The plan is already being saved.";
     if (this.rewriting.has(sessionId)) {
       return "The plan cannot be edited while this chat is being rewritten.";
@@ -479,7 +520,7 @@ export class ChatSessionManager {
   }
 
   canDeleteChat(chatId: string): boolean {
-    if (this.deleting.has(chatId)) return false;
+    if (this.deleting.has(chatId) || this.isForking(chatId)) return false;
     const session = this.getSessionByChatId(chatId);
     if (
       session &&
@@ -601,7 +642,10 @@ export class ChatSessionManager {
     ) {
       return { started: false };
     }
-    if (state.chatId !== null && this.deleting.has(state.chatId)) {
+    if (
+      this.isForking(state.chatId) ||
+      (state.chatId !== null && this.deleting.has(state.chatId))
+    ) {
       return { started: false };
     }
 

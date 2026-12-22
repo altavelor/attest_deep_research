@@ -126,18 +126,24 @@ export class FileChatRepository implements ChatRepository {
     });
   }
 
+  reserveChatId(): string {
+    return this.createId();
+  }
+
   async commitChatDocument(change: ChatDocumentChange): Promise<ChatDocumentCommit> {
     const creating = change.chatId === null;
     if (creating ? !change.chat || change.base : !change.base) {
       throw new Error("A chat document commit needs a baseline unless it creates the chat.");
     }
-    const id = change.chatId ?? this.createId();
+    const id = change.chatId ?? change.chat?.id ?? this.createId();
     assertSafeChatId(id);
     return this.mutateChat(id, async () => {
       await this.fileSystem.createFolder(this.folder);
-      await this.files.recoverOrphanTemp(id);
-      const current = await this.files.readCurrent(id);
-      if (creating && current) throw new Error(`Chat id collision: ${id}`);
+      if (creating && (await this.files.hasGeneration(id))) {
+        throw new Error(`Chat id collision: ${id}`);
+      }
+      if (!creating) await this.files.recoverOrphanTemp(id);
+      const current = creating ? null : await this.files.readCurrent(id);
       if (!creating && !current) {
         throw new ChatStorageError("chat-missing", "The chat file no longer exists.");
       }

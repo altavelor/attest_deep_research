@@ -1,4 +1,8 @@
-import type { ChatWebPages, ChatWebPagesStore } from "@application/ports";
+import {
+  ChatWebCopyDestinationExistsError,
+  type ChatWebPages,
+  type ChatWebPagesStore,
+} from "@application/ports";
 import { isSafeChatId } from "@core/chat/savedChat";
 import { ConcurrencyLimiter, resolveInsideVaultFolder } from "@shared";
 import type { ChatWebTransactionQueue } from "./ChatWebFileTransaction";
@@ -52,10 +56,12 @@ export class FileChatWebPagesStore implements ChatWebPagesStore {
 
   async copy(fromChatId: string, toChatId: string): Promise<void> {
     if (!isSafeChatId(fromChatId) || !isSafeChatId(toChatId)) throw new Error("Invalid chat ID.");
-    if (fromChatId === toChatId) throw new Error("Cannot copy chat web pages to the same chat.");
+    if (fromChatId === toChatId) {
+      throw new ChatWebCopyDestinationExistsError("Cannot copy chat web pages to the same chat.");
+    }
     this.lifetime.signal.throwIfAborted();
     const key = toChatId.toLowerCase();
-    if (this.copyTargets.has(key)) throw new Error("Chat web page destination already exists.");
+    if (this.copyTargets.has(key)) throw new ChatWebCopyDestinationExistsError();
 
     const target = resolveInsideVaultFolder(this.options.root, toChatId);
     const path = this.path(key);

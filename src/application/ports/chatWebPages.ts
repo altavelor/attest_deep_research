@@ -75,6 +75,13 @@ export interface ChatWebPages {
   size(): Promise<number>;
 }
 
+export class ChatWebCopyDestinationExistsError extends Error {
+  constructor(message = "Chat web page destination already exists.") {
+    super(message);
+    this.name = "ChatWebCopyDestinationExistsError";
+  }
+}
+
 export interface ChatWebPagesStore {
   open(chatId: string): ChatWebPages;
   copy(fromChatId: string, toChatId: string): Promise<void>;
