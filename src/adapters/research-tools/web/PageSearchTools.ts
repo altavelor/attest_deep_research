@@ -275,12 +275,8 @@ export const FindInPagesTool = defineTool<
     const room = MAX_FIND_RESULT_CHARS - FIND_ENVELOPE_CHARS - used;
     const images = fitImages(await imagesOfPassages(deps, outputs), room);
     const pdf = await pdfListingOfPassages(deps, outputs, context.signal);
-    const listed = listPages(
-      pages,
-      counts,
-      kept,
-      room - serializedSize(images) - serializedSize(pdf),
-    );
+    const pdfSize = Object.keys(pdf).length > 0 ? serializedSize(pdf) : 0;
+    const listed = listPages(pages, counts, kept, room - serializedSize(images) - pdfSize);
     return {
       ok: true,
       value: {
