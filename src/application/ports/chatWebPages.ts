@@ -77,5 +77,5 @@ export interface ChatWebPagesStore {
   open(chatId: string): ChatWebPages;
   copy(fromChatId: string, toChatId: string): Promise<void>;
   delete(chatId: string): Promise<void>;
-  dispose(): void;
+  dispose(): void | Promise<void>;
 }

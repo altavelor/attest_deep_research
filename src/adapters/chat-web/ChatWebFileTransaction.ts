@@ -11,6 +11,10 @@ const JOURNAL_BYTES = 8_000_000;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
+export interface ChatWebTransactionQueue {
+  pending: Promise<unknown>;
+}
+
 /** Stages page and index writes and restores their previous files after an interrupted commit. */
 export class ChatWebFileTransaction {
   readonly files: FileSystemPort;
@@ -19,7 +23,6 @@ export class ChatWebFileTransaction {
   private readonly vectorPrefix: string;
   private readonly changes = new Map<string, Uint8Array | null>();
   private readonly droppedFolders = new Set<string>();
-  private queue: Promise<unknown> = Promise.resolve();
   private staging = false;
   private recovered = false;
   private vectorReadBudget = 2 * CHAT_WEB_VECTOR_FILE_BYTES;
@@ -29,6 +32,7 @@ export class ChatWebFileTransaction {
     private readonly folder: string,
     private readonly onWarning: (error: unknown) => void,
     private readonly onUse: () => void,
+    private readonly queue: ChatWebTransactionQueue,
   ) {
     this.pending = `${folder}/.pending`;
     this.journal = `${this.pending}/journal.json`;
@@ -46,10 +50,14 @@ export class ChatWebFileTransaction {
   enqueue<T>(
     run: () => T | Promise<T>,
     mode: "read" | "write" | "clear" | "copy" = "read",
-    destination?: ChatWebFileTransaction,
+    copy?: { destination?: ChatWebFileTransaction; signal?: AbortSignal },
   ): Promise<T> {
-    const ready = destination ? Promise.all([this.queue, destination.queue]) : this.queue;
+    const destination = copy?.destination;
+    const ready = destination
+      ? Promise.all([this.queue.pending, destination.queue.pending])
+      : this.queue.pending;
     const result = ready.then(async () => {
+      copy?.signal?.throwIfAborted();
       if (mode !== "clear") {
         this.onUse();
         if (mode === "copy") {
@@ -62,8 +70,8 @@ export class ChatWebFileTransaction {
       }
       return run();
     });
-    this.queue = result.catch(() => undefined);
-    if (destination) destination.queue = this.queue;
+    this.queue.pending = result.catch(() => undefined);
+    if (destination) destination.queue.pending = this.queue.pending;
     return result;
   }
 

@@ -119,6 +119,35 @@ describe("total size limit over the chat indexes", () => {
     expect(await ids(store.open("fork"))).toEqual(["source"]);
   });
 
+  it("settles a copy's quota before deleting its destination", async () => {
+    const { store, pages, fileSystem, capacity } = setup();
+    const other = store.open("other");
+    await other.save(page("other", text(3000)));
+    await pages.save(page("source", text(1000)), undefined, { cited: true });
+    capacity.totalBytes = await store.totalSize();
+    const scanning = deferred<void>();
+    const finishScan = deferred<void>();
+    const list = fileSystem.list.bind(fileSystem);
+    vi.spyOn(fileSystem, "list").mockImplementation(async (path) => {
+      if (path === root) {
+        scanning.resolve();
+        await finishScan.promise;
+      }
+      return list(path);
+    });
+
+    const copying = store.copy(chatId, "fork");
+    await scanning.promise;
+    const deleting = store.delete("fork");
+    await settle(2);
+    const copyPresentDuringScan = await fileSystem.exists(`${root}/fork`);
+    finishScan.resolve();
+    await Promise.all([copying, deleting]);
+
+    expect(copyPresentDuringScan).toBe(true);
+    expect(await fileSystem.exists(`${root}/fork`)).toBe(false);
+  });
+
   it("takes uncited pages from the least recently used chat, found before read, until it fits", async () => {
     const { store, capacity, fileSystem, onWarning } = setup();
     const recent = store.open("recent");

@@ -13,8 +13,8 @@ import { MAX_STORED_PAGE_CHARS } from "@core/web";
 import { resolveInsideVaultFolder, type ConcurrencyLimiter } from "@shared";
 import { ChatWebPageCitations } from "./ChatWebPageCitations";
 import { ChatWebPageEmbedder } from "./ChatWebPageEmbedder";
-import { ChatWebFileTransaction } from "./ChatWebFileTransaction";
-import { copyChatWebFolderInTransaction } from "./ChatWebFolderCopy";
+import { ChatWebFileTransaction, type ChatWebTransactionQueue } from "./ChatWebFileTransaction";
+import { copyChatWebFolderInTransaction, type CopyHooks } from "./ChatWebFolderCopy";
 import { ChatWebPageFiles } from "./ChatWebPageFiles";
 import { failedChatWebPage, prepareChatWebPage } from "./chatWebPageRecords";
 import {
@@ -54,6 +54,7 @@ export class FileChatWebPages implements ChatWebPages {
     private readonly options: FileChatWebPageOptions,
     private readonly folder: string,
     backgroundEmbeddings: ConcurrencyLimiter,
+    queue: ChatWebTransactionQueue,
     loadCitations?: () => Promise<readonly string[]>,
     touchCaches?: () => void,
     private readonly written?: (bytes: number) => Promise<void>,
@@ -65,6 +66,7 @@ export class FileChatWebPages implements ChatWebPages {
       () => {
         if (!this.closed) touchCaches?.();
       },
+      queue,
     );
     this.files = new ChatWebPageFiles(
       this.transaction.files,
@@ -351,26 +353,23 @@ export class FileChatWebPages implements ChatWebPages {
     return size;
   }
 
-  delete(): Promise<void> {
+  delete(copySettled?: Promise<void>, invalidatePeers?: () => void): Promise<void> {
     this.close();
-    return this.transaction.enqueue(() => this.clearFiles(), "clear");
+    return this.transaction.enqueue(async () => {
+      await copySettled?.catch(() => undefined);
+      await this.clearFiles();
+      invalidatePeers?.();
+    }, "clear");
   }
 
-  copyFilesTo(
-    target: string,
-    destination?: FileChatWebPages,
-    creating?: () => void,
-  ): Promise<number> {
+  copyFilesTo(target: string, destination?: FileChatWebPages, hooks?: CopyHooks): Promise<number> {
     return copyChatWebFolderInTransaction(
       this.transaction,
       this.options.fileSystem,
       this.folder,
       target,
-      destination && {
-        transaction: destination.transaction,
-        invalidate: () => destination.forgetCaches(),
-      },
-      { creating, onWarning: this.options.onWarning },
+      destination?.transaction,
+      { ...hooks, onWarning: this.options.onWarning },
     );
   }
 
@@ -434,6 +433,13 @@ export class FileChatWebPages implements ChatWebPages {
         if (shouldRelease()) this.forgetCaches();
       }, "clear")
       .catch(this.options.onWarning);
+  }
+
+  invalidateStorage(): void {
+    this.forgetCaches();
+    this.files.forgetManifestPresence();
+    this.vectorGeneration += 1;
+    this.searchIndex.reset();
   }
 
   private forgetCaches(): void {

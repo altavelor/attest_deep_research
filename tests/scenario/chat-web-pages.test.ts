@@ -179,6 +179,95 @@ describe("chat web page copies", () => {
     expect(await destination.get("source")).toBeUndefined();
   });
 
+  it("serializes deletion through a differently cased ID on a case-insensitive vault", async () => {
+    const { store, pages, fileSystem } = setup({}, { caseInsensitive: true });
+    await pages.save(page("source"));
+    const alias = store.open("FORK");
+    expect(await alias.text("source")).toBeUndefined();
+    const writing = deferred<void>();
+    const finish = deferred<void>();
+    const write = fileSystem.writeBinary.bind(fileSystem);
+    vi.spyOn(fileSystem, "writeBinary").mockImplementation(async (path, bytes) => {
+      if (path === `${target}/pages.json`) {
+        writing.resolve();
+        await finish.promise;
+      }
+      await write(path, bytes);
+    });
+
+    const copying = store.copy(chatId, "fork");
+    await writing.promise;
+    const reading = alias.text("source");
+    const deleting = store.delete("FORK");
+    await settle(2);
+    finish.resolve();
+    await Promise.all([copying, deleting]);
+
+    expect(await reading).toBe(page("source").text);
+    expect(await fileSystem.exists(target)).toBe(false);
+  });
+
+  it("preserves distinct stored paths on a case-sensitive vault", async () => {
+    const { store, pages, fileSystem } = setup();
+    const uppercase = store.open("FORK");
+    await uppercase.save(page("upper"));
+    await pages.save(page("source"));
+
+    await store.copy(chatId, "fork");
+
+    const lowercase = store.open("fork");
+    expect(await uppercase.text("upper")).toBe(page("upper").text);
+    expect(await lowercase.text("source")).toBe(page("source").text);
+    await store.delete("FORK");
+    expect(await fileSystem.exists(target)).toBe(true);
+    expect(await lowercase.save(page("new"))).toMatchObject({ evidenceId: "new" });
+  });
+
+  it("opens a writable copied destination after deleting an earlier handle", async () => {
+    const { store, pages } = setup();
+    const earlier = store.open("fork");
+    await store.delete("fork");
+    await pages.save(page("source"));
+
+    await store.copy(chatId, "fork");
+
+    const fork = store.open("fork");
+    expect(await fork.text("source")).toBe(page("source").text);
+    expect(await fork.save(page("new"))).toMatchObject({ evidenceId: "new" });
+    expect(await earlier.save(page("late"))).toBeUndefined();
+  });
+
+  it("waits for an in-flight write to roll back when disposing the store", async () => {
+    const { store, pages, fileSystem } = setup();
+    await pages.save(page("source"));
+    const writing = deferred<void>();
+    const finish = deferred<void>();
+    const write = fileSystem.writeBinary.bind(fileSystem);
+    vi.spyOn(fileSystem, "writeBinary").mockImplementation(async (path, bytes) => {
+      if (path === `${target}/pages.json`) {
+        writing.resolve();
+        await finish.promise;
+      }
+      await write(path, bytes);
+    });
+
+    const copying = store.copy(chatId, "fork").catch((error: unknown) => error);
+    await writing.promise;
+    const disposed = vi.fn();
+    const disposing = Promise.resolve(store.dispose()).then(disposed);
+    await settle(2);
+    const resolvedBeforeCleanup = disposed.mock.calls.length;
+    finish.resolve();
+    await disposing;
+
+    expect(resolvedBeforeCleanup).toBe(0);
+    expect(await copying).toMatchObject({ name: "AbortError" });
+    expect(await fileSystem.exists(target)).toBe(false);
+    await expect(store.copy(chatId, "after-disposal")).rejects.toMatchObject({
+      name: "AbortError",
+    });
+  });
+
   it("removes only the files the failed copy created", async () => {
     const { store, fileSystem, pages } = setup();
     await pages.save(page("source"));

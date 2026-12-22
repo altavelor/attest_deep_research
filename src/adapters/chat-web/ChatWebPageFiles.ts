@@ -249,6 +249,10 @@ export class ChatWebPageFiles {
     this.invalid = false;
   }
 
+  forgetManifestPresence(): void {
+    this.written = false;
+  }
+
   private pagePath(evidenceId: string): string {
     const bytes = encodeEvidenceId(evidenceId);
     if (!bytes) throw invalidEvidenceId();
