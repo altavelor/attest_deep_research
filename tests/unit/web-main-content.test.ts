@@ -528,19 +528,23 @@ describe("image positions in page text", () => {
     }
   });
 
-  it("drops an image whose position the cut leaves out and bounds the tags it reads", () => {
+  it("drops an image whose position the cut leaves out", () => {
     const cut = '<p>Hello world</p><img src="/a.jpg"><p>Next</p>';
     expect(extractReadablePage(cut, 13).images).toEqual([]);
     expect(extractReadablePage(cut, 14).images).toHaveLength(1);
-    const tags = (count: number) =>
-      `<p>${Array.from({ length: count }, (_, index) => `<img src="/i${index}.jpg">`).join("")}Text</p>`;
-    const kept = extractReadablePage(tags(MAX_PAGE_IMAGE_TAGS), 100_000);
-    expect(kept.images).toHaveLength(MAX_PAGE_IMAGE_TAGS);
-    expect(kept.text).toBe("Text");
-    expect(extractReadablePage(tags(MAX_PAGE_IMAGE_TAGS + 1), 100_000).images).toHaveLength(
-      MAX_PAGE_IMAGE_TAGS,
-    );
   });
+
+  it.each([MAX_PAGE_IMAGE_TAGS, MAX_PAGE_IMAGE_TAGS + 1])(
+    "keeps the text and at most the guarded number of images of a page with %i tags",
+    (count) => {
+      const images = Array.from({ length: count }, (_, index) => `<img src="/i${index}.jpg">`);
+
+      const page = extractReadablePage(`<p>${images.join("")}Text</p>`, 100_000);
+
+      expect(page.images).toHaveLength(MAX_PAGE_IMAGE_TAGS);
+      expect(page.text).toBe("Text");
+    },
+  );
 
   it("gives a fetched page the positions of its images within the stored text", () => {
     const html = '<p>First paragraph.</p><img src="/a.jpg" alt="IMG_9"><p>Second paragraph.</p>';

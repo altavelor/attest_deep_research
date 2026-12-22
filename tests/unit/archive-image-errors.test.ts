@@ -394,13 +394,13 @@ describe("epub image extraction rejects unusable packages", () => {
 describe("the per-document guard on image references", () => {
   const limit = IMAGE_EXTRACTION_LIMITS.maxRefsPerDocument;
 
-  it("keeps up to the limit of archive entries and no more", () => {
+  it.each([limit, limit + 1])("lists no more than the limit of %i archive entries", (count) => {
     const archive = { bytes: () => pngBytes } as unknown as ZipArchive;
-    const placements = (count: number) =>
-      Array.from({ length: count }, (_, index) => ({ entry: `word/media/i${index}.png` }));
+    const placements = Array.from({ length: count }, (_, index) => ({
+      entry: `word/media/i${index}.png`,
+    }));
 
-    expect(collectArchiveImages(archive, placements(limit), true)).toHaveLength(limit);
-    expect(collectArchiveImages(archive, placements(limit + 1), true)).toHaveLength(limit);
+    expect(collectArchiveImages(archive, placements, true)).toHaveLength(limit);
   });
 
   it("keeps up to the limit of FB2 binaries and no more", () => {
