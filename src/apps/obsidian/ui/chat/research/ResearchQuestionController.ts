@@ -256,8 +256,9 @@ export class ResearchQuestionController {
     const sessionId = this.options.getSessionId();
     if (this.isRunning()) return;
     checkPlanReplacementAdmission(research, label, this.options.getResearchState(sessionId));
+    const model = this.options.getModelInputValue();
     if (this.hasPendingFiles(sessionId) && !(await this.awaitFiles(sessionId))) return;
-    await this.runQuestion(sessionId, label, this.options.getModelInputValue(), {
+    await this.runQuestion(sessionId, label, model, {
       appendQuestion: true,
       chatHistory: this.options.getMessages(sessionId),
       activeFilePath: undefined,
@@ -278,17 +279,14 @@ export class ResearchQuestionController {
     if (this.isRunning()) return { started: false, reason: null };
     const unavailable = this.options.getSearchUnavailableMessage();
     if (unavailable !== null) return { started: false, reason: unavailable };
+    const model = this.options.getModelInputValue();
     if (this.hasPendingFiles(sessionId) && !(await this.awaitFiles(sessionId))) {
       return { started: false, reason: null };
     }
-    return this.runCapturedQuestion(
-      sessionId,
-      text,
-      this.options.getModelInputValue(),
-      undefined,
-      false,
-      { thinking: true, clarificationReply: reply },
-    );
+    return this.runCapturedQuestion(sessionId, text, model, undefined, false, {
+      thinking: true,
+      clarificationReply: reply,
+    });
   }
 
   stopRunningQuestion(): void {

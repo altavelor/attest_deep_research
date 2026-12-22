@@ -288,6 +288,55 @@ describe("ResearchQuestionController submission", () => {
   });
 });
 
+describe("ResearchQuestionController card turns waiting for files", () => {
+  it("sends a clarification reply and a research card turn with the model chosen at the press", async () => {
+    let model = "model-of-chat-a";
+    let copied!: () => void;
+    let copying: Promise<void> | undefined;
+    const sent: string[] = [];
+    const harness = createHarness({
+      settleContextPaths: () => copying,
+      getModelInputValue: () => model,
+      isRunning: () => false,
+      updateChatModel: async (_sessionId, next) => {
+        sent.push(next);
+      },
+    });
+    const hold = () => {
+      model = "model-of-chat-a";
+      copying = new Promise<void>((resolve) => {
+        copied = () => {
+          copying = undefined;
+          resolve();
+        };
+      });
+    };
+    const release = () => {
+      model = "model-of-chat-b";
+      copied();
+    };
+
+    hold();
+    const reply = harness.controller.submitClarificationReply("Answers", {
+      answers: {},
+      skipped: true,
+    });
+    release();
+    await reply;
+    hold();
+    const turn = harness.controller.submitResearchTurn(
+      { type: "start", preset: "conservative" } as never,
+      "Start",
+    );
+    expect(harness.requests).toHaveLength(1);
+    release();
+    await turn;
+
+    expect(harness.requests).toHaveLength(2);
+    expect(sent).toEqual(["model-of-chat-a", "model-of-chat-a"]);
+  });
+});
+
 describe("ResearchQuestionController compaction", () => {
   it("keeps a card reply linked to its card when automatic compaction fires", async () => {
     installObsidianDomHelpers();
