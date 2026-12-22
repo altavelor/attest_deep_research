@@ -14,11 +14,17 @@ import type {
   TableArtifact,
   TimelineArtifact,
 } from "./blockTypes";
-import { isChatImageId, isImageCrop, type ImageCrop } from "./imageCropRules";
+import {
+  ATTACHMENT_SOURCE_URL,
+  isChatImageId,
+  isImageCrop,
+  type ImageCrop,
+} from "./imageCropRules";
 import { isPublicHttpsUrl, isSafeVaultImagePath, validateImageUrl } from "./imagePolicy";
 
 export { ARTIFACT_LIMITS };
 export {
+  ATTACHMENT_SOURCE_URL,
   isChatImageId,
   isImageCrop,
   MAX_CHAT_IMAGE_ID_CHARS,
@@ -116,7 +122,8 @@ export function isAnswerImage(value: unknown): value is AnswerImage {
     (value.crop === undefined || isImageCrop(value.crop)) &&
     (value.chatImage === undefined || isChatImageId(value.chatImage)) &&
     isBoundedString(value.sourceUrl, ARTIFACT_LIMITS.urlLength) &&
-    isSafeSourceUrl(value.sourceUrl, hasVaultSource) &&
+    (isSafeSourceUrl(value.sourceUrl, hasVaultSource) ||
+      (value.sourceUrl === ATTACHMENT_SOURCE_URL && value.chatImage !== undefined)) &&
     isBoundedString(value.sourceLabel, ARTIFACT_LIMITS.titleLength) &&
     isOptionalBoundedString(value.licenceName, ARTIFACT_LIMITS.labelLength) &&
     (value.licenceUrl === undefined || isPublicHttpsUrl(value.licenceUrl)) &&

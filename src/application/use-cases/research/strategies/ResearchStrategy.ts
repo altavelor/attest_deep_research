@@ -39,6 +39,7 @@ import { VaultResearchPipeline } from "../VaultResearchPipeline";
 import { WebResearchPipeline } from "../WebResearchPipeline";
 import { ThinkingResearchFailure } from "../ThinkingResearchRunner";
 import type { AnswerTranslate } from "../pseudoToolCallCleanup";
+import type { UserImage } from "./attachedImages";
 
 export interface ResearchStrategyDeps {
   chatModel: ChatModelProvider;
@@ -99,6 +100,8 @@ export interface ResearchExecutionContext {
   policy: ResearchExecutionPolicy;
   retrieval: ResearchModeRetrievalParameters;
   indexDescription?: IndexDescriptionPromptContext;
+
+  userImages?: readonly UserImage[];
 
   executionStrategy?: ResearchExecutionStrategy;
 

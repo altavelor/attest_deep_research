@@ -4,6 +4,7 @@ import { pictureLimitFor } from "@core/media";
 import type { FigureResolver } from "@core/research/deepResearch";
 import type { ResearchPreset } from "@core/research/deepResearch";
 import type { ResearchStrategyDeps } from "./ResearchStrategy";
+import { attachmentPictureLoader } from "./attachedImages";
 
 export const NO_PICTURES_IN_VIEW =
   "No picture is in view in this request: write no crop for any figure; an image is placed whole.";
@@ -17,17 +18,26 @@ export interface RunPictures {
 export function createRunPictures(
   level: ResearchPreset,
   services: PictureServices | undefined,
+  chatImages?: ResearchStrategyDeps["chatImages"],
 ): RunPictures | undefined {
   if (!services) return undefined;
   const queue = new ImageDeliveryQueue(pictureLimitFor(level));
-  return { queue, images: { ...services, queue } };
+  const loader = attachmentPictureLoader(services.loader, chatImages);
+  return { queue, images: { ...services, loader, queue } };
 }
 
-/** Resolves figure fences against the registry, dropping a crop the writer made without sight. */
-export function figureResolver(registry: FigureRegistry, blind: boolean): FigureResolver {
+/**
+ * Resolves figure fences against the registry, dropping a crop the writer made without sight of
+ * the picture; `inView` names the pictures that stay visible to every writer.
+ */
+export function figureResolver(
+  registry: FigureRegistry,
+  blind: boolean,
+  inView: ReadonlySet<string> = new Set(),
+): FigureResolver {
   return (request) => {
     const { crop: _crop, ...whole } = request;
-    return registry.figure(blind ? whole : request);
+    return registry.figure(blind && !inView.has(request.imageId) ? whole : request);
   };
 }
 

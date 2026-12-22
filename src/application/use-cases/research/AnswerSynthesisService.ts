@@ -1,7 +1,13 @@
 import { artifactCitationIds } from "@core/chat/artifactCitations";
 import { keepingPlacedMarkers } from "@core/research/deepResearch";
 import { readInstantBlocks } from "./instantBlocks";
-import { ChatModelProvider, ChatRequest, ModelRoundProvider, ModelRoundResult } from "@core/agent";
+import {
+  ChatImagePart,
+  ChatModelProvider,
+  ChatRequest,
+  ModelRoundProvider,
+  ModelRoundResult,
+} from "@core/agent";
 import { ResearchAnswer } from "@core/answer";
 import type { ConversationRegistryPromptView } from "@core/chat/sourceRegistry";
 import { instantSystemParts, snapshotInstantPrompt } from "./instantPromptSnapshot";
@@ -69,6 +75,7 @@ export interface AnswerSynthesisServiceOptions {
 export interface AnswerSynthesisInput {
   question: string;
   chatHistory?: ResearchChatHistoryMessage[];
+  userImages?: readonly ChatImagePart[];
   evidence: RetrievedChunk[];
   explicitEvidence?: RetrievedChunk[];
   attachedFiles?: AttachedFileManifestEntry[];
@@ -134,6 +141,7 @@ export class AnswerSynthesisService {
     const promptOptions: BuildResearchPromptOptions = {
       question: input.question,
       chatHistory: input.chatHistory,
+      ...(input.userImages ? { userImages: input.userImages } : {}),
       evidence: input.evidence,
       explicitEvidence: input.explicitEvidence,
       attachedFiles: input.attachedFiles,
@@ -161,7 +169,11 @@ export class AnswerSynthesisService {
         role: "system" as const,
         content: joinPromptParts(systemParts, "\n\n").text,
       },
-      { role: "user" as const, content: prompt },
+      {
+        role: "user" as const,
+        content: prompt,
+        ...(input.userImages ? { images: [...input.userImages] } : {}),
+      },
     ];
     if (input.contextDiagnostics) {
       input.contextDiagnostics.prompt = snapshotInstantPrompt(promptOptions, systemParts, prompt);
@@ -414,6 +426,7 @@ export class AnswerSynthesisService {
     }
 
     const estimatedTokens = estimateResearchRequestTokens({
+      ...(input.userImages ? { userImages: input.userImages } : {}),
       question: input.question,
       chatHistory: input.chatHistory,
       evidence: input.evidence,

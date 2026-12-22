@@ -54,6 +54,8 @@ export interface ChatComposerRefs {
   formEl: HTMLFormElement;
   statusLine: RunStatusLine;
   modelRowSpacerEl: HTMLElement;
+  panelEl: HTMLElement;
+  imagesEl: HTMLElement;
   textareaEl: HTMLTextAreaElement;
   submitButtonEl: HTMLButtonElement;
   attachedContextEl: HTMLElement;
@@ -144,6 +146,7 @@ export function renderChatComposer(
     },
   });
   contextModeDropdown.el.parentElement?.toggleClass("is-hidden", true);
+  const imagesEl = composerPanelEl.createDiv({ cls: "attest-chat__images" });
 
   const textareaEl = composerPanelEl.createEl("textarea", {
     cls: "attest-chat__input",
@@ -366,6 +369,8 @@ export function renderChatComposer(
     formEl,
     statusLine: createRunStatusLine(composerPanelEl),
     modelRowSpacerEl,
+    panelEl: composerPanelEl,
+    imagesEl,
     textareaEl,
     submitButtonEl,
     attachedContextEl,

@@ -1,10 +1,10 @@
-import { AnswerImage, ARTIFACT_LIMITS } from "./artifacts";
+import { AnswerImage, ARTIFACT_LIMITS, ATTACHMENT_SOURCE_URL, isChatImageId } from "./artifacts";
 import type { ImageDescriptionSource } from "./imageDescriptionTypes";
 import { EligibleImageFormat, isSafeVaultImagePath, validateImageUrl } from "./imagePolicy";
 import type { ImagePosition } from "./imageRange";
 import { isPageRenderSource, type PageRenderSource } from "./pageLocator";
 
-export type ImageCandidateOrigin = "provider" | "page" | "document";
+export type ImageCandidateOrigin = "provider" | "page" | "document" | "attachment";
 
 export interface ImageCandidate {
   id: string;
@@ -13,6 +13,7 @@ export interface ImageCandidate {
   thumbnailUrl?: string;
   fullUrl?: string;
   vaultSource?: { documentPath: string; locator: string; contentHash?: string };
+  chatImage?: string;
   /** A page of a web PDF, drawn again from the downloaded file when it is needed. */
   pageRender?: PageRenderSource;
   alt: string;
@@ -40,7 +41,7 @@ export function clampText(value: string | undefined, maxLength: number): string 
 /**
  * Converts a candidate into the persisted answer image, dropping anything the
  * artifact contract forbids. Returns undefined when the candidate has no hotlinkable URL,
- * contained vault source or web PDF page to draw.
+ * contained vault source, stored picture or web PDF page to draw.
  */
 export function toAnswerImage(candidate: ImageCandidate): AnswerImage | undefined {
   const thumbnailUrl = safeUrl(candidate.thumbnailUrl);
@@ -56,9 +57,13 @@ export function toAnswerImage(candidate: ImageCandidate): AnswerImage | undefine
         }
       : undefined;
   const pageRender = isPageRenderSource(candidate.pageRender) ? candidate.pageRender : undefined;
-  if (!thumbnailUrl && !fullUrl && !vaultSource && !pageRender) return undefined;
+  const chatImage = isChatImageId(candidate.chatImage) ? candidate.chatImage : undefined;
+  if (!thumbnailUrl && !fullUrl && !vaultSource && !pageRender && !chatImage) return undefined;
 
-  const sourceUrl = safeUrlOrVaultLink(candidate.sourceUrl, vaultSource?.documentPath);
+  const sourceUrl =
+    chatImage && candidate.sourceUrl === ATTACHMENT_SOURCE_URL
+      ? ATTACHMENT_SOURCE_URL
+      : safeUrlOrVaultLink(candidate.sourceUrl, vaultSource?.documentPath);
   if (!sourceUrl) return undefined;
 
   return {
@@ -66,6 +71,7 @@ export function toAnswerImage(candidate: ImageCandidate): AnswerImage | undefine
     ...(thumbnailUrl ? { thumbnailUrl } : {}),
     ...(fullUrl ? { fullUrl } : {}),
     ...(vaultSource ? { vaultSource } : {}),
+    ...(chatImage ? { chatImage } : {}),
     alt: clampText(candidate.alt, ARTIFACT_LIMITS.altLength) ?? "",
     ...(clampText(candidate.caption, ARTIFACT_LIMITS.captionLength)
       ? { caption: clampText(candidate.caption, ARTIFACT_LIMITS.captionLength)! }

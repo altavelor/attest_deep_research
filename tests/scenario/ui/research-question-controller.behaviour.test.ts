@@ -9,6 +9,7 @@ import type { ChatRunRequest, ChatRunStartResult } from "@application/use-cases/
 import type { ResearchService } from "@application/use-cases/research";
 import type { ChatDisplayMessage } from "@core/conversation";
 import { createTranslator } from "@adapters/i18n";
+import { estimateResearchRequestTokens, IMAGE_TOKEN_ESTIMATE } from "@core/research";
 import { chatHistoryForPrompt, shouldCompactForContext } from "@application/use-cases/chat";
 import { clarificationAllowed } from "@application/use-cases/research/clarificationTool";
 import { renderClarificationCard } from "@apps/obsidian/ui/chat/clarificationCard";
@@ -285,6 +286,86 @@ describe("ResearchQuestionController submission", () => {
       contextPaths: ["attest-file:one/a.md"],
     });
     expect(clearContextPaths).toHaveBeenNthCalledWith(1, "session-1", ["attest-file:one/a.md"]);
+  });
+});
+
+describe("ResearchQuestionController pictures", () => {
+  it("sends the composer's pictures, counts them, keeps a question's own on edit and refuses a blind model", async () => {
+    const picture = (id: string) => ({
+      id,
+      chatImage: id,
+      mimeType: "image/png" as const,
+      width: 4,
+      height: 3,
+      bytes: 9,
+    });
+    const messages: ChatDisplayMessage[] = [
+      { role: "user", content: "Old", createdAt: "t", attachments: [picture("kept")] },
+    ];
+    let pending = [picture("new")];
+    const textOnly = estimateResearchRequestTokens({
+      question: "Question?",
+      chatHistory: chatHistoryForPrompt(messages),
+      evidence: [],
+      maxEvidenceItems: 0,
+    });
+    let limit: number | undefined = textOnly + IMAGE_TOKEN_ESTIMATE - 1;
+    let refusal: string | null = null;
+    const clearAttachments = vi.fn(() => {
+      pending = [];
+    });
+    const getImageRefusal = vi.fn(() => refusal);
+    const harness = createHarness({
+      isRunning: () => false,
+      getQuestionInput: () => "Question?",
+      getMessages: () => messages,
+      getContextLimitTokens: () => limit,
+      getAttachments: () => pending,
+      clearAttachments,
+      getImageRefusal,
+    });
+    const sent = () => harness.requests.map((request) => request.attachments);
+
+    await harness.controller.submitQuestion();
+    expect(sent()).toEqual([]);
+    limit = textOnly + IMAGE_TOKEN_ESTIMATE;
+    await harness.controller.submitQuestion();
+    expect(sent()).toEqual([[picture("new")]]);
+    expect(clearAttachments).toHaveBeenCalledExactlyOnceWith("session-1", [picture("new")]);
+
+    limit = undefined;
+    pending = [picture("next")];
+    await harness.controller.submitEditedQuestion(0, "In place");
+    messages.push({ role: "assistant", content: "A", createdAt: "t" });
+    await harness.controller.submitEditedQuestion(0, "Again");
+    expect(sent().slice(1)).toEqual([[picture("kept")], [picture("kept")]]);
+    expect(clearAttachments).toHaveBeenCalledOnce();
+
+    await harness.controller.submitClarificationReply("Yes", {
+      cardId: "c",
+      skipped: true,
+    } as never);
+    expect(sent()[3]).toEqual([picture("next")]);
+    expect(getImageRefusal).toHaveBeenLastCalledWith("model-id", "thinking");
+
+    pending = [picture("waiting")];
+    await harness.controller.submitResearchTurn(
+      { type: "start", preset: "conservative" } as never,
+      "Start",
+    );
+    expect([sent().length, sent()[4], pending]).toEqual([5, undefined, [picture("waiting")]]);
+
+    pending = [picture("late")];
+    getImageRefusal.mockReturnValueOnce(null).mockReturnValueOnce("Refused at the send.");
+    await harness.controller.submitQuestion();
+    expect(harness.requests).toHaveLength(5);
+
+    refusal = "No pictures here.";
+    await harness.controller.submitEditedQuestion(0, "Blind edit");
+    await harness.controller.submitQuestion();
+    expect(harness.requests).toHaveLength(5);
+    expect(takeNotices().map((notice) => notice.message)).toContain("No pictures here.");
+    expect(pending).toEqual([picture("late")]);
   });
 });
 

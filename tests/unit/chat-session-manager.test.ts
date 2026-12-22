@@ -63,6 +63,7 @@ function chatImageStore(overrides: Partial<TestChatImages>): TestChatImages {
   return {
     save: vi.fn(async () => true),
     read: vi.fn(async () => undefined),
+    remove: vi.fn(async () => undefined),
     adopt: vi.fn(async () => undefined),
     delete: vi.fn(async () => undefined),
     size: vi.fn(async () => 0),
@@ -702,6 +703,24 @@ describe("chat session manager deletion guard", () => {
     const second = newSession(manager);
     expect(await manager.start(second.sessionId, request("Again?"))).toEqual({ started: true });
     expect(logError).toHaveBeenCalledWith(failure);
+
+    adoptFiles.mockRejectedValueOnce(failure);
+    const picture = {
+      id: "one",
+      chatImage: "one",
+      mimeType: "image/png" as const,
+      width: 1,
+      height: 1,
+      bytes: 1,
+    };
+    const pictured = newSession(manager);
+    expect(
+      await manager.start(pictured.sessionId, {
+        ...request("And the picture?"),
+        attachments: [picture],
+      }),
+    ).toEqual({ started: false, error: new AttachmentMoveError() });
+    expect(pictured).toMatchObject({ chatId: null, messages: [] });
 
     const withFile = { ...request("And the file?"), contextPaths: ["attest-file:one/a.md"] };
     const saved = (await repository.listChats()).length;

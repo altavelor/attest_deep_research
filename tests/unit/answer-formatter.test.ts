@@ -230,12 +230,20 @@ it("keeps vault paths with spaces and parentheses clickable in the bibliography"
           sourceLabel: "Tale.fb2",
           vaultSource: { documentPath: "attest-file:one/Tale.fb2", locator: "binary:a" },
         },
+        {
+          id: "img_2",
+          chatImage: "stored",
+          alt: "shot.png",
+          sourceUrl: "attachment",
+          sourceLabel: "shot.png",
+        },
       ],
     },
   ];
 
   const note = formatResearchAnswerNote(spaced);
   expect(note).toContain("| Figure | Tale.fb2 |");
+  expect(note).toContain("| shot.png | Attached image | — |");
   expect(note).toContain("(<Meeting Notes/2026 Q1 (draft).md#^ab12>)");
   expect(note).toContain("(<Library/Annual Report.pdf#page=7>)");
   expect(note).toContain("\n3. Report&#93;(x).pdf p. 2");

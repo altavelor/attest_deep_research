@@ -41,3 +41,5 @@ export function isChatImageId(value: unknown): value is string {
     CHAT_IMAGE_ID.test(value)
   );
 }
+
+export const ATTACHMENT_SOURCE_URL = "attachment";

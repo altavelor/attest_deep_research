@@ -324,6 +324,17 @@ describe("image handle capacity", () => {
     expect(artifacts.resolve("img_1")?.id).toBe("c1");
     expect(artifacts.resolve("img_2")?.id).toBe("c2");
     expect(artifacts.resolve("img_3")).toBeUndefined();
+
+    const attached = artifacts.registerAttachment({
+      id: "one",
+      chatImage: "one",
+      mimeType: "image/png",
+      width: 4,
+      height: 3,
+      bytes: 9,
+    });
+    artifacts.register(many(60, 200));
+    expect(artifacts.resolve(attached)?.id).toBe("attachment:one");
   });
 });
 

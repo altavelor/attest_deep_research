@@ -1,3 +1,4 @@
+import type { ChatAttachment } from "@core/chat/chatAttachment";
 import { RetrievalResult } from "./retrieval";
 import { RetrievalOptions, RetrievalQueryVariant } from "@core/retrieval";
 import { ResearchAnswer } from "@core/answer";
@@ -150,6 +151,8 @@ export interface ResearchRequest {
   searchMode?: ResearchSearchMode;
   mode?: ResearchMode;
   contextPaths?: string[];
+  attachments?: ChatAttachment[];
+  earlierAttachments?: ChatAttachment[];
   contextMode?: ContextMode;
   activeFilePath?: string;
   includeActiveFile?: boolean;

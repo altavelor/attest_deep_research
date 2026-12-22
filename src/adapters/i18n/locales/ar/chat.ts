@@ -325,7 +325,6 @@ export const chat: EnChatMessages = {
   "chat.files.remove": "إزالة {name}",
   "chat.files.empty": "لا توجد ملفات من هذا الحاسوب بعد.",
   "chat.files.notAdded": "لم يُضف: {reason}",
-  "chat.files.imagesUnsupported": "لا يمكن إضافة الصور بعد.",
   "chat.files.folderRefused": "لا يمكن إضافة المجلدات. اختر ملفات بدلاً من ذلك.",
   "chat.files.unsupported": "نوع الملف هذا غير مدعوم.",
   "chat.files.tooLarge": "الملف أكبر من {size}.",
@@ -338,6 +337,15 @@ export const chat: EnChatMessages = {
   "chat.files.moreRefused": "لم تُضف ملفات أخرى: {count}.",
   "chat.attachments.moveFailed":
     "تعذّر نقل الملفات المرفقة إلى هذه المحادثة، لذا لم يُرسل السؤال. حاول مرة أخرى.",
+  "chat.attachments.needVision":
+    "النموذج المحدد لا يستطيع رؤية الصور. اختر نموذجًا يدعم الرؤية لإرفاقها.",
+  "chat.attachments.deepResearch": "لا يمكن إرفاق الصور في البحث المعمّق.",
+  "chat.attachments.tooMany": "يقبل السؤال {count} صور على الأكثر.",
+  "chat.attachments.notImage": "هذا الملف ليس صورة مدعومة.",
+  "chat.attachments.unusable": "تعذر تجهيز الصورة للنموذج: إنها تالفة أو كبيرة جدًا.",
+  "chat.attachments.quota":
+    "لم تُحفظ الصورة: مخزن صور هذه المحادثة ممتلئ أو لا يمكن الكتابة فيه. حذف المحادثات القديمة يوفر مساحة.",
+  "chat.attachments.attached": "صورة مرفقة",
   "chat.contextPicker.filter": "تصفية المستندات",
   "chat.contextPicker.attach": "إرفاق",
   "chat.contextPicker.collapse": "طي {name}",

@@ -1,4 +1,5 @@
 import type { ImageWireType } from "@core/agent";
+import type { ChatAttachment } from "@core/chat/chatAttachment";
 import type {
   AnswerArtifact,
   AnswerImage,
@@ -50,6 +51,8 @@ export interface ArtifactSnapshotProvider {
 
 export interface FigureRegistry extends ArtifactSnapshotProvider {
   figure(request: FigureRequest): AnswerImage | undefined;
+  /** Registers a picture the user attached and returns its handle, or an empty string. */
+  registerAttachment(attachment: ChatAttachment): string;
   /** The web PDF page a handle stands for, or undefined for any other handle. */
   pageRenderCandidate(handle: string): { source: PdfPageSource; page: number } | undefined;
   /** Records the stored picture of a page handle, which `figure` then places. */

@@ -15,7 +15,7 @@ export interface DiskFiles {
   dispose(): void;
 }
 
-const ACCEPTED_EXTENSIONS = ".md,.pdf,.txt,.docx,.epub,.fb2";
+const ACCEPTED_EXTENSIONS = ".md,.pdf,.txt,.docx,.epub,.fb2,.png,.jpg,.jpeg,.gif,.webp,.avif";
 const IMAGE_NAME = /\.(png|jpe?g|webp|gif|bmp|heic|heif|avif|svg|tiff?)$/i;
 
 /** Tells an image chosen in the window from a document. */
@@ -148,7 +148,7 @@ export function renderDiskFiles(container: HTMLElement, options: DiskFilesOption
 }
 
 /** The files of a drop; a folder is told apart from a file and left out. */
-function droppedFiles(transfer: DataTransfer | null): { files: File[]; hasFolder: boolean } {
+export function droppedFiles(transfer: DataTransfer | null): { files: File[]; hasFolder: boolean } {
   const items = Array.from(transfer?.items ?? []).filter((item) => item.kind === "file");
   if (items.length === 0) return { files: Array.from(transfer?.files ?? []), hasFolder: false };
   const files: File[] = [];

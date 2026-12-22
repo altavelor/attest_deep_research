@@ -479,6 +479,7 @@ export class ChatSessionManager {
           request.contextPaths,
           request.clarificationReply,
           request.research !== undefined,
+          request.attachments,
         )
       : state.messages;
     const messages = startAssistantProgress(
@@ -493,7 +494,7 @@ export class ChatSessionManager {
       ensureBaseline(state, state.chatSettings, at);
     }
 
-    const needsFiles = requiresStoredFiles(request.contextPaths);
+    const needsFiles = requiresStoredFiles(request.contextPaths, request.attachments);
     try {
       const chatId = needsFiles ? await this.moveRequestFiles(state) : state.chatId;
       if (!needsFiles || !this.disposed) {

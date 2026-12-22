@@ -40,6 +40,7 @@ const DELIMITED_TAGS = [
   "explicit-evidence",
   "attached-files",
   "conversation-registry",
+  "attached-images",
 ] as const;
 
 /**

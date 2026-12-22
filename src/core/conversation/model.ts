@@ -1,3 +1,4 @@
+import type { ChatAttachment } from "@core/chat/chatAttachment";
 import { RetrievedChunk } from "@core/model/source";
 import { ContextDiagnostics } from "@core/diagnostics";
 import { ClarificationReply, ResearchAnswer } from "@core/answer";
@@ -19,6 +20,7 @@ export interface ChatDisplayMessage {
   createdAt: string;
 
   contextPaths?: string[];
+  attachments?: ChatAttachment[];
   modelName?: string;
   compacted?: boolean;
   compactSummary?: ConversationCompactionSummary;

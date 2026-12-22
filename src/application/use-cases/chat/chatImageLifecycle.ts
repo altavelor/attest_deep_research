@@ -16,9 +16,15 @@ export class AttachmentMoveError extends Error {
   }
 }
 
-/** Tells whether a run of these paths reads stored files and so must not start without them. */
-export function requiresStoredFiles(contextPaths: readonly string[]): boolean {
-  return contextPaths.some(isAttachedFilePath);
+/**
+ * Tells whether a run of these paths and pictures reads stored files and so must not start
+ * without them.
+ */
+export function requiresStoredFiles(
+  contextPaths: readonly string[],
+  attachments: readonly unknown[] = [],
+): boolean {
+  return attachments.length > 0 || contextPaths.some(isAttachedFilePath);
 }
 
 /** The owner of a session's pictures and files: its chat once it has an id, else the session. */

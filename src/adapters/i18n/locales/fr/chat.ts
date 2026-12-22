@@ -343,7 +343,6 @@ export const chat: EnChatMessages = {
   "chat.files.remove": "Retirer {name}",
   "chat.files.empty": "Aucun fichier de cet ordinateur pour l'instant.",
   "chat.files.notAdded": "Non ajouté : {reason}",
-  "chat.files.imagesUnsupported": "Les images ne peuvent pas encore être ajoutées.",
   "chat.files.folderRefused": "Les dossiers ne peuvent pas être ajoutés. Choisissez des fichiers.",
   "chat.files.unsupported": "Ce type de fichier n'est pas pris en charge.",
   "chat.files.tooLarge": "Le fichier dépasse {size}.",
@@ -357,6 +356,16 @@ export const chat: EnChatMessages = {
   "chat.files.moreRefused": "{count} autres fichiers n'ont pas été ajoutés.",
   "chat.attachments.moveFailed":
     "Les fichiers joints n'ont pas pu être déplacés dans ce chat, la question n'a donc pas été envoyée. Réessayez.",
+  "chat.attachments.needVision":
+    "Le modèle sélectionné ne voit pas les images. Choisissez un modèle doté de la vision pour les joindre.",
+  "chat.attachments.deepResearch": "Impossible de joindre des images en Recherche approfondie.",
+  "chat.attachments.tooMany": "Une question accepte au plus {count} images.",
+  "chat.attachments.notImage": "Ce fichier n'est pas une image prise en charge.",
+  "chat.attachments.unusable":
+    "L'image n'a pas pu être préparée pour le modèle : elle est endommagée ou trop grande.",
+  "chat.attachments.quota":
+    "L'image n'a pas été enregistrée : le stockage d'images de cette conversation est plein ou inaccessible en écriture. Supprimer d'anciennes conversations libère de la place.",
+  "chat.attachments.attached": "Image jointe",
   "chat.contextPicker.filter": "Filtrer les documents",
   "chat.contextPicker.attach": "Joindre",
   "chat.contextPicker.collapse": "Replier {name}",

@@ -12,6 +12,7 @@ import type { TextDirection } from "@core/i18n";
 import { AddToRequestModal, type AddToRequestResult } from "./AddToRequestModal";
 import { AttachedFilesController } from "./AttachedFilesController";
 import { isContextDocumentPath } from "./attachmentPaths";
+import type { RequestImages } from "../attachments/RequestImages";
 
 export interface RequestAttachmentsContext {
   app: App;
@@ -19,6 +20,7 @@ export interface RequestAttachmentsContext {
   getDirection(): TextDirection;
   isMobile: boolean;
   store: AttachedFileStore | undefined;
+  images?: RequestImages;
   sessions: ChatSessionManager;
   /** Redraws the chips of a session if it is displayed, and saves its chat. */
   onChanged(sessionId: string): void;
@@ -60,6 +62,9 @@ export class RequestAttachments {
     const stored = new Set(attached.filter(isAttachedFilePath));
     const controller = this.controller(sessionId);
     const refs = stored.size > 0 && controller ? await controller.refs() : [];
+    const imageRefusal = this.context.images
+      ? this.context.images.refusal(sessionId)
+      : t("chat.attachments.needVision");
     new AddToRequestModal(app, {
       files: app.vault
         .getFiles()
@@ -67,11 +72,19 @@ export class RequestAttachments {
         .sort((left, right) => left.path.localeCompare(right.path)),
       selectedPaths: attached.filter((path) => !isAttachedFilePath(path)),
       diskFiles: refs.filter((ref) => stored.has(attachedFilePath(ref))),
-      images: { allowed: false, reason: t("chat.files.imagesUnsupported") },
+      images: { allowed: imageRefusal === null, reason: imageRefusal ?? "" },
       t,
       getDirection: () => this.context.getDirection(),
       onSubmit: (result) => this.enqueue(sessionId, () => this.apply(sessionId, result)),
     }).open();
+  }
+
+  /** Attaches pictures and files handed to the composer by paste or drop. */
+  add(sessionId: string, images: readonly File[], files: readonly File[]): void {
+    this.enqueue(sessionId, async () => {
+      await this.addFiles(sessionId, files);
+      await this.context.images?.add(sessionId, images);
+    });
   }
 
   remove(sessionId: string, path: string): void {
@@ -100,9 +113,14 @@ export class RequestAttachments {
     );
     this.setAttached(sessionId, [...result.vaultPaths, ...kept]);
     await this.release(sessionId, result.dropDiskFiles);
+    await this.addFiles(sessionId, result.diskFiles);
+    await this.context.images?.add(sessionId, result.images);
+  }
+
+  private async addFiles(sessionId: string, files: readonly File[]): Promise<void> {
     const controller = this.controller(sessionId);
-    if (!controller || result.diskFiles.length === 0) return;
-    const { paths } = await controller.addFiles(result.diskFiles);
+    if (!controller || files.length === 0) return;
+    const { paths } = await controller.addFiles(files);
     if (!this.context.sessions.getSession(sessionId)) {
       for (const path of paths) await this.discard(controller, path);
       return;

@@ -86,6 +86,17 @@ export class FileChatImageStore implements ChatImageStore {
     });
   }
 
+  remove(owner: ChatImageOwner, id: string): Promise<void> {
+    return this.folders.serial(async () => {
+      if (!isChatImageId(id)) return;
+      for (const folder of this.folders.readFolders(owner)) {
+        for (const extension of TYPES_BY_EXTENSION.keys()) {
+          await this.options.fileSystem.removeReplaceable(`${folder}/${id}.${extension}`);
+        }
+      }
+    });
+  }
+
   /** Moves the pictures of a pending session to the chat it was bound to. */
   adopt(sessionId: string, chatId: string): Promise<void> {
     return this.folders.adopt(sessionId, chatId);
