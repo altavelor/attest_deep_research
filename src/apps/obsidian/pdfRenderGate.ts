@@ -11,6 +11,7 @@ export const RENDER_LIMITS = {
   cachedPages: 3,
   timedOutDocuments: 16,
   abandonedRenders: 3,
+  webDocuments: 2,
 } as const;
 
 /**

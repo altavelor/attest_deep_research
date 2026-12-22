@@ -213,6 +213,31 @@ describe("PdfPageRenderer", () => {
     expect(load).toHaveBeenCalledTimes(1);
   });
 
+  it("downloads no third web PDF while two web renders wait for the queue", async () => {
+    const load = vi.fn<PdfDocumentSource["load"]>(async () => ({
+      ok: true,
+      bytes: new Uint8Array([1]),
+    }));
+    const { renderer, gates } = setup({ loading: "gate" }, { load, dispose: vi.fn() });
+    const web = (name: string) => ({
+      kind: "web" as const,
+      url: `https://a.example/${name}.pdf`,
+      fileBytes: 1,
+    });
+
+    const renders = ["x", "y", "z"].map((name) => renderer.render(web(name), 1));
+    await settle();
+    expect(load).toHaveBeenCalledTimes(2);
+
+    gates[0]!(new Error("worker finished"));
+    await settle();
+    expect(load).toHaveBeenCalledTimes(3);
+    gates[1]!(new Error("worker finished"));
+    await settle();
+    gates[2]!(new Error("worker finished"));
+    await Promise.all(renders);
+  });
+
   it("keeps the renders of every renderer built for one plugin in one queue", async () => {
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));

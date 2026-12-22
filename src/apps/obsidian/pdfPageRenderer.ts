@@ -13,7 +13,7 @@ import {
   vaultFileFingerprint,
   WIRE_IMAGE_MAX_EDGE,
 } from "@core/media";
-import { scheduleTimeout } from "@shared";
+import { ConcurrencyLimiter, scheduleTimeout } from "@shared";
 import type { CompositionContext } from "./composition/CompositionContext";
 import { contextOf, createSurface, shrinkSurface, surfaceBlob } from "./imageCodec";
 import {
@@ -110,6 +110,7 @@ export class PdfPageRenderer implements PageRenderer {
   private readonly cache = new RenderedPages<RenderedPage>();
   private readonly gate: RenderGate;
   private readonly documents?: PdfDocumentSource;
+  private readonly webRenders = new ConcurrencyLimiter(RENDER_LIMITS.webDocuments);
   private generation = 0;
 
   constructor(
@@ -160,7 +161,10 @@ export class PdfPageRenderer implements PageRenderer {
     return run;
   }
 
-  /** Downloads a web PDF before joining the queue, so a slow host holds up no other render. */
+  /**
+   * Downloads a web PDF before joining the queue, so a slow host holds up no other render. Only a
+   * few web renders hold their document at once, however many wait for the queue.
+   */
   private async renderWeb(
     source: Extract<PdfPageSource, { kind: "web" }>,
     page: number,
@@ -174,13 +178,16 @@ export class PdfPageRenderer implements PageRenderer {
     if (known) return known;
     const generation = this.generation;
     try {
-      const bytes = await loadWebDocument(this.documents!, source, signal);
-      if ("ok" in bytes) return bytes;
-      return await this.queued(() =>
-        this.renderQueued(source, page, options, { bytes, generation }),
-      );
+      return await this.webRenders.run(async () => {
+        const bytes = await loadWebDocument(this.documents!, source, signal);
+        if ("ok" in bytes) return bytes;
+        return this.queued(() => this.renderQueued(source, page, options, { bytes, generation }));
+      }, signal);
     } catch {
-      return failure("page-render-failed", "The page could not be rendered.");
+      return failure(
+        "page-render-failed",
+        signal?.aborted ? CANCELLED : "The page could not be rendered.",
+      );
     }
   }
 

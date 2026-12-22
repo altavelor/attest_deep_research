@@ -321,8 +321,10 @@ describe("PDF page fetches", () => {
         yield { pageNumber: 1, text: "Annual report" };
       },
     };
-    const fetch = vi.fn<typeof globalThis.fetch>(
-      async () => new Response("%PDF-", { headers: { "content-type": "application/pdf" } }),
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input) =>
+      String(input).endsWith(".pdf")
+        ? new Response("%PDF-", { headers: { "content-type": "application/pdf" } })
+        : new Response("<p>Readable</p>", { headers: { "content-type": "text/html" } }),
     );
     const read = (host: number, signal?: AbortSignal) =>
       new DuckDuckGoSearchProvider({
@@ -337,6 +339,11 @@ describe("PDF page fetches", () => {
     const waiting = read(4, controller.signal);
     await settle();
     expect(gates).toHaveLength(2);
+    await expect(
+      new DuckDuckGoSearchProvider({ fetch, pdfReads, pageFetchIntervalMs: 0 }).fetchPage(
+        "https://html.example.com/a",
+      ),
+    ).resolves.toMatchObject({ ok: true });
     controller.abort();
     await expect(waiting).resolves.toMatchObject({
       ok: false,
