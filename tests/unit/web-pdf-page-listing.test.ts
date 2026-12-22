@@ -138,6 +138,13 @@ describe("web PDF page listing", () => {
       pagesWithoutPicture: [3, 4],
     });
     expect(renderer.render).not.toHaveBeenCalled();
+
+    const plain = setup();
+    const unshowable = { ...page(), url: "http://docs.example.com/report.pdf" };
+    expect(await listWebPdfPages(plain.deps, unshowable, { first: 2, last: 2 })).toEqual({
+      pagesWithoutPicture: [2],
+    });
+    expect(plain.renderer.render).not.toHaveBeenCalled();
   });
 });
 

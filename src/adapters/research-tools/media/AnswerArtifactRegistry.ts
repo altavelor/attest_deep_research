@@ -7,6 +7,7 @@ import {
   ImageCandidate,
   isAnswerArtifact,
   isChatImageId,
+  isPublicHttpsUrl,
   isSafeVaultImagePath,
   mentionableSource,
   pageCandidateId,
@@ -88,8 +89,8 @@ export class AnswerArtifactRegistry implements FigureRegistry {
 
   /**
    * Registers a rendered page of a web PDF as an image and returns its handle, or an empty string
-   * when the address or page is not one an answer may show or the registry is full of pinned
-   * handles. A page of a file whose length changed gets a new handle.
+   * when the address is not public HTTPS, the page number is invalid or the registry is full of
+   * pinned handles. A page of a file whose length changed gets a new handle.
    */
   registerWebPage(source: { url: string; fileBytes: number; title: string }, page: number): string {
     const { url, fileBytes, title } = source;
@@ -104,7 +105,7 @@ export class AnswerArtifactRegistry implements FigureRegistry {
       sourceUrl: url,
       sourceLabel: label,
     };
-    if (!toAnswerImage(candidate) || !mentionableSource(candidate)) return "";
+    if (!isPublicHttpsUrl(url) || !mentionableSource(candidate)) return "";
     const known = this.handleByCandidateId.get(candidate.id);
     if (known && this.candidates.get(known)?.pageRender?.fileBytes !== fileBytes) {
       this.handleByCandidateId.delete(candidate.id);

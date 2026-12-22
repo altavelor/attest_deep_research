@@ -273,6 +273,7 @@ describe("web page handles", () => {
       ["https://user:pw@docs.example.com/a.pdf", 1],
       ["file:///etc/a.pdf", 1],
       ["http://localhost/a.pdf", 1],
+      ["http://docs.example.com/a.pdf", 1],
       ["https://docs.example.com/a.pdf", 0],
     ] as const) {
       expect(artifacts.registerWebPage({ url, fileBytes: 5, title: "A" }, page)).toBe("");

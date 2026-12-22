@@ -7,6 +7,7 @@ import type {
 import { deliverPages, type ImageDeliveryQueue } from "@application/research";
 import {
   flagPages,
+  isPublicHttpsUrl,
   MAX_LISTED_PAGES,
   MAX_PAGE_HANDLES_PER_RUN,
   MAX_PICTURES_PER_CALL,
@@ -175,7 +176,8 @@ export async function listPdfPages(
 
 /**
  * Lists the flagged pages of a web PDF, from the page numbers `first` to `last` or all of them,
- * the way `listPdfPages` does for a vault PDF. A page whose record has no PDF facts adds nothing.
+ * the way `listPdfPages` does for a vault PDF. A page whose record has no PDF facts adds nothing,
+ * and a PDF that is not on public HTTPS gets page numbers only, as no answer may show its pages.
  */
 export async function listWebPdfPages(
   deps: PdfPageDeliveryDeps,
@@ -187,11 +189,12 @@ export async function listWebPdfPages(
   if (!pdf || signal?.aborted) return {};
   const { url, title } = page;
   const { fileBytes } = pdf;
+  const usable = isPublicHttpsUrl(url) ? deps : { ...deps, pictures: undefined };
   const flagged = pdf.flagged.filter(
     ({ page: number }) => !range || (number >= range.first && number <= range.last),
   );
   return listFlaggedPages(
-    deps,
+    usable,
     flagged,
     {
       source: { kind: "web", url, fileBytes },
