@@ -1,12 +1,17 @@
 import type { ChatWebPages, PageFetchProvider } from "@application/ports";
 import { validatePublicWebUrl } from "@application/sources";
-import { isBotCheckPage, pageFingerprint } from "@core/web";
+import { isBotCheckPage, pageFingerprint, PDF_RESPONSE_BYTES } from "@core/web";
 
 export async function refreshChatWebPage(
   pages: ChatWebPages,
   fetch: PageFetchProvider["fetchPage"],
   url: string,
-  options: { evidenceId: string; signal: AbortSignal; cited?: boolean },
+  options: {
+    evidenceId: string;
+    signal: AbortSignal;
+    cited?: boolean;
+    maxPdfResponseBytes?: number;
+  },
 ): Promise<boolean> {
   const { evidenceId, signal, cited } = options;
   const safe = validatePublicWebUrl(url);
@@ -19,6 +24,8 @@ export async function refreshChatWebPage(
     timeoutMs: 30_000,
     totalTimeoutMs: 60_000,
     maxResponseBytes: 16_777_216,
+    maxPdfResponseBytes: options.maxPdfResponseBytes ?? PDF_RESPONSE_BYTES,
+    ...(old?.pdf?.noText ? { acceptNoText: true } : {}),
     maxContentChars: pages.maxPageChars,
   });
   if (
@@ -47,6 +54,7 @@ export async function refreshChatWebPage(
       truncated: result.truncated || text.length < result.content.length,
       images: Array.isArray(result.pageImages) ? result.pageImages : undefined,
       links: result.pageLinks?.length ? result.pageLinks : undefined,
+      ...(result.pdf ? { pdf: result.pdf } : {}),
       status: "found",
       text,
     },

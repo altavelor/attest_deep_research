@@ -1,4 +1,6 @@
-export type PageSignReason = "garbled-text" | "text-gap" | "large-image";
+export const PAGE_SIGN_REASONS = ["garbled-text", "text-gap", "large-image"] as const;
+
+export type PageSignReason = (typeof PAGE_SIGN_REASONS)[number];
 
 export interface PageFacts {
   page: number;

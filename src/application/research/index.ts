@@ -7,3 +7,4 @@ export * from "./scriptArguments";
 export * from "./compositeRetriever";
 export * from "./ImageDeliveryQueue";
 export * from "./pageDelivery";
+export * from "./settlePageFigures";

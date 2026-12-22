@@ -1,6 +1,6 @@
 import { measureFolderSize } from "@adapters/indexing";
 import type { FileSystemPort } from "@application/ports";
-import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
+import { readPdfInfo, type ChatWebPageRecord } from "@core/chat/chatWebPage";
 import { ELIGIBLE_IMAGE_FORMATS, MAX_STORED_PAGE_IMAGES } from "@core/media/imagePolicy";
 import { readStoredImage } from "./chatWebPageImages";
 import { isRecord, resolveInsideVaultFolder, sha256Hex } from "@shared";
@@ -294,7 +294,9 @@ function parsePages(text: string, maxPageChars: number): PageManifest {
       (page.state === "indexed") !== page.chunks > 0
     )
       throw new Error("Invalid chat web page record.");
-    const { contentDigest, ...record } = page;
+    const { contentDigest, pdf: storedPdf, ...fields } = page;
+    const pdf = readPdfInfo(storedPdf);
+    const record = pdf ? { ...fields, pdf } : fields;
     if (contentDigest !== undefined) {
       if (!/^[0-9a-f]{64}$/u.test(contentDigest) || page.state === "failed") {
         throw new Error("Invalid chat web page digest.");

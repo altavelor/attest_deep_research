@@ -1,6 +1,11 @@
 import { loadPdfJs, TFile } from "obsidian";
 
-import type { PageRenderer, PageRenderResult, PdfPageSource } from "@application/ports";
+import type {
+  PageRenderer,
+  PageRenderResult,
+  PdfDocumentSource,
+  PdfPageSource,
+} from "@application/ports";
 import {
   fitPageToEdge,
   IMAGE_EXTRACTION_LIMITS,
@@ -8,18 +13,25 @@ import {
   vaultFileFingerprint,
   WIRE_IMAGE_MAX_EDGE,
 } from "@core/media";
-import { scheduleTimeout } from "@shared";
+import { ConcurrencyLimiter, scheduleTimeout } from "@shared";
 import type { CompositionContext } from "./composition/CompositionContext";
 import { contextOf, createSurface, shrinkSurface, surfaceBlob } from "./imageCodec";
+import {
+  isDrawableWebPage,
+  loadWebDocument,
+  RENDER_LIMITS,
+  RenderGate,
+  RenderedPages,
+  renderFailure as failure,
+  webIdentity,
+} from "./pdfRenderGate";
 
 export const PDF_RENDER_LIMITS = {
   desktopFileBytes: 32 * 1024 * 1024,
   mobileFileBytes: 16 * 1024 * 1024,
-  cachedPages: 3,
   jpegQuality: 0.85,
   timeoutMs: 30_000,
-  timedOutDocuments: 16,
-  abandonedRenders: 3,
+  ...RENDER_LIMITS,
 } as const;
 
 export interface PdfRenderPage {
@@ -68,17 +80,14 @@ export interface PdfRenderRuntime {
 
 type RenderedPage = Extract<PageRenderResult, { ok: true }>;
 
-function failure(
-  code: Extract<PageRenderResult, { ok: false }>["code"],
-  message: string,
-): PageRenderResult {
-  return { ok: false, code, message };
-}
-
 const CANCELLED = "Rendering the page was cancelled.";
 const TIMED_OUT = "The page took too long to render.";
 const REFUSED_AFTER_TIMEOUT = "This PDF took too long to render earlier, so it is not drawn again.";
 const REFUSED_WHILE_BUSY = "Earlier renders are still being stopped; try again later.";
+
+function pageKey(identity: string, page: number, maxEdge: number | undefined): string {
+  return `${identity}|${page}|${Math.floor(maxEdge ?? WIRE_IMAGE_MAX_EDGE)}`;
+}
 
 async function quietly(action: () => unknown): Promise<void> {
   try {
@@ -89,94 +98,146 @@ async function quietly(action: () => unknown): Promise<void> {
 }
 
 /**
- * Draws pages of vault PDFs one at a time through pdf.js, so a run holds one document in memory.
- * It refuses a file that changed since the page was listed, bounds the picture by the pixel limit
- * and the render by a deadline, keeps the last few pages and frees the canvas and document on
- * every path. A document whose render hit the deadline is remembered, and while several abandoned
- * renders are still running new ones are refused, so a hostile file cannot pile up busy workers.
+ * Draws pages of PDFs one at a time through pdf.js, so a run holds one document in memory. A vault
+ * file is read from the vault and refused when it changed since the page was listed; a web PDF
+ * comes from the document source of the run. It bounds the picture by the pixel limit and the
+ * render by a deadline, keeps the last few pages and frees the canvas and document on every path.
+ * A document whose render hit the deadline is remembered, and while several abandoned renders are
+ * still running new ones are refused, so a hostile file cannot pile up busy workers. Renderers
+ * that share a gate share that queue and those limits.
  */
 export class PdfPageRenderer implements PageRenderer {
-  private tail: Promise<unknown> = Promise.resolve();
-  private readonly cache = new Map<string, RenderedPage>();
-  private readonly timedOut = new Set<string>();
-  private abandoned = 0;
+  private readonly cache = new RenderedPages<RenderedPage>();
+  private readonly gate: RenderGate;
+  private readonly documents?: PdfDocumentSource;
+  private readonly webRenders = new ConcurrencyLimiter(RENDER_LIMITS.webDocuments);
+  private generation = 0;
 
-  constructor(private readonly runtime: PdfRenderRuntime) {}
+  constructor(
+    private readonly runtime: PdfRenderRuntime,
+    options: { documents?: PdfDocumentSource; gate?: RenderGate } = {},
+  ) {
+    this.gate = options.gate ?? new RenderGate();
+    this.documents = options.documents;
+  }
 
   render(
     source: PdfPageSource,
     page: number,
     options: { maxEdge?: number; signal?: AbortSignal } = {},
   ): Promise<PageRenderResult> {
-    if (source.kind !== "vault") {
+    if (source.kind === "web" && !this.documents) {
       return Promise.resolve(failure("page-render-failed", "Only vault PDFs can be rendered."));
     }
-    if (!isSafeVaultImagePath(source.path) || !/\.pdf$/i.test(source.path)) {
+    if (
+      source.kind === "vault" &&
+      (!isSafeVaultImagePath(source.path) || !/\.pdf$/i.test(source.path))
+    ) {
       return Promise.resolve(failure("page-render-failed", "The file is not a PDF in the vault."));
     }
     if (!Number.isInteger(page) || page < 1) {
       return Promise.resolve(failure("page-out-of-range", "The PDF has no such page."));
     }
-    const run = this.tail.then(() => this.renderQueued(source, page, options));
-    this.tail = run.then(
+    if (source.kind === "web") {
+      return isDrawableWebPage(source, page)
+        ? this.renderWeb(source, page, options)
+        : Promise.resolve(failure("page-render-failed", "The address is not a web PDF."));
+    }
+    return this.queued(() => this.renderQueued(source, page, options));
+  }
+
+  release(): void {
+    this.generation += 1;
+    this.cache.clear();
+    this.documents?.dispose();
+  }
+
+  private queued(work: () => Promise<PageRenderResult>): Promise<PageRenderResult> {
+    const run = this.gate.tail.then(work);
+    this.gate.tail = run.then(
       () => undefined,
       () => undefined,
     );
     return run;
   }
 
-  release(): void {
-    this.cache.clear();
-  }
-
-  private async renderQueued(
-    source: Extract<PdfPageSource, { kind: "vault" }>,
+  /**
+   * Downloads a web PDF before joining the queue, so a slow host holds up no other render. Only a
+   * few web renders hold their document at once, however many wait for the queue.
+   */
+  private async renderWeb(
+    source: Extract<PdfPageSource, { kind: "web" }>,
     page: number,
     options: { maxEdge?: number; signal?: AbortSignal },
   ): Promise<PageRenderResult> {
     const { signal } = options;
     if (signal?.aborted) return failure("page-render-failed", CANCELLED);
+    const identity = webIdentity(source);
+    const known =
+      this.cache.get(pageKey(identity, page, options.maxEdge)) ?? this.refusal(identity);
+    if (known) return known;
+    const generation = this.generation;
     try {
-      const stat = this.runtime.stat(source.path);
-      if (!stat.ok) return failure("page-render-failed", stat.message);
-      if (source.contentHash !== undefined && source.contentHash !== stat.fingerprint) {
-        return failure("document-changed", "The PDF changed after its pages were listed.");
+      return await this.webRenders.run(async () => {
+        const bytes = await loadWebDocument(this.documents!, source, signal);
+        if ("ok" in bytes) return bytes;
+        return this.queued(() => this.renderQueued(source, page, options, { bytes, generation }));
+      }, signal);
+    } catch {
+      return failure(
+        "page-render-failed",
+        signal?.aborted ? CANCELLED : "The page could not be rendered.",
+      );
+    }
+  }
+
+  private refusal(identity: string): PageRenderResult | undefined {
+    if (this.gate.isBroken(identity)) {
+      return failure("page-render-failed", REFUSED_AFTER_TIMEOUT);
+    }
+    return this.gate.isBusy() ? failure("page-render-failed", REFUSED_WHILE_BUSY) : undefined;
+  }
+
+  private async renderQueued(
+    source: PdfPageSource,
+    page: number,
+    options: { maxEdge?: number; signal?: AbortSignal },
+    downloaded?: { bytes: Uint8Array; generation: number },
+  ): Promise<PageRenderResult> {
+    const { signal } = options;
+    if (signal?.aborted) return failure("page-render-failed", CANCELLED);
+    const generation = downloaded?.generation ?? this.generation;
+    try {
+      let identity: string;
+      let fingerprint = "";
+      if (source.kind === "vault") {
+        const stat = this.runtime.stat(source.path);
+        if (!stat.ok) return failure("page-render-failed", stat.message);
+        if (source.contentHash !== undefined && source.contentHash !== stat.fingerprint) {
+          return failure("document-changed", "The PDF changed after its pages were listed.");
+        }
+        fingerprint = stat.fingerprint;
+        identity = `${source.path}|${fingerprint}`;
+      } else {
+        identity = webIdentity(source);
       }
-      const maxEdge = Math.floor(options.maxEdge ?? WIRE_IMAGE_MAX_EDGE);
-      const key = `${source.path}|${stat.fingerprint}|${page}|${maxEdge}`;
-      const kept = this.cache.get(key);
-      if (kept) {
-        this.cache.delete(key);
-        this.cache.set(key, kept);
-        return kept;
+      const maxEdge = options.maxEdge ?? WIRE_IMAGE_MAX_EDGE;
+      const key = pageKey(identity, page, options.maxEdge);
+      const known = this.cache.get(key) ?? this.refusal(identity);
+      if (known) return known;
+      const read = downloaded
+        ? downloaded.bytes.slice().buffer
+        : source.kind === "vault"
+          ? await this.runtime.read(source.path, fingerprint)
+          : undefined;
+      if (read === undefined) {
+        return failure("document-changed", "The PDF changed while it was read.");
       }
-      const breaker = `${source.path}|${stat.fingerprint}`;
-      if (this.timedOut.has(breaker)) return failure("page-render-failed", REFUSED_AFTER_TIMEOUT);
-      if (this.abandoned >= PDF_RENDER_LIMITS.abandonedRenders) {
-        return failure("page-render-failed", REFUSED_WHILE_BUSY);
-      }
-      const holder = { data: await this.runtime.read(source.path, stat.fingerprint) };
-      if (!holder.data) return failure("document-changed", "The PDF changed while it was read.");
-      const drawn = await this.draw(holder, page, maxEdge, signal, breaker);
-      if (drawn.ok) this.remember(key, drawn);
+      const drawn = await this.draw({ data: read }, page, Math.floor(maxEdge), signal, identity);
+      if (drawn.ok && generation === this.generation) this.cache.set(key, drawn);
       return drawn;
     } catch {
       return failure("page-render-failed", "The page could not be rendered.");
-    }
-  }
-
-  private rememberTimeout(breaker: string): void {
-    this.timedOut.delete(breaker);
-    this.timedOut.add(breaker);
-    while (this.timedOut.size > PDF_RENDER_LIMITS.timedOutDocuments) {
-      this.timedOut.delete(this.timedOut.values().next().value!);
-    }
-  }
-
-  private remember(key: string, result: RenderedPage): void {
-    this.cache.set(key, result);
-    while (this.cache.size > PDF_RENDER_LIMITS.cachedPages) {
-      this.cache.delete(this.cache.keys().next().value!);
     }
   }
 
@@ -217,9 +278,9 @@ export class PdfPageRenderer implements PageRenderer {
       };
       const stopWith = (message: string, timedOut: boolean) => {
         if (settled) return;
-        if (timedOut) this.rememberTimeout(breaker);
+        if (timedOut) this.gate.rememberTimeout(breaker);
         abandoned = true;
-        this.abandoned += 1;
+        this.gate.abandoned += 1;
         finish(failure("page-render-failed", message));
       };
       const stop = () => stopWith(CANCELLED, false);
@@ -267,7 +328,7 @@ export class PdfPageRenderer implements PageRenderer {
       };
       if (signal?.aborted) return finish(failure("page-render-failed", CANCELLED));
       const done = (result: PageRenderResult) => {
-        if (abandoned) this.abandoned -= 1;
+        if (abandoned) this.gate.abandoned -= 1;
         if (settled) release();
         finish(result);
       };
@@ -333,10 +394,19 @@ function vaultRuntime(ctx: CompositionContext): PdfRenderRuntime {
   };
 }
 
-/** Builds the renderer of vault PDF pages over Obsidian's pdf.js and a canvas. */
+const gates = new WeakMap<object, RenderGate>();
+
+/**
+ * Builds the renderer of PDF pages over Obsidian's pdf.js and a canvas: vault pages always, web
+ * pages when a document source is given. Every renderer of one plugin shares its queue and limits.
+ */
 export function createPdfPageRenderer(
   ctx: CompositionContext,
+  documents?: PdfDocumentSource,
   runtime: PdfRenderRuntime = vaultRuntime(ctx),
 ): PageRenderer {
-  return new PdfPageRenderer(runtime);
+  const owner = ctx.app ?? ctx;
+  let gate = gates.get(owner);
+  if (!gate) gates.set(owner, (gate = new RenderGate()));
+  return new PdfPageRenderer(runtime, { ...(documents ? { documents } : {}), gate });
 }

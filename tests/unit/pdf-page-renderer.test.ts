@@ -1,13 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { CompositionContext } from "@apps/obsidian/composition/CompositionContext";
 import {
   createPageSurface,
+  createPdfPageRenderer,
   PDF_RENDER_LIMITS,
   PdfPageRenderer,
   type PageSurface,
   type PdfRenderPage,
   type PdfRenderRuntime,
 } from "@apps/obsidian/pdfPageRenderer";
+import type { PdfDocumentSource } from "@application/ports";
 import { settle } from "../support/async";
 import { runPastDeadline } from "../support/timers";
 
@@ -43,7 +46,7 @@ interface Behaviour {
   pages?: number;
 }
 
-function setup(behaviour: Behaviour = {}) {
+function setup(behaviour: Behaviour = {}, documents?: PdfDocumentSource) {
   const surfaces: Array<PageSurface & { released: boolean }> = [];
   let open = 0;
   const peak = { open: 0 };
@@ -110,7 +113,7 @@ function setup(behaviour: Behaviour = {}) {
     },
   };
   return {
-    renderer: new PdfPageRenderer(runtime),
+    renderer: new PdfPageRenderer(runtime, documents ? { documents } : {}),
     behaviour,
     surfaces,
     destroyed,
@@ -147,6 +150,138 @@ describe("PdfPageRenderer", () => {
     expect(surfaces.every((surface) => surface.released)).toBe(true);
     expect(destroyed).toHaveBeenCalledTimes(5);
     expect(cleaned).toHaveBeenCalledTimes(5);
+  });
+
+  it("draws a page of a web PDF from a copy of the document source's bytes and releases the source with the run", async () => {
+    const bytes = new Uint8Array([1, 2, 3]);
+    const dispose = vi.fn();
+    const load = vi.fn<PdfDocumentSource["load"]>(async () => ({ ok: true, bytes }));
+    const { renderer, opened } = setup({}, { load, dispose });
+    const web = { kind: "web" as const, url: "https://a.example/x.pdf", fileBytes: 3 };
+
+    expect(await renderer.render(web, 2)).toMatchObject({ ok: true });
+    expect(await renderer.render(web, 2)).toMatchObject({ ok: true });
+    expect(load).toHaveBeenCalledTimes(1);
+    const handed = opened.mock.calls[0]![0].data as Uint8Array;
+    expect(handed).toEqual(bytes);
+    expect(handed.buffer).not.toBe(bytes.buffer);
+
+    load.mockResolvedValueOnce({
+      ok: false,
+      code: "document-changed",
+      message: "The PDF changed after its pages were listed.",
+    });
+    expect(await renderer.render({ ...web, fileBytes: 4 }, 1)).toEqual({
+      ok: false,
+      code: "document-changed",
+      message: "The PDF changed after its pages were listed.",
+    });
+    load.mockResolvedValueOnce({
+      ok: false,
+      code: "document-unavailable",
+      message: "The PDF could not be downloaded.",
+    });
+    expect(await renderer.render({ ...web, url: "https://b.example/x.pdf" }, 1)).toEqual({
+      ok: false,
+      code: "page-render-failed",
+      message: "The PDF could not be downloaded.",
+    });
+    expect(await renderer.render({ ...web, url: "https://u:p@a.example/x.pdf" }, 1)).toMatchObject({
+      ok: false,
+      message: "The address is not a web PDF.",
+    });
+
+    load.mockImplementationOnce(async () => {
+      renderer.release();
+      return { ok: true, bytes };
+    });
+    expect(await renderer.render({ ...web, fileBytes: 5 }, 1)).toMatchObject({ ok: true });
+    expect(dispose).toHaveBeenCalledTimes(1);
+    await renderer.render({ ...web, fileBytes: 5 }, 1);
+    expect(load).toHaveBeenCalledTimes(5);
+  });
+
+  it("draws a vault page while the download of a web PDF has not ended", async () => {
+    const load = vi.fn<PdfDocumentSource["load"]>(() => NEVER);
+    const { renderer, opened } = setup({}, { load, dispose: vi.fn() });
+
+    void renderer.render({ kind: "web", url: "https://a.example/x.pdf", fileBytes: 3 }, 1);
+    const drawn = await renderer.render(SOURCE, 1);
+
+    expect(drawn).toMatchObject({ ok: true });
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("downloads no third web PDF while two web renders wait for the queue", async () => {
+    const load = vi.fn<PdfDocumentSource["load"]>(async () => ({
+      ok: true,
+      bytes: new Uint8Array([1]),
+    }));
+    const { renderer, gates } = setup({ loading: "gate" }, { load, dispose: vi.fn() });
+    const web = (name: string) => ({
+      kind: "web" as const,
+      url: `https://a.example/${name}.pdf`,
+      fileBytes: 1,
+    });
+
+    const renders = ["x", "y", "z"].map((name) => renderer.render(web(name), 1));
+    await settle();
+    expect(load).toHaveBeenCalledTimes(2);
+
+    gates[0]!(new Error("worker finished"));
+    await settle();
+    expect(load).toHaveBeenCalledTimes(3);
+    gates[1]!(new Error("worker finished"));
+    await settle();
+    gates[2]!(new Error("worker finished"));
+    await Promise.all(renders);
+  });
+
+  it("keeps the renders of every renderer built for one plugin in one queue", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const stat = vi.fn(() => ({ ok: true as const, fingerprint: "stat:10:1" }));
+    const runtime = (read: PdfRenderRuntime["read"]): PdfRenderRuntime => ({
+      loadLibrary: async () => {
+        throw new Error("no pdf.js");
+      },
+      createSurface: () => {
+        throw new Error("no canvas");
+      },
+      stat,
+      read,
+    });
+    const plugin = { app: {} } as unknown as CompositionContext;
+    const first = createPdfPageRenderer(
+      plugin,
+      undefined,
+      runtime(async () => {
+        await held;
+        return undefined;
+      }),
+    );
+    const second = createPdfPageRenderer(
+      plugin,
+      undefined,
+      runtime(async () => undefined),
+    );
+    const other = createPdfPageRenderer(
+      { app: {} } as unknown as CompositionContext,
+      undefined,
+      runtime(async () => undefined),
+    );
+
+    const drawing = first.render(SOURCE, 1);
+    await settle();
+    const queued = second.render(SOURCE, 1);
+    await other.render(SOURCE, 1);
+    await settle();
+    expect(stat).toHaveBeenCalledTimes(2);
+
+    release();
+    await Promise.all([drawing, queued]);
+    expect(stat).toHaveBeenCalledTimes(3);
   });
 
   it("keeps the three most recently used pages and drops them all on release", async () => {

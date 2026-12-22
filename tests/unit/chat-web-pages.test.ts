@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { ChatWebPageJobs } from "@adapters/chat-web/ChatWebPageJobs";
+import { readPdfInfo, type PdfPageInfo } from "@core/chat/chatWebPage";
+import { MAX_PDF_PAGES, PDF_RESPONSE_BYTES } from "@core/web";
 
 import { chatId, folder, page, setupChatWebPages as setup } from "../support/chatWebPages";
 import { deferred } from "../support/subAgentSessions";
@@ -274,6 +276,51 @@ describe("chat web pages", () => {
     await fileSystem.writeText(manifest, JSON.stringify(current));
     expect(await reopen().open(chatId).list()).toEqual([]);
     expect(onWarning).toHaveBeenCalledWith(new Error("Invalid chat web page record."));
+  });
+
+  it("reopens the PDF facts stored with a page and drops a malformed value without wiping the pages", async () => {
+    const { pages, reopen, fileSystem } = setup();
+    const pdf: PdfPageInfo = {
+      pages: 3,
+      fileBytes: 1_000,
+      flagged: [{ page: 2, reasons: ["text-gap", "large-image"] }],
+      noText: true,
+    };
+    await pages.save(page("scan", { pdf }));
+    await pages.save(page("other"));
+    expect(await reopen().open(chatId).get("scan")).toMatchObject({ pdf });
+
+    const manifest = `${folder}/pages.json`;
+    const malformed: unknown[] = [
+      { ...pdf, flagged: [{ page: 2, reasons: ["unknown"] }] },
+      { ...pdf, flagged: [{ page: 0, reasons: ["text-gap"] }] },
+      { ...pdf, flagged: [pdf.flagged[0], pdf.flagged[0]] },
+      { ...pdf, fileBytes: -1 },
+      { ...pdf, noText: false },
+      "scan",
+    ];
+    for (const value of malformed) {
+      const current = JSON.parse(await fileSystem.readText(manifest));
+      current.pages.find((entry: { evidenceId: string }) => entry.evidenceId === "scan").pdf =
+        value;
+      await fileSystem.writeText(manifest, JSON.stringify(current));
+      const reopened = reopen().open(chatId);
+      expect((await reopened.get("scan"))?.pdf).toBeUndefined();
+      expect(await reopened.get("other")).toBeDefined();
+    }
+  });
+
+  it("reads PDF facts up to the download limit and the page count limit", () => {
+    const flagged = Array.from({ length: MAX_PDF_PAGES }, (_, index) => ({
+      page: index + 1,
+      reasons: ["text-gap"],
+    }));
+    const facts = { pages: MAX_PDF_PAGES, fileBytes: PDF_RESPONSE_BYTES, flagged };
+
+    expect(readPdfInfo(facts)).toEqual(facts);
+    expect(readPdfInfo({ ...facts, fileBytes: PDF_RESPONSE_BYTES + 1 })).toBeUndefined();
+    expect(readPdfInfo({ ...facts, pages: MAX_PDF_PAGES + 1 })).toBeUndefined();
+    expect(readPdfInfo({ ...facts, flagged: [...flagged, flagged[0]] })).toBeUndefined();
   });
 
   it("keeps at most 500 images of a page and reads their descriptions and positions tolerantly", async () => {

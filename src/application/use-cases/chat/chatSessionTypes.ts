@@ -1,5 +1,5 @@
 import type { RunMetrics } from "@application/contracts/research";
-import type { ChatWebPagesStore } from "@application/ports";
+import type { ChatImageStore, ChatWebPagesStore } from "@application/ports";
 import type { ChatDisplayMessage } from "@core/conversation";
 import type { ClarificationReply, ResearchAnswer } from "@core/answer";
 import type {
@@ -115,4 +115,5 @@ export interface ChatSessionEnvironment {
   subAgentServices?: ChatSubAgentServices;
   scheduleTimeout?: (callback: () => void, delayMs: number) => { cancel(): void };
   webPages?: ChatWebPagesStore;
+  chatImages?: ChatImageStore;
 }

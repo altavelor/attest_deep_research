@@ -15,6 +15,9 @@ import { fakePictureServices, PICTURE_BASE64 } from "../support/pictureServices"
 import { FakeRetriever, scriptedModelRounds } from "../support/researchFakes";
 import { MemoryContextFiles } from "../support/noteFakes";
 import { fakePdfPages, pageFactsOf, PAGE_FINGERPRINT } from "../support/pdfPages";
+import { FileChatImageStore } from "@adapters/filesystem/FileChatImageStore";
+import { jpegBytes } from "../support/imageBytes";
+import { MemoryFileSystem } from "../support/memoryFileSystem";
 
 const URL = "https://images.example.org/bridge.png";
 const FENCE = '```attest-figure\n{"imageId": "img_1", "crop": [0.1, 0.2, 0.5, 0.4]}\n```';
@@ -165,5 +168,99 @@ describe("Thinking run with pictures", () => {
     ).toEqual({ format: "jpeg", data: new Uint8Array([2]) });
     expect(JSON.stringify([complete.answer, events])).not.toContain(PICTURE_BASE64);
     expect(pdf.renderer.release).toHaveBeenCalledOnce();
+  });
+
+  describe("with a PDF from the web", () => {
+    const PDF_URL = "https://docs.example.com/scan.pdf";
+    const pdf = {
+      pages: 3,
+      fileBytes: 900,
+      noText: true as const,
+      flagged: [1, 2, 3].map((page) => ({ page, reasons: ["text-gap" as const] })),
+    };
+
+    function run(options: { store: boolean }) {
+      const fence = '```attest-figure\n{"imageId": "img_2", "crop": [0.1, 0.2, 0.5, 0.4]}\n```';
+      const modelRound = scriptedModelRounds((_request, index) =>
+        index === 1
+          ? toolCall("fetch_url", { url: PDF_URL })
+          : text(`Page two shows the plan:\n\n${fence}\n\nIt has two wings.`),
+      );
+      const fileSystem = new MemoryFileSystem();
+      const renderer = {
+        release: vi.fn(),
+        render: vi.fn(async (_source: unknown, _page: number) => ({
+          ok: true as const,
+          bytes: jpegBytes(8, 8, 50),
+          format: "jpeg" as const,
+          width: 8,
+          height: 8,
+        })),
+      };
+      const fetchPage = vi.fn(async (url: string, _options?: unknown) => ({
+        ok: true as const,
+        url,
+        finalUrl: url,
+        content:
+          "[page 1]\n(no text layer)\n\n[page 2]\n(no text layer)\n\n[page 3]\n(no text layer)",
+        contentType: "application/pdf",
+        bytes: 900,
+        truncated: false,
+        redirects: [],
+        pdf,
+      }));
+      const store = new FileChatImageStore({ fileSystem });
+      const { deps, ctx } = setup(modelRound, {
+        searchProvider: { search: async () => [], fetchPage },
+        pdfPages: { renderer, inspector: { inspect: vi.fn() } },
+        pageRenderer: renderer,
+        pdfResponseBytes: 5_000,
+        ...(options.store ? { chatImages: { store, owner: { kind: "chat", id: "chat-1" } } } : {}),
+      });
+      return { modelRound, deps, ctx, fileSystem, renderer, fetchPage };
+    }
+
+    it("delivers the pages of a scan, stores the page the answer places and shows it from the chat folder", async () => {
+      const { modelRound, deps, ctx, fileSystem, renderer, fetchPage } = run({ store: true });
+
+      const events = await collectAsync(new ThinkingResearchStrategy(deps).execute(ctx));
+      const complete = events.find((event) => event.type === "complete");
+      if (complete?.type !== "complete") throw new Error("no completion");
+
+      expect(fetchPage.mock.calls[0]![1]).toMatchObject({
+        maxPdfResponseBytes: 5_000,
+        acceptNoText: true,
+      });
+      const delivery = modelRound.requests[1]!.messages.at(-1)!;
+      expect(delivery.images?.map((image) => image.handle)).toEqual(["img_1", "img_2", "img_3"]);
+      expect(renderer.render.mock.calls.slice(0, 3).map(([source]) => source)).toEqual(
+        Array.from({ length: 3 }, () => ({ kind: "web", url: PDF_URL, fileBytes: 900 })),
+      );
+      const [gallery] = complete.answer.artifacts ?? [];
+      if (gallery?.type !== "image-gallery") throw new Error("no gallery");
+      const [image] = gallery.images;
+      expect(image).toMatchObject({
+        chatImage: expect.stringMatching(/^p[0-9a-f]{32}$/),
+        crop: { x: 0.1, y: 0.2, width: 0.5, height: 0.4 },
+        sourceUrl: PDF_URL,
+      });
+      expect(image).not.toHaveProperty("fullUrl");
+      expect(fileSystem.filePaths()).toEqual([
+        `.attest/chat-images/chat-1/${image!.chatImage}.jpg`,
+      ]);
+      expect(renderer.release).toHaveBeenCalledOnce();
+      expect(JSON.stringify([complete.answer, events])).not.toContain(PICTURE_BASE64);
+    });
+
+    it("leaves a placed page out when the run has no store to keep it in", async () => {
+      const { deps, ctx } = run({ store: false });
+
+      const events = await collectAsync(new ThinkingResearchStrategy(deps).execute(ctx));
+      const complete = events.find((event) => event.type === "complete");
+      if (complete?.type !== "complete") throw new Error("no completion");
+
+      expect(complete.answer.artifacts ?? []).toEqual([]);
+      expect(complete.answer.answer).not.toContain("attest-figure");
+    });
   });
 });

@@ -8,9 +8,12 @@ import { ApiFormat, ChatModelProvider, ChatRequest, ModelRoundProvider } from "@
 import { PageToolSet, ToolCallingCapabilities } from "@core/agent";
 import { ResearchAnswer } from "@core/answer";
 import type {
+  ChatImageOwner,
+  ChatImageStore,
   ChatWebPages,
   DocumentImageLookup,
   ImageSearchRegistry,
+  PageRenderer,
   PdfPageServices,
   PictureServices,
 } from "@application/ports";
@@ -77,6 +80,9 @@ export interface ResearchServiceOptions {
   picturesAvailable?: boolean;
   pictureServices?: PictureServices;
   pdfPages?: PdfPageServices;
+  pageRenderer?: PageRenderer;
+  chatImages?: { store: ChatImageStore; owner: ChatImageOwner };
+  pdfResponseBytes?: number;
   urlStatusChecker?: UrlStatusChecker;
   queryExpansion?: QueryExpansion;
   contextAssembler?: ContextAssembler;
@@ -259,6 +265,9 @@ export class ResearchService implements ConversationEngine {
         ? { pictures: options.pictureServices }
         : {}),
       ...(options.pdfPages ? { pdfPages: options.pdfPages } : {}),
+      ...(options.pdfResponseBytes ? { pdfResponseBytes: options.pdfResponseBytes } : {}),
+      ...(options.pageRenderer ? { pageRenderer: options.pageRenderer } : {}),
+      ...(options.chatImages ? { chatImages: options.chatImages } : {}),
       noteTools: options.noteTools,
       vaultWriter: options.vaultWriter,
       downloadFolder: options.downloadFolder,

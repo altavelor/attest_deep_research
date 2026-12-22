@@ -1,17 +1,27 @@
-import { createImageFetcher, WebImageDownloader } from "@adapters/web";
+import {
+  createImageFetcher,
+  createPdfDocumentFetcher,
+  WebImageDownloader,
+  WebPdfDocumentSource,
+} from "@adapters/web";
 import type {
   ImageDownloader,
   ImageNormalizer,
   PageRenderer,
+  PdfPageServices,
   PictureLoader,
   PictureServices,
 } from "@application/ports";
+import { MOBILE_PDF_RESPONSE_BYTES, PDF_RESPONSE_BYTES } from "@core/web";
 import { obsidianRequestFetch } from "@apps/obsidian/obsidianFetch";
+import { createPdfPageRenderer } from "@apps/obsidian/pdfPageRenderer";
 import { CanvasImageNormalizer, createCanvasImageCodec } from "@apps/obsidian/imageCodec";
+import { FileChatImageStore } from "@adapters/filesystem/FileChatImageStore";
+import type { FileSystemPort } from "@application/ports";
 import type { CompositionContext } from "./CompositionContext";
 import { createDocumentImageResolver } from "./mediaFactory";
 import { createPdfPageServices } from "./pdfPageServices";
-import { loadVaultPicture } from "./vaultPictureLoader";
+import { loadVaultPicture, renderPagePicture } from "./vaultPictureLoader";
 
 /** Builds the downloader over the Obsidian transport with one throttle shared by every download. */
 export function createImageDownloader(_ctx: CompositionContext): ImageDownloader {
@@ -31,6 +41,10 @@ export function createPictureLoader(
   const documents = createDocumentImageResolver(ctx, renderer);
   return {
     async load(candidate, options) {
+      if (candidate.pageRender) {
+        const { url, fileBytes, page } = candidate.pageRender;
+        return renderPagePicture(renderer, { kind: "web", url, fileBytes }, page, options?.signal);
+      }
       if (candidate.vaultSource) {
         return loadVaultPicture(ctx, documents, candidate.vaultSource, {
           ...(renderer ? { renderer } : {}),
@@ -64,4 +78,56 @@ export function createPictureServices(ctx: CompositionContext): PictureServices 
     loader: createPictureLoader(ctx, downloader, pages.renderer),
     pages,
   };
+}
+
+/** The services of one research run that depend on a document source of the run's own. */
+export interface RunPictureOptions {
+  picturesAvailable?: true;
+  pictureServices?: PictureServices;
+  pdfPages?: PdfPageServices;
+  pageRenderer?: PageRenderer;
+  pdfResponseBytes: number;
+}
+
+/**
+ * Builds what one run needs to look at pictures and PDF pages: a renderer over a document source
+ * that downloads web PDFs for this run alone and frees them when the run ends, and a picture
+ * loader that draws page pictures through it. The plugin-wide downloader, normalizer and
+ * inspector are shared.
+ */
+export function createRunPictureOptions(
+  ctx: CompositionContext,
+  imagesAvailable: boolean,
+): RunPictureOptions {
+  const pdfResponseBytes = ctx.isMobile === true ? MOBILE_PDF_RESPONSE_BYTES : PDF_RESPONSE_BYTES;
+  const shared = ctx.pictures;
+  if (!shared) return { pdfResponseBytes };
+  const documents = new WebPdfDocumentSource({
+    fetcher: createPdfDocumentFetcher(obsidianRequestFetch),
+    maxBytes: pdfResponseBytes,
+  });
+  const renderer = createPdfPageRenderer(ctx, documents);
+  const pages = shared.pages ? { renderer, inspector: shared.pages.inspector } : undefined;
+  return {
+    pdfResponseBytes,
+    ...(pages ? { pdfPages: pages, pageRenderer: renderer } : {}),
+    ...(imagesAvailable
+      ? {
+          picturesAvailable: true as const,
+          pictureServices: {
+            ...shared,
+            loader: createPictureLoader(ctx, shared.downloader, renderer),
+            ...(pages ? { pages } : {}),
+          },
+        }
+      : {}),
+  };
+}
+
+/** Builds the store of the pictures chats keep for their answers, under the plugin's folder. */
+export function createChatImageStore(
+  fileSystem: FileSystemPort,
+  onWarning: (error: unknown) => void,
+): FileChatImageStore {
+  return new FileChatImageStore({ fileSystem, onWarning });
 }

@@ -29,6 +29,7 @@ export interface TestSessionManagerOptions {
   logError?(error: unknown): void;
   createSubAgentSessionManager?: SubAgentSessionManagerFactory;
   webPages?: ChatSessionEnvironment["webPages"];
+  chatImages?: ChatSessionEnvironment["chatImages"];
 }
 
 /** Builds a session manager over an in-memory chat repository for tests. */
@@ -58,6 +59,7 @@ export function createTestSessionManager(options: TestSessionManagerOptions = {}
         selectConversationRegistryPromptView(registry, question),
       ...(options.logError ? { logError: options.logError } : {}),
       ...(options.webPages ? { webPages: options.webPages } : {}),
+      ...(options.chatImages ? { chatImages: options.chatImages } : {}),
       ...(options.createSubAgentSessionManager
         ? {
             createSubAgentSessionManager: options.createSubAgentSessionManager,

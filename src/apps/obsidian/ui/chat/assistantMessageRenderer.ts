@@ -194,6 +194,7 @@ function renderAssistantAnswer(
       getDirection: options.getDirection,
       entrance: (id: string) => motion.entrance(`artifact:${id}`, ARTIFACT_ENTER_MS),
       ...(options.documentImages ? { documentImages: options.documentImages } : {}),
+      ...(options.chatImages ? { chatImages: options.chatImages } : {}),
     };
     placement.placed.forEach((artifact, index) => {
       renderAnswerArtifacts(slots[index], [artifact], artifactOptions);

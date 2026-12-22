@@ -230,6 +230,59 @@ describe("page handles", () => {
   });
 });
 
+describe("web page handles", () => {
+  const source = { url: "https://docs.example.com/report.pdf", fileBytes: 900, title: "Report" };
+
+  it("registers a page of a web PDF, gives a changed file a new handle and places it only once settled", () => {
+    const artifacts = new AnswerArtifactRegistry();
+    const handle = artifacts.registerWebPage(source, 4);
+
+    expect(artifacts.resolve(handle)).toMatchObject({
+      id: "web:https://docs.example.com/report.pdf#render:4",
+      origin: "page",
+      pageRender: { url: source.url, fileBytes: 900, page: 4 },
+      alt: "Page 4 of Report",
+      sourceUrl: source.url,
+    });
+    expect(artifacts.registerWebPage(source, 4)).toBe(handle);
+    expect(artifacts.registerWebPage({ ...source, fileBytes: 901 }, 4)).not.toBe(handle);
+    expect(artifacts.pageRenderCandidate(handle)).toEqual({
+      source: { kind: "web", url: source.url, fileBytes: 900 },
+      page: 4,
+    });
+    expect(artifacts.pageRenderCandidate("img_99")).toBeUndefined();
+
+    expect(artifacts.figure({ imageId: handle })).toBeUndefined();
+    artifacts.settle(handle, "bad id/..");
+    expect(artifacts.figure({ imageId: handle })).toBeUndefined();
+    artifacts.settle(handle, "page_one-1");
+    const crop = { x: 0, y: 0, width: 0.5, height: 0.5 };
+    expect(artifacts.figure({ imageId: handle, crop })).toEqual({
+      id: "web:https://docs.example.com/report.pdf#render:4",
+      chatImage: "page_one-1",
+      alt: "Page 4 of Report",
+      sourceUrl: source.url,
+      sourceLabel: "Report",
+      crop,
+    });
+  });
+
+  it("refuses a page that is not a public address or page number and an untitled one takes its address as label", () => {
+    const artifacts = new AnswerArtifactRegistry();
+    for (const [url, page] of [
+      ["https://user:pw@docs.example.com/a.pdf", 1],
+      ["file:///etc/a.pdf", 1],
+      ["http://localhost/a.pdf", 1],
+      ["http://docs.example.com/a.pdf", 1],
+      ["https://docs.example.com/a.pdf", 0],
+    ] as const) {
+      expect(artifacts.registerWebPage({ url, fileBytes: 5, title: "A" }, page)).toBe("");
+    }
+    const handle = artifacts.registerWebPage({ ...source, title: " " }, 1);
+    expect(artifacts.resolve(handle)).toMatchObject({ sourceLabel: source.url });
+  });
+});
+
 describe("image handle capacity", () => {
   const many = (count: number, from = 1) =>
     Array.from({ length: count }, (_, i) => candidate(`c${from + i}`));
@@ -311,6 +364,22 @@ describe("present_image_gallery", () => {
     const result = (await run(tool, { imageIds: ["img_99"] })) as any;
     expect(result.ok).toBe(false);
     expect(result.error.code).toBe("unknown-image-id");
+    expect(artifacts.snapshot()).toBeUndefined();
+  });
+
+  it("refuses a web PDF page, which has no picture until the answer places it", async () => {
+    const { artifacts, tool } = toolWith([]);
+    const handle = artifacts.registerWebPage(
+      { url: "https://docs.example.com/a.pdf", fileBytes: 5, title: "A" },
+      1,
+    );
+
+    const result = (await run(tool, { imageIds: [handle] })) as any;
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "unusable-image", message: `${handle} cannot be displayed safely.` },
+    });
     expect(artifacts.snapshot()).toBeUndefined();
   });
 

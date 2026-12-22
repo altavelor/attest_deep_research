@@ -16,6 +16,27 @@ function largestImagesByPage(
   return largest;
 }
 
+/** Builds the text facts of one PDF page, without the images it embeds. */
+export function pageTextFact(page: PdfPageText): PageFacts {
+  return {
+    page: page.pageNumber,
+    chars: page.text.trim().length,
+    replacementRatio: replacementRatio(page.text),
+  };
+}
+
+/** Adds to each fact the largest image the header scan found on its page. */
+export function withLargestImages(
+  facts: readonly PageFacts[],
+  imageRefs: readonly DocumentImageRef[],
+): PageFacts[] {
+  const images = largestImagesByPage(imageRefs);
+  return facts.map((fact) => {
+    const largestImage = images.get(fact.page);
+    return largestImage ? { ...fact, largestImage } : fact;
+  });
+}
+
 /**
  * Builds one fact for each of the first pages of a PDF, empty pages included, from their texts
  * and the header scan of the images they embed.
@@ -24,14 +45,5 @@ export function pageFactsFrom(
   pages: readonly PdfPageText[],
   imageRefs: readonly DocumentImageRef[],
 ): PageFacts[] {
-  const images = largestImagesByPage(imageRefs);
-  return pages.slice(0, MAX_INSPECTED_PAGES).map((page) => {
-    const largestImage = images.get(page.pageNumber);
-    return {
-      page: page.pageNumber,
-      chars: page.text.trim().length,
-      replacementRatio: replacementRatio(page.text),
-      ...(largestImage ? { largestImage } : {}),
-    };
-  });
+  return withLargestImages(pages.slice(0, MAX_INSPECTED_PAGES).map(pageTextFact), imageRefs);
 }

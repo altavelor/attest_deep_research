@@ -59,7 +59,7 @@ import {
 import { verifyCitations } from "./citationVerification";
 import { answerFromCleanContext } from "./thinkingCleanAnswer";
 import { buildAnswerDiagnostics } from "./answerDiagnostics";
-import { createRunPictures, figureResolver } from "./thinkingImages";
+import { createRunPictures, figureResolver, settleAnswerFigures } from "./thinkingImages";
 
 import {
   thinkingBudgets,
@@ -198,6 +198,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       ...(this.deps.documentImages ? { documentImages: this.deps.documentImages } : {}),
       ...(pictures ? { images: pictures.images } : {}),
       ...(this.deps.pdfPages ? { pdfPages: this.deps.pdfPages } : {}),
+      ...(this.deps.pdfResponseBytes ? { pdfResponseBytes: this.deps.pdfResponseBytes } : {}),
       ...(request.subAgentDelegator && request.subAgentParent
         ? { subAgentDelegator: request.subAgentDelegator, subAgentParent: request.subAgentParent }
         : {}),
@@ -347,6 +348,9 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       });
     }
     const collected = created.evidence.snapshot();
+    if (result.ok) {
+      await settleAnswerFigures(this.deps, created.artifacts, result.answerText, request.signal);
+    }
     const written = extractAnswerBlocks(
       result.ok ? result.answerText : "",
       figureResolver(

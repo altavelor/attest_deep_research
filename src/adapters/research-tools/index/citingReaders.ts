@@ -10,6 +10,7 @@ import {
 } from "../web/recordPagePassages";
 import { webPageCancelledFailure } from "../web/loadRegisteredWebPage";
 import { passageImages, type PassageSpan } from "../web/pageSearchImages";
+import { pdfListingOfPassages } from "../web/pagePdfListing";
 import { listPdfPages, type PdfPageListingDeps } from "../media/pdfPageListing";
 import { decorateTool } from "./decorateTool";
 import {
@@ -170,7 +171,13 @@ export function citingReader(tool: Tool, deps: ReadingEvidence): Tool {
         (await passageImages(deps.pages, cited.spans)).images,
         await vaultFragmentImages(deps, cited.vaultSpans),
       );
-      const pdf = await readPdfPages(deps.pdfPages, chunks, context);
+      const vaultPdf = await readPdfPages(deps.pdfPages, chunks, context);
+      const pdf =
+        Object.keys(vaultPdf).length > 0
+          ? vaultPdf
+          : deps.pages
+            ? await pdfListingOfPassages(deps.pages, cited.spans, context.signal)
+            : {};
       if (!value.section) return { ok: true, value: { ...value, ...read, ...images, ...pdf } };
       const resume = cited.resume ? { nextCursor: cited.resume } : {};
       return {

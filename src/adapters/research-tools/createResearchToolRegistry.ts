@@ -17,6 +17,7 @@ import { DOWNLOAD_PERMISSIONS } from "./download/documentDownload";
 import { AnswerArtifactRegistry } from "./media/AnswerArtifactRegistry";
 import { MediaSource } from "./media/MediaSource";
 import type { PdfPageListingDeps } from "./media/pdfPageListing";
+import type { PdfFetchPolicy } from "./web/pdfFetchOptions";
 import { ScriptSource } from "./script/ScriptSource";
 import type { ScriptRunner } from "@application/ports";
 import { batchOutputCharsFor, PAGE_SET_LIMITS, searchCallCharsFor } from "@core/web";
@@ -80,6 +81,12 @@ export function createResearchToolRegistry(
             : {}),
         }
       : undefined;
+  const pdfFetch: PdfFetchPolicy | undefined = options.pdfResponseBytes
+    ? {
+        maxBytes: options.pdfResponseBytes,
+        acceptNoText: answerMedia && options.images !== undefined,
+      }
+    : undefined;
   const sources = new SourceManager();
   const permissions = grantedPermissions(availability);
 
@@ -111,6 +118,7 @@ export function createResearchToolRegistry(
     pages = {
       ...reads,
       ...(answerMedia ? { artifacts } : {}),
+      ...(pdfPages ? { pdfPages } : {}),
       set: indexed.set,
       ...(vault ? { vault: { retriever: vault, ownsPage } } : {}),
     };
@@ -143,6 +151,8 @@ export function createResearchToolRegistry(
         evidence,
         ...(answerMedia ? { artifacts } : {}),
         ...(options.webPages ? { webPages: options.webPages } : {}),
+        ...(pdfPages ? { pdfPages } : {}),
+        ...(pdfFetch ? { pdfFetch } : {}),
         ...(runtime?.pageChunking ? { pageChunking: runtime.pageChunking } : {}),
         ...(options.pageExtractor ? { pageExtractor: options.pageExtractor } : {}),
         ...(options.pageQuestion ? { pageQuestion: options.pageQuestion } : {}),

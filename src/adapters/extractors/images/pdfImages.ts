@@ -4,10 +4,14 @@ import { readInputBuffer } from "../common";
 import { pdfRasterToPng, type PdfRasterSpec } from "./pdfRasterPng";
 import type { DocumentImageExtractor, DocumentImageInput, DocumentImageRef } from "./types";
 
-const OBJECT_HEADER = /(\d{1,10})\s{1,16}(\d{1,10})\s{1,16}obj\b/g;
+const OBJECT_HEADER = /(?:^|\D)(\d{1,10})\s{1,16}(\d{1,10})\s{1,16}obj\b/g;
 const PAGE_MARKER = /\/Type\s*\/Page[^s]/;
-const XOBJECT_REF = /\/XObject\s*<<([\s\S]{0,4000}?)>>/;
-const OBJECT_REFERENCE = /(\d+)\s+\d+\s+R/g;
+const XOBJECT_OPEN = /\/XObject\s*<</;
+const OBJECT_REFERENCE = /(?:^|\D)(\d{1,10})\s{1,16}\d{1,10}\s{1,16}R/g;
+const FLATE_FILTER = /\/Filter\s*(\[\s*)?\/FlateDecode/;
+const FILTER_ARRAY = /\/Filter\s*\[/g;
+const UNSUPPORTED_ARRAY_FILTER = /\/(DCT|JPX|CCITT|RunLength|LZW|AHx|A85|ASCII)/;
+const MAX_REFERENCED_OBJECTS = 100_000;
 
 export class PdfImageExtractor implements DocumentImageExtractor {
   supports(path: string): boolean {
@@ -149,15 +153,49 @@ function mapObjectsToPages(buffer: Uint8Array, objects: PdfObject[]): Map<number
     );
     if (!PAGE_MARKER.test(header)) continue;
     pageNumber += 1;
-    const xobjects = XOBJECT_REF.exec(header)?.[1] ?? "";
+    const xobjects = xobjectDictionary(header);
     OBJECT_REFERENCE.lastIndex = 0;
     let reference: RegExpExecArray | null;
     while ((reference = OBJECT_REFERENCE.exec(xobjects)) !== null) {
+      if (pageByObject.size >= MAX_REFERENCED_OBJECTS) break;
       const target = Number.parseInt(reference[1], 10);
       if (!pageByObject.has(target)) pageByObject.set(target, pageNumber);
     }
   }
   return pageByObject;
+}
+
+/**
+ * Returns the text of the first XObject dictionary up to its first closing bracket pair, found
+ * without backtracking: when the first one is never closed, no later one is either.
+ */
+function xobjectDictionary(header: string): string {
+  const open = XOBJECT_OPEN.exec(header);
+  if (!open) return "";
+  const start = open.index + open[0].length;
+  const end = header.indexOf(">>", start);
+  return end === -1 ? "" : header.slice(start, end);
+}
+
+/** Tells whether the Flate filter is followed by a further name or the end of the dictionary. */
+function isFlateStream(header: string): boolean {
+  const filter = FLATE_FILTER.exec(header);
+  if (!filter) return false;
+  const after = filter.index + filter[0].length;
+  return header.indexOf("/", after) !== -1 || header.indexOf(">>", after) !== -1;
+}
+
+/** Tells whether any filter array names an unsupported filter, reading each array once. */
+function hasUnsupportedArrayFilter(header: string): boolean {
+  FILTER_ARRAY.lastIndex = 0;
+  while (FILTER_ARRAY.exec(header) !== null) {
+    const start = FILTER_ARRAY.lastIndex;
+    const close = header.indexOf("]", start);
+    const end = close === -1 ? header.length : close;
+    if (UNSUPPORTED_ARRAY_FILTER.test(header.slice(start, end))) return true;
+    FILTER_ARRAY.lastIndex = end;
+  }
+  return false;
 }
 
 function readStream(buffer: Uint8Array, object: PdfObject): Uint8Array | undefined {
@@ -186,10 +224,8 @@ function dictNumber(header: string, key: string): number | undefined {
 function rasterEncoding(header: string): "jpeg" | "flate" | undefined {
   if (/\/ImageMask\s+true/.test(header)) return undefined;
   if (/\/Filter\s*(\[\s*)?\/DCTDecode/.test(header)) return "jpeg";
-  if (!/\/Filter\s*(\[\s*)?\/FlateDecode\s*\]?[^/]*(\/|>>)/.test(header)) return undefined;
-  if (/\/Filter\s*\[[^\]]*\/(DCT|JPX|CCITT|RunLength|LZW|AHx|A85|ASCII)/.test(header)) {
-    return undefined;
-  }
+  if (!isFlateStream(header)) return undefined;
+  if (hasUnsupportedArrayFilter(header)) return undefined;
   if (dictNumber(header, "BitsPerComponent") !== 8) return undefined;
   return colorComponents(header) === undefined ? undefined : "flate";
 }

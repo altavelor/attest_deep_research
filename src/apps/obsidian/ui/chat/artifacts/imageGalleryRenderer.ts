@@ -6,13 +6,14 @@ import type { Translate } from "@adapters/i18n";
 import type { TextDirection } from "@core/i18n";
 import { attributionText } from "./imageAttribution";
 import { ImageLightboxModal, renderSourceLink, renderUnavailable } from "./ImageLightboxModal";
-import { resolveAnswerImageSource } from "./imageSourceResolver";
+import { resolveAnswerImageSource, type StoredChatImages } from "./imageSourceResolver";
 
 export interface GalleryRenderOptions {
   app: App;
   t: Translate;
   getDirection?: () => TextDirection;
   documentImages?: DocumentImageResolver;
+  chatImages?: StoredChatImages;
 }
 
 const revokersByGallery = new WeakMap<HTMLElement, Array<() => void>>();
@@ -73,6 +74,7 @@ function renderCard(
       t: options.t,
       getDirection: options.getDirection,
       ...(options.documentImages ? { documentImages: options.documentImages } : {}),
+      ...(options.chatImages ? { chatImages: options.chatImages } : {}),
       images: gallery.images,
       startIndex: index,
       returnFocusTo: trigger,

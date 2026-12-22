@@ -1,4 +1,4 @@
-import type { FigureRegistry } from "@application/ports";
+import type { FigureRegistry, PdfPageSource } from "@application/ports";
 import type { FigureRequest } from "@core/research/deepResearch";
 import {
   AnswerArtifact,
@@ -6,11 +6,14 @@ import {
   ARTIFACT_LIMITS,
   ImageCandidate,
   isAnswerArtifact,
+  isChatImageId,
+  isPublicHttpsUrl,
   isSafeVaultImagePath,
   mentionableSource,
   pageCandidateId,
   pageRenderLocator,
   toAnswerImage,
+  webPageCandidateId,
 } from "@core/media";
 
 const MAX_CANDIDATES = 60;
@@ -25,6 +28,7 @@ export class AnswerArtifactRegistry implements FigureRegistry {
   private readonly candidates = new Map<string, ImageCandidate>();
   private readonly handleByCandidateId = new Map<string, string>();
   private readonly pinned = new Set<string>();
+  private readonly settled = new Map<string, string>();
   private readonly artifacts: AnswerArtifact[] = [];
   private nextHandle = 1;
 
@@ -83,6 +87,46 @@ export class AnswerArtifactRegistry implements FigureRegistry {
     return this.register([candidate])[0]?.handle ?? "";
   }
 
+  /**
+   * Registers a rendered page of a web PDF as an image and returns its handle, or an empty string
+   * when the address is not public HTTPS, the page number is invalid or the registry is full of
+   * pinned handles. A page of a file whose length changed gets a new handle.
+   */
+  registerWebPage(source: { url: string; fileBytes: number; title: string }, page: number): string {
+    const { url, fileBytes, title } = source;
+    const label = title.trim() || url;
+    const candidate: ImageCandidate = {
+      id: webPageCandidateId(url, page),
+      origin: "page",
+      pageRender: { url, fileBytes, page },
+      alt: `Page ${page} of ${label}`,
+      description: `Page ${page}`,
+      descriptionSource: "context",
+      sourceUrl: url,
+      sourceLabel: label,
+    };
+    if (!isPublicHttpsUrl(url) || !mentionableSource(candidate)) return "";
+    const known = this.handleByCandidateId.get(candidate.id);
+    if (known && this.candidates.get(known)?.pageRender?.fileBytes !== fileBytes) {
+      this.handleByCandidateId.delete(candidate.id);
+    }
+    return this.register([candidate])[0]?.handle ?? "";
+  }
+
+  pageRenderCandidate(handle: string): { source: PdfPageSource; page: number } | undefined {
+    const render = this.candidates.get(handle)?.pageRender;
+    return render
+      ? { source: { kind: "web", url: render.url, fileBytes: render.fileBytes }, page: render.page }
+      : undefined;
+  }
+
+  /** Records the stored picture of a web page handle; `figure` places the page only after this. */
+  settle(handle: string, chatImage: string): void {
+    if (this.candidates.get(handle)?.pageRender && isChatImageId(chatImage)) {
+      this.settled.set(handle, chatImage);
+    }
+  }
+
   handleFor(candidateId: string): string | undefined {
     return this.handleByCandidateId.get(candidateId);
   }
@@ -107,6 +151,7 @@ export class AnswerArtifactRegistry implements FigureRegistry {
     for (const [handle, candidate] of this.candidates) {
       if (this.pinned.has(handle)) continue;
       this.candidates.delete(handle);
+      this.settled.delete(handle);
       if (this.handleByCandidateId.get(candidate.id) === handle) {
         this.handleByCandidateId.delete(candidate.id);
       }
@@ -120,9 +165,12 @@ export class AnswerArtifactRegistry implements FigureRegistry {
     const candidate = this.candidates.get(request.imageId);
     const image = candidate && toAnswerImage(candidate);
     if (!image) return undefined;
+    const chatImage = candidate.pageRender ? this.settled.get(request.imageId) : undefined;
+    if (candidate.pageRender && !chatImage) return undefined;
     this.pin(request.imageId);
     return {
       ...image,
+      ...(chatImage ? { chatImage } : {}),
       ...(request.caption ? { caption: request.caption } : {}),
       ...(request.crop ? { crop: request.crop } : {}),
     };

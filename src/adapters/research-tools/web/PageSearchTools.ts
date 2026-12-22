@@ -27,6 +27,7 @@ import {
   type PageSearchMode,
 } from "@core/web";
 import { fitImages, imagesOfPassages, passageImages } from "./pageSearchImages";
+import { pdfListingOfPassages } from "./pagePdfListing";
 import {
   findStoredMatches,
   matchSize,
@@ -273,7 +274,9 @@ export const FindInPagesTool = defineTool<
     if (stopped()) return webPageCancelledFailure();
     const room = MAX_FIND_RESULT_CHARS - FIND_ENVELOPE_CHARS - used;
     const images = fitImages(await imagesOfPassages(deps, outputs), room);
-    const listed = listPages(pages, counts, kept, room - serializedSize(images));
+    const pdf = await pdfListingOfPassages(deps, outputs, context.signal);
+    const pdfSize = Object.keys(pdf).length > 0 ? serializedSize(pdf) : 0;
+    const listed = listPages(pages, counts, kept, room - serializedSize(images) - pdfSize);
     return {
       ok: true,
       value: {
@@ -285,6 +288,7 @@ export const FindInPagesTool = defineTool<
         truncatedMatches: truncated || withheld > 0,
         ...(wordsOnly ? { hint: WORDS_HINT } : {}),
         ...(images.length > 0 ? { images } : {}),
+        ...pdf,
         untrustedEvidence: true,
       },
     };
@@ -403,6 +407,11 @@ export const ReadPageRangeTool = defineTool<
         ...(await passageImages(deps, [
           { evidenceId: recorded.evidenceId, offset: range.offset, length: shown.text.length },
         ])),
+        ...(await pdfListingOfPassages(
+          deps,
+          [{ evidenceId: recorded.evidenceId, offset: range.offset, length: shown.text.length }],
+          context.signal,
+        )),
         untrustedEvidence: true,
       },
     };

@@ -1,4 +1,5 @@
 import { validatePublicWebUrl } from "@application/sources";
+import { pageFetchAbortFailure } from "@application/web";
 import { WebPageFetchFailure, WebPageFetchOptions } from "@application/ports";
 import { HostRequestThrottle } from "./HostRequestThrottle";
 import { decodePageText, normalizedContentType } from "./pageDecoding";
@@ -45,17 +46,18 @@ export class WebPageFetcher {
 
   /**
    * Retrieves one page. `allowTruncation` opts into stopping at the byte ceiling
-   * and reporting `truncated`; callers that need the whole byte stream, such as
-   * document downloads, must leave it off so an oversized response still fails.
+   * and reporting `truncated`, and `beforeBody` is awaited before an accepted body is read.
+   * Callers that need the whole byte stream, such as document downloads, leave truncation off.
    */
   fetch(
     url: string,
     options: WebPageFetchOptions,
     acceptContentType: (contentType: string) => boolean = isReadablePageContentType,
     allowTruncation = false,
+    beforeBody?: (contentType: string) => Promise<void>,
   ): Promise<RawPageResult> {
     return this.throttle.run(hostOf(url), () =>
-      this.fetchNow(url, options, acceptContentType, allowTruncation),
+      this.fetchNow(url, options, acceptContentType, allowTruncation, beforeBody),
     );
   }
 
@@ -64,6 +66,7 @@ export class WebPageFetcher {
     options: WebPageFetchOptions,
     acceptContentType: (contentType: string) => boolean,
     allowTruncation: boolean,
+    beforeBody?: (contentType: string) => Promise<void>,
   ): Promise<RawPageResult> {
     const initial = validatePublicWebUrl(url);
     if (!initial.ok) {
@@ -77,6 +80,7 @@ export class WebPageFetcher {
 
     const timeoutMs = positiveInteger(options.timeoutMs, this.defaultTimeoutMs);
     const maxResponseBytes = positiveInteger(options.maxResponseBytes, DEFAULT_MAX_RESPONSE_BYTES);
+    const maxPdfResponseBytes = positiveInteger(options.maxPdfResponseBytes, maxResponseBytes);
     const maxRedirects = nonNegativeInteger(options.maxRedirects, DEFAULT_MAX_REDIRECTS);
     const redirects: string[] = [];
     let currentUrl = initial.url;
@@ -150,12 +154,19 @@ export class WebPageFetcher {
         };
       }
 
+      try {
+        await beforeBody?.(contentType);
+      } catch {
+        void response.body?.cancel().catch(() => undefined);
+        return { ok: false, result: pageFetchAbortFailure(true) };
+      }
+
       const pdfContentType = isPdfPageContentType(contentType) || contentType.startsWith("image/");
       let body: Awaited<ReturnType<typeof readBoundedBody>>;
       try {
         body = await readBoundedBody(
           response,
-          maxResponseBytes,
+          isPdfPageContentType(contentType) ? maxPdfResponseBytes : maxResponseBytes,
           allowTruncation && !pdfContentType,
         );
       } catch {

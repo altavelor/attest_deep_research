@@ -7,6 +7,8 @@ import { HostRequestThrottle } from "@adapters/web/HostRequestThrottle";
 import { DuckDuckGoSearchProvider } from "@adapters/web";
 import type { PdfPageTextParser } from "@adapters/extractors";
 import { responseBytesForBatch } from "@adapters/research-tools/web/fetchRegisteredWebPage";
+import { ConcurrencyLimiter } from "@shared";
+import { settle } from "../support/async";
 
 function streamOf(chunks: Uint8Array[], pulls: { count: number }): ReadableStream<Uint8Array> {
   let index = 0;
@@ -158,6 +160,26 @@ describe("WebPageFetcher size handling for binary documents", () => {
     });
   });
 
+  it("lets the PDF limit replace the size limit for a PDF content type only", async () => {
+    const options = { maxResponseBytes: 5_000, maxPdfResponseBytes: 20_000 };
+    const chunks = [new Uint8Array(4_000), new Uint8Array(4_000)];
+
+    const pdf = await fetcherFor(chunks, "application/pdf").fetcher.fetch(
+      "https://example.com/a.pdf",
+      options,
+      isDocumentContentType,
+    );
+    const html = await fetcherFor(chunks, "text/html").fetcher.fetch(
+      "https://example.com/a",
+      options,
+      undefined,
+      true,
+    );
+
+    expect(pdf).toMatchObject({ ok: true, byteLength: 8_000 });
+    expect(html).toMatchObject({ ok: true, truncated: true, byteLength: 5_000 });
+  });
+
   it("returns an image as bytes without decoding text and never truncates it", async () => {
     const accept = (contentType: string) => contentType === "image/png";
     const { fetcher } = fetcherFor([new Uint8Array(4_000), new Uint8Array(4_000)], "image/png");
@@ -285,6 +307,57 @@ describe("PDF page fetches", () => {
     }
   });
 
+  it("reads and parses no more PDFs at once than the shared limiter allows, and lets a waiting read be cancelled", async () => {
+    const pdfReads = new ConcurrencyLimiter(2);
+    const gates: Array<() => void> = [];
+    let active = 0;
+    let peak = 0;
+    const parser: PdfPageTextParser = {
+      async *parsePages() {
+        active += 1;
+        peak = Math.max(peak, active);
+        await new Promise<void>((resolve) => gates.push(resolve));
+        active -= 1;
+        yield { pageNumber: 1, text: "Annual report" };
+      },
+    };
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input) =>
+      String(input).endsWith(".pdf")
+        ? new Response("%PDF-", { headers: { "content-type": "application/pdf" } })
+        : new Response("<p>Readable</p>", { headers: { "content-type": "text/html" } }),
+    );
+    const read = (host: number, signal?: AbortSignal) =>
+      new DuckDuckGoSearchProvider({
+        fetch,
+        pdfParser: parser,
+        pdfReads,
+        pageFetchIntervalMs: 0,
+      }).fetchPage(`https://host${host}.example.com/a.pdf`, signal ? { signal } : {});
+
+    const reads = [0, 1, 2, 3].map((host) => read(host));
+    const controller = new AbortController();
+    const waiting = read(4, controller.signal);
+    await settle();
+    expect(gates).toHaveLength(2);
+    await expect(
+      new DuckDuckGoSearchProvider({ fetch, pdfReads, pageFetchIntervalMs: 0 }).fetchPage(
+        "https://html.example.com/a",
+      ),
+    ).resolves.toMatchObject({ ok: true });
+    controller.abort();
+    await expect(waiting).resolves.toMatchObject({
+      ok: false,
+      error: { code: "web-fetch-cancelled", message: "Page fetch was cancelled." },
+    });
+    while (gates.length > 0) {
+      gates.shift()!();
+      await settle();
+    }
+
+    expect((await Promise.all(reads)).map((result) => result.ok)).toEqual([true, true, true, true]);
+    expect(peak).toBe(2);
+  });
+
   it("requires a configured parser, an accepted MIME type, and a PDF signature", async () => {
     const accepted = "%PDF-";
     const refused = "x%PDF-";
@@ -347,6 +420,7 @@ describe("PDF page fetches", () => {
           content: "[page 1]\nAnnual report",
           contentType: pdf,
           truncated: false,
+          pdf: { pages: 1, fileBytes: body.length, flagged: [] },
         });
         expect(parsePages).toHaveBeenCalledOnce();
         expect(new Headers(fetch.mock.lastCall?.[1]?.headers).get("accept")).toContain(pdf);

@@ -42,6 +42,7 @@ describe("composition factories", () => {
       logger,
       webSourceHealth: health,
       webSearchCache: cache,
+      isMobile: true,
     } as unknown as CompositionContext;
 
     expect(createSearchProvider(ctx, intentClassifier)).toBe(provider);
@@ -51,6 +52,7 @@ describe("composition factories", () => {
       health,
       cache,
       intentClassifier,
+      isMobile: true,
     });
   });
 });
@@ -251,7 +253,38 @@ describe("research service composition", () => {
     const options = composedOptions(context, "webOnly");
 
     expect(options.picturesAvailable).toBe(offered ? true : undefined);
-    expect(options.pictureServices).toBe(offered ? pictures : undefined);
+    expect(options.pictureServices).toEqual(
+      offered
+        ? expect.objectContaining({
+            normalizer: pictures.normalizer,
+            downloader: pictures.downloader,
+          })
+        : undefined,
+    );
+  });
+
+  it("gives a run its own page renderer, the PDF limit of the platform and a store owner only for a saved chat", () => {
+    const context = createContext();
+    const inspector = { inspect: vi.fn() };
+    const shared = { renderer: {}, inspector };
+    context.pictures = { loader: {}, normalizer: {}, downloader: {}, pages: shared } as never;
+    context.chatImages = { save: vi.fn() } as never;
+
+    const saved = composedOptions(context, "webOnly", "chat-1");
+    const unsaved = composedOptions(context, "webOnly", null);
+    const mobile = composedOptions({ ...context, isMobile: true }, "webOnly", "chat-1");
+
+    expect(saved.pdfResponseBytes).toBe(32 * 1024 * 1024);
+    expect(mobile.pdfResponseBytes).toBe(16 * 1024 * 1024);
+    expect(saved.chatImages).toEqual({
+      store: context.chatImages,
+      owner: { kind: "chat", id: "chat-1" },
+    });
+    expect(unsaved).not.toHaveProperty("chatImages");
+    expect(saved.pdfPages).toMatchObject({ inspector });
+    expect(saved.pageRenderer).toBe((saved.pdfPages as { renderer: unknown }).renderer);
+    expect(saved.pageRenderer).not.toBe(shared.renderer);
+    expect(saved.pageRenderer).not.toBe(composedOptions(context, "webOnly", "chat-1").pageRenderer);
   });
 
   it("keeps a direct run's pages in memory and leaves the chat store closed", () => {

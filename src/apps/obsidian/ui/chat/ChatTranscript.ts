@@ -27,7 +27,7 @@ import {
 import { citationEvidence } from "./citations/citationEvidence";
 import { messageDisplayContent } from "./conversationFormatting";
 import { renderMessageTotals } from "./messageTotals";
-import { disposeAnswerArtifacts } from "./artifacts";
+import { disposeAnswerArtifacts, type StoredChatImages } from "./artifacts";
 import { disposeWorkflowNodes } from "./workflowRenderer";
 import type { WorkflowUiStore } from "./workflow/index";
 import { renderSubAgentTimelineItem, subAgentEventOptions } from "./subAgentEvents";
@@ -66,6 +66,7 @@ export interface ChatTranscriptOptions {
   onAppendAnswerToActiveNote: (answer: ResearchAnswer) => void;
 
   documentImages?: DocumentImageResolver;
+  chatImages?: StoredChatImages;
   subAgentDispatches?: readonly SubAgentDispatchEntry[];
   subAgentNotices?: readonly SubAgentNoticeEntry[];
   onOpenSubAgentSession?: (sessionId: string) => void;

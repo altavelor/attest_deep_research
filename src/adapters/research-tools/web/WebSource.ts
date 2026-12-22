@@ -15,12 +15,16 @@ import { WebPageMetadataTool } from "./WebPageMetadataTool";
 import { PageLinksTool } from "./PageLinksTool";
 import { FindInPagesTool, ReadPageRangeTool } from "./PageSearchTools";
 import { AnswerArtifactRegistry } from "../media/AnswerArtifactRegistry";
+import type { PdfPageDeliveryDeps } from "../media/pdfPageListing";
+import type { PdfFetchPolicy } from "./pdfFetchOptions";
 
 export interface WebSourceOptions {
   provider: SearchProvider;
   evidence: EvidenceRegistry;
   artifacts?: AnswerArtifactRegistry;
   webPages?: ChatWebPages;
+  pdfPages?: PdfPageDeliveryDeps;
+  pdfFetch?: PdfFetchPolicy;
   pageChunking?: () => ChatWebChunking | null;
   pageExtractor?: PageExtractor;
   pageQuestion?: string;
@@ -40,6 +44,8 @@ export class WebSource implements DataSource {
   private readonly evidence: EvidenceRegistry;
   private readonly artifacts?: AnswerArtifactRegistry;
   private readonly webPages?: ChatWebPages;
+  private readonly pdfPages?: PdfPageDeliveryDeps;
+  private readonly pdfFetch?: PdfFetchPolicy;
   private readonly pageChunking?: () => ChatWebChunking | null;
   private readonly pageExtractor?: PageExtractor;
   private readonly pageQuestion?: string;
@@ -54,6 +60,8 @@ export class WebSource implements DataSource {
     this.evidence = options.evidence;
     this.artifacts = options.artifacts;
     this.webPages = options.webPages;
+    this.pdfPages = options.pdfPages;
+    this.pdfFetch = options.pdfFetch;
     this.pageChunking = options.pageChunking;
     this.pageExtractor = options.pageExtractor;
     this.pageQuestion = options.pageQuestion;
@@ -76,6 +84,8 @@ export class WebSource implements DataSource {
       evidence: this.evidence,
       ...(this.artifacts ? { artifacts: this.artifacts } : {}),
       ...(this.webPages ? { webPages: this.webPages } : {}),
+      ...(this.pdfPages ? { pdfPages: this.pdfPages } : {}),
+      ...(this.pdfFetch ? { pdfFetch: this.pdfFetch } : {}),
       ...(this.pageHosts ? { pageHosts: this.pageHosts } : {}),
       ...(this.maxCallChars !== undefined ? { maxCallChars: this.maxCallChars } : {}),
       ...(this.maxBatchChars !== undefined ? { maxBatchChars: this.maxBatchChars } : {}),
@@ -103,6 +113,7 @@ export class WebSource implements DataSource {
         webPages: this.webPages,
         hosts: this.pageHosts,
         ...(this.artifacts ? { artifacts: this.artifacts } : {}),
+        ...(this.pdfPages ? { pdfPages: this.pdfPages } : {}),
       };
       tools.push(new FindInPagesTool(pageSearch), new ReadPageRangeTool(pageSearch));
     }
