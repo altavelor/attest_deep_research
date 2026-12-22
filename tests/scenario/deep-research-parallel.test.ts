@@ -5,6 +5,7 @@ import { ResearchScopeRouter } from "@application/use-cases/research/deep-resear
 import type { SavedChatSettings } from "@core/chat/savedChat";
 import { researchBranch, researchPlan } from "../support/deepResearch";
 import { collectAsync, eventually, settle } from "../support/async";
+import { chatInput } from "../support/chatDocuments";
 import { realSubAgentChat, startResearchTurn } from "../support/chatSubAgentWiring";
 import {
   BranchModelRounds,
@@ -18,6 +19,7 @@ import { markdownSource, retrieved } from "../support/factories";
 import { MemoryFileSystem } from "../support/memoryFileSystem";
 import { FakeRetriever } from "../support/researchFakes";
 import {
+  DEEP_RESEARCH_SCHEMA,
   splitBranchTask,
   validateResearchSection,
   type ResearchState,
@@ -223,6 +225,41 @@ describe("deep research branches as child sessions", () => {
         ?.sessionId,
     ).toBe(earlier);
     expect(await second.request.subAgentParent!.listSessions!()).toHaveLength(2);
+  });
+
+  it("builds a report in a fork when a copied branch references a missing child session", async () => {
+    const { manager, repository, research } = realSubAgentChat(new MemoryFileSystem());
+    const state = {
+      ...gatheringResearch(researchPlan([researchBranch(1), researchBranch(2)], "balanced")),
+      sessionByBranch: { "branch-1": "prior-child-session" },
+    };
+    const source = await repository.saveChat(
+      chatInput({
+        chatSettings: SETTINGS,
+        researchSection: { schema: DEEP_RESEARCH_SCHEMA, active: state, history: [] },
+      }),
+    );
+    const fork = await manager.forkChat({ chatId: source.id }, "Fork");
+    if (!fork.ok) throw fork;
+    const stored = (await repository.loadChat(fork.chatId))!;
+    const session = manager.adoptChat(stored, SETTINGS);
+    const copied =
+      stored.deepResearch?.status === "ready" ? stored.deepResearch.section.active! : null;
+    expect(copied?.sessionByBranch).toEqual(state.sessionByBranch);
+
+    const { request, index } = await startResearchTurn(
+      { manager, repository, research },
+      session.sessionId,
+      state.researchId,
+    );
+    const run = researchRun(request, copied!, new BranchModelRounds());
+    await run.events;
+    research.end(index);
+    await settle();
+    const final = run.port.commits.at(-1)!;
+    expect(final.report?.completedBranches).toHaveLength(2);
+    expect(final.sessionByBranch["branch-1"]).toBeTruthy();
+    expect(final.sessionByBranch["branch-1"]).not.toBe("prior-child-session");
   });
 
   it("stops the children of both branch scopes on a user stop", async () => {
