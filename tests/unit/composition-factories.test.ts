@@ -16,6 +16,9 @@ vi.mock("@application/use-cases/research", async (importOriginal) => ({
   },
 }));
 
+import { FileAttachedFileStore } from "@adapters/filesystem/FileAttachedFileStore";
+import type { ContextAssembler } from "@application/use-cases/chat";
+import { MemoryFileSystem } from "../support/memoryFileSystem";
 import { DEFAULT_SETTINGS, DEFAULT_INDEX_PROFILE } from "@adapters/settings";
 import type { CompositionContext } from "@apps/obsidian/composition/factories";
 import {
@@ -146,6 +149,32 @@ describe("research service composition", () => {
     expect(composedOptions(context, "webOnly", null)).not.toHaveProperty("webPages");
     expect(open).toHaveBeenCalledExactlyOnceWith("chat-1");
     expect(() => createResearchService(createContext(), "chat", undefined, "none")).not.toThrow();
+  });
+
+  it("reads a file the chat stores through the context of its run", async () => {
+    const context = createContext();
+    context.warmCaches.contextFiles = () => ({
+      listPaths: async () => [],
+      readFile: async () => "",
+    });
+    context.attachedFiles = new FileAttachedFileStore({ fileSystem: new MemoryFileSystem() });
+    await context.attachedFiles.save(
+      { kind: "chat", id: "chat-1" },
+      "one",
+      "a.md",
+      new TextEncoder().encode("# A\n\nStored answer."),
+    );
+
+    const assembler = composedOptions(context, "none", "chat-1")
+      .contextAssembler as ContextAssembler;
+    const result = await assembler.assemble({
+      question: "What does it say?",
+      contextMode: "include",
+      contextPaths: ["attest-file:one/a.md"],
+      evidenceLimit: 4,
+    });
+
+    expect(result.explicitEvidence[0]?.text).toContain("Stored answer.");
   });
 
   it("cuts the pages of an indexed run by the index profile chunking it started with", async () => {

@@ -218,7 +218,24 @@ it("keeps vault paths with spaces and parentheses clickable in the bibliography"
     ],
   };
 
+  spaced.artifacts = [
+    {
+      type: "image-gallery",
+      id: "gallery-1",
+      images: [
+        {
+          id: "img_1",
+          alt: "Figure",
+          sourceUrl: "attest-file:one/Tale.fb2",
+          sourceLabel: "Tale.fb2",
+          vaultSource: { documentPath: "attest-file:one/Tale.fb2", locator: "binary:a" },
+        },
+      ],
+    },
+  ];
+
   const note = formatResearchAnswerNote(spaced);
+  expect(note).toContain("| Figure | Tale.fb2 |");
   expect(note).toContain("(<Meeting Notes/2026 Q1 (draft).md#^ab12>)");
   expect(note).toContain("(<Library/Annual Report.pdf#page=7>)");
   expect(note).toContain("\n3. Report&#93;(x).pdf p. 2");

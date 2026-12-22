@@ -19,7 +19,7 @@ import AttestPlugin from "@apps/obsidian/main";
 import { cloneIndexProfile, DEFAULT_INDEX_PROFILE, DEFAULT_SETTINGS } from "@adapters/settings";
 import { ATTEST_CHAT_VIEW_TYPE } from "@apps/obsidian/ui/chat/AttestChatView";
 import { createContainer, resetDom, restoreDomTimers } from "../../support/domHarness";
-import { eventually } from "../../support/async";
+import { eventually, settle } from "../../support/async";
 
 const FOREIGN_VIEW_TYPE = "foreign-view";
 
@@ -90,6 +90,26 @@ describe("Attest plugin lifecycle", () => {
     plugin.unload();
     restoreDomTimers();
     resetDom();
+  });
+
+  it("deletes a discarded session's stored files through the lifecycle wired at load", async () => {
+    await settle();
+    const adapter = app.vault.adapter as {
+      mkdir(path: string): Promise<void>;
+      writeBinary(path: string, data: ArrayBuffer): Promise<void>;
+      exists(path: string): Promise<boolean>;
+    };
+    const { sessionId } = plugin.chatSessions.createSession({
+      chatModelProfileId: "model",
+      searchMode: "indexOnly",
+    });
+    const folder = `.attest/chat-files-pending/${sessionId}`;
+    await adapter.mkdir(folder);
+    await adapter.writeBinary(`${folder}/one.bin`, new ArrayBuffer(1));
+
+    plugin.chatSessions.discardSession(sessionId);
+
+    await eventually(async () => expect(await adapter.exists(folder)).toBe(false));
   });
 
   it("redisplays only the open chat leaves", async () => {

@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { FileChatFilesLifecycle } from "@adapters/filesystem/FileChatFilesLifecycle";
+import { FileChatImageStore } from "@adapters/filesystem/FileChatImageStore";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { App as ObsidianApp, TFile as ObsidianTFile } from "obsidian";
 
@@ -10,7 +12,7 @@ import {
 } from "@apps/obsidian/ui/chat/context/AddToRequestModal";
 import { renderAttachedContext } from "@apps/obsidian/ui/chat/ChatComposer";
 import { RequestAttachments } from "@apps/obsidian/ui/chat/context/requestAttachments";
-import { createTestSessionManager } from "../../support/chatSessions";
+import { createTestSessionManager, gatedResearch } from "../../support/chatSessions";
 import { settle } from "../../support/async";
 import { installObsidianDomHelpers, resetDom } from "../../support/domHarness";
 import { MemoryFileSystem } from "../../support/memoryFileSystem";
@@ -185,5 +187,152 @@ describe("AddToRequestModal", () => {
     await settle();
     expect(paths()).toHaveLength(8);
     expect(await storedNames()).toHaveLength(8);
+  });
+});
+
+const settings = { chatModelProfileId: "model", searchMode: "indexOnly" } as const;
+
+async function requestSession() {
+  const fileSystem = new MemoryFileSystem();
+  const images = new FileChatImageStore({ fileSystem });
+  const store = new FileAttachedFileStore({ fileSystem });
+  const research = gatedResearch();
+  const { manager, repository } = createTestSessionManager({
+    chatFiles: new FileChatFilesLifecycle({ images, files: store }),
+    createResearchService: research.service,
+  });
+  const attachments = new RequestAttachments({
+    app: new App() as unknown as ObsidianApp,
+    t,
+    getDirection: () => "ltr",
+    isMobile: false,
+    store,
+    sessions: manager,
+    onChanged: () => {},
+  });
+  const add = (sessionId: string, files: File[]) => {
+    void attachments.open(sessionId);
+    choose(document.body, files);
+    submit(document.body);
+  };
+  const paths = (sessionId: string) => manager.getSession(sessionId)!.attachedContextPaths;
+  const stored = async (kind: "pending" | "chat", id: string) =>
+    (await store.list(kind === "chat" ? { kind, id } : { kind, sessionId: id })).map(
+      (ref) => ref.name,
+    );
+  return { fileSystem, store, manager, repository, attachments, add, paths, stored };
+}
+
+describe("RequestAttachments", () => {
+  beforeEach(installObsidianDomHelpers);
+  afterEach(() => {
+    takeNotices();
+    resetDom();
+  });
+
+  it("keeps the copy a sent message names or a starting run reads when its chip goes", async () => {
+    const { manager, attachments, add, paths, stored } = await requestSession();
+    const { sessionId } = manager.createSession(settings);
+    const addAndSettle = async (name: string) => {
+      add(sessionId, [diskFile(name)]);
+      await attachments.settled(sessionId);
+      return paths(sessionId).at(-1)!;
+    };
+
+    const sent = await addAndSettle("sent.md");
+    manager.update(sessionId, {
+      messages: [{ role: "user", content: "Q", createdAt: "t", contextPaths: [sent] }],
+    });
+    attachments.remove(sessionId, sent);
+    const starting = await addAndSettle("starting.md");
+    const starts = vi.spyOn(manager, "isRunStarting").mockReturnValue(true);
+    attachments.remove(sessionId, starting);
+    starts.mockReturnValue(false);
+    attachments.remove(sessionId, await addAndSettle("unsent.md"));
+    await settle();
+
+    expect((await stored("pending", sessionId)).sort()).toEqual(["sent.md", "starting.md"]);
+    expect(paths(sessionId)).toEqual([]);
+  });
+
+  it("copies into the session's saved chat, one choice after another under one limit", async () => {
+    const { manager, repository, attachments, add, paths, stored } = await requestSession();
+    const chat = await repository.saveChat({
+      title: "Saved",
+      messages: [],
+      lastAnswer: null,
+      attachedContextPaths: [],
+      chatSettings: settings,
+    });
+    const { sessionId } = manager.adoptChat(chat, settings);
+    const six = (prefix: string) =>
+      Array.from({ length: 6 }, (_, index) => diskFile(`${prefix}${index}.md`));
+
+    add(sessionId, six("a"));
+    add(sessionId, six("b"));
+    await attachments.settled(sessionId);
+
+    expect(paths(sessionId)).toHaveLength(10);
+    expect(await stored("chat", chat.id)).toHaveLength(10);
+    expect(await stored("pending", sessionId)).toHaveLength(0);
+    expect(attachments.settled(sessionId)).toBeUndefined();
+  });
+
+  it("deletes what it copied for a session that is gone before the copy ends", async () => {
+    const { manager, attachments, add, stored } = await requestSession();
+    const { sessionId } = manager.createSession(settings);
+    const slow = diskFile("slow.md");
+    let release!: () => void;
+    Object.defineProperty(slow, "arrayBuffer", {
+      value: () =>
+        new Promise<ArrayBuffer>((resolve) => (release = () => resolve(new ArrayBuffer(1)))),
+    });
+
+    add(sessionId, [slow]);
+    const copying = attachments.settled(sessionId);
+    await settle();
+    manager.discardSession(sessionId);
+    await settle();
+    release();
+    await copying;
+
+    expect(await stored("pending", sessionId)).toEqual([]);
+  });
+
+  it("leaves no chat after a failed move, keeps the chip usable and sends the file on a retry", async () => {
+    const { fileSystem, store, manager, repository, attachments, add, paths, stored } =
+      await requestSession();
+    const { sessionId } = manager.createSession(settings);
+    add(sessionId, [diskFile("a.md", "answer")]);
+    await attachments.settled(sessionId);
+    const [path] = paths(sessionId);
+    const request = {
+      question: "Q?",
+      chatHistory: [],
+      appendQuestion: true,
+      contextPaths: [path],
+      includeActiveFile: false,
+      includeContextDiagnostics: false,
+      modelLabel: "Model",
+    };
+    const rename = fileSystem.rename.bind(fileSystem);
+    fileSystem.rename = async () => {
+      fileSystem.rename = rename;
+      throw new Error("disk full");
+    };
+
+    expect((await manager.start(sessionId, request)).started).toBe(false);
+    expect(await repository.listChats()).toEqual([]);
+    expect(manager.getSession(sessionId)).toMatchObject({ chatId: null, messages: [] });
+    expect(paths(sessionId)).toEqual([path]);
+    expect(await stored("pending", sessionId)).toEqual(["a.md"]);
+
+    expect(await manager.start(sessionId, request)).toEqual({ started: true });
+    const chatId = manager.getSession(sessionId)!.chatId!;
+    expect((await repository.loadChat(chatId))?.messages[0]?.contextPaths).toEqual([path]);
+    const id = path.slice("attest-file:".length, path.indexOf("/"));
+    expect((await store.read({ kind: "chat", id: chatId }, id))?.bytes).toHaveLength(6);
+    expect(await stored("chat", chatId)).toEqual(["a.md"]);
+    await manager.dispose();
   });
 });
