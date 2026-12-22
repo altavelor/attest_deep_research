@@ -151,9 +151,7 @@ export interface ResearchRequest {
   searchMode?: ResearchSearchMode;
   mode?: ResearchMode;
   contextPaths?: string[];
-  /** Pictures attached to this question. */
   attachments?: ChatAttachment[];
-  /** Pictures attached to earlier questions of the chat, oldest first. */
   earlierAttachments?: ChatAttachment[];
   contextMode?: ContextMode;
   activeFilePath?: string;

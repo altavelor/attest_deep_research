@@ -13,7 +13,6 @@ export interface ImageCandidate {
   thumbnailUrl?: string;
   fullUrl?: string;
   vaultSource?: { documentPath: string; locator: string; contentHash?: string };
-  /** Id of a picture the chat already stored, which is read from the store to be shown. */
   chatImage?: string;
   /** A page of a web PDF, drawn again from the downloaded file when it is needed. */
   pageRender?: PageRenderSource;

@@ -20,7 +20,6 @@ export interface RequestAttachmentsContext {
   getDirection(): TextDirection;
   isMobile: boolean;
   store: AttachedFileStore | undefined;
-  /** The pictures of the composer; absent when pictures cannot be stored. */
   images?: RequestImages;
   sessions: ChatSessionManager;
   /** Redraws the chips of a session if it is displayed, and saves its chat. */

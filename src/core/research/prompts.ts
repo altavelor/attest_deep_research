@@ -147,7 +147,6 @@ export interface BuildResearchPromptOptions {
 
   noteToolsAvailable?: boolean;
 
-  /** Pictures sent with the question. */
   userImages?: readonly ChatImagePart[];
   attachedImages?: ReadonlyArray<AttachedImageListing>;
 }

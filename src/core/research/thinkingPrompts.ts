@@ -107,9 +107,7 @@ export interface BuildThinkingResearchMessagesOptions {
   subAgentSessions?: readonly SubAgentPromptSession[];
 
   attachedFiles?: AttachedFileManifestEntry[];
-  /** Pictures sent with the question. */
   userImages?: readonly ChatImagePart[];
-  /** Every attached picture of the chat that has a handle in this run. */
   attachedImages?: ReadonlyArray<AttachedImageListing>;
   toolContext: ThinkingToolContext;
 

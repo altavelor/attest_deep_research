@@ -331,7 +331,6 @@ export class ResearchQuestionController {
       appendQuestion: boolean;
       chatHistory: ChatDisplayMessage[];
       contextPaths?: string[];
-      /** The pictures of an edited question; without them the composer's are sent. */
       attachments?: ChatAttachment[];
       activeFilePath: string | undefined;
       includeActiveFile: boolean;

@@ -75,7 +75,6 @@ export interface AnswerSynthesisServiceOptions {
 export interface AnswerSynthesisInput {
   question: string;
   chatHistory?: ResearchChatHistoryMessage[];
-  /** Pictures sent with the question. */
   userImages?: readonly ChatImagePart[];
   evidence: RetrievedChunk[];
   explicitEvidence?: RetrievedChunk[];

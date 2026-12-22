@@ -55,7 +55,6 @@ export interface ChatComposerRefs {
   statusLine: RunStatusLine;
   modelRowSpacerEl: HTMLElement;
   panelEl: HTMLElement;
-  /** The row of pictures waiting to be sent, above the question field. */
   imagesEl: HTMLElement;
   textareaEl: HTMLTextAreaElement;
   submitButtonEl: HTMLButtonElement;
