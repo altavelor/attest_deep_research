@@ -201,6 +201,18 @@ describe("PdfPageRenderer", () => {
     expect(load).toHaveBeenCalledTimes(5);
   });
 
+  it("draws a vault page while the download of a web PDF has not ended", async () => {
+    const load = vi.fn<PdfDocumentSource["load"]>(() => NEVER);
+    const { renderer, opened } = setup({}, { load, dispose: vi.fn() });
+
+    void renderer.render({ kind: "web", url: "https://a.example/x.pdf", fileBytes: 3 }, 1);
+    const drawn = await renderer.render(SOURCE, 1);
+
+    expect(drawn).toMatchObject({ ok: true });
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the renders of every renderer built for one plugin in one queue", async () => {
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));

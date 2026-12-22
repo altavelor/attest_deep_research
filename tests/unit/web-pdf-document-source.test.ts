@@ -107,19 +107,50 @@ describe("WebPdfDocumentSource", () => {
     ).toEqual(unavailable("Loading the PDF was cancelled."));
   });
 
-  it("does not keep a document whose download ends after dispose", async () => {
+  it("shares one download between calls, lets a cancelled caller leave and stops the download on dispose", async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     const { source, requestPage } = setup(async () => {
       await gate;
       return new Response(pdf(40), { headers: { "content-type": "application/pdf" } });
     });
+    const cancelled = {
+      ok: false,
+      code: "document-unavailable",
+      message: "Loading the PDF was cancelled.",
+    };
+    const controller = new AbortController();
 
-    const pending = source.load(web("a", 40));
-    await eventually(() => expect(requestPage).toHaveBeenCalled());
-    source.dispose();
+    const leaving = source.load(web("a", 40), { signal: controller.signal });
+    const staying = source.load(web("a", 40));
+    controller.abort();
+    expect(await leaving).toEqual(cancelled);
     release();
-    expect(await pending).toMatchObject({ ok: true });
+    expect(await staying).toMatchObject({ ok: true });
+    expect(requestPage).toHaveBeenCalledTimes(1);
+
+    let hold!: () => void;
+    const held = new Promise<void>((resolve) => (hold = resolve));
+    const stopped = setup(async () => {
+      await held;
+      return new Response(pdf(40), { headers: { "content-type": "application/pdf" } });
+    });
+    const pending = stopped.source.load(web("a", 40));
+    await eventually(() => expect(stopped.requestPage).toHaveBeenCalled());
+    stopped.source.dispose();
+    expect(await pending).toEqual(cancelled);
+    hold();
+    await stopped.source.load(web("a", 40));
+    expect(stopped.requestPage).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not download a document that failed again until disposed", async () => {
+    const { source, requestPage } = setup(() => new Response("gone", { status: 404 }));
+
+    const first = await source.load(web("a", 40));
+    expect(await source.load(web("a", 40))).toEqual(first);
+    expect(requestPage).toHaveBeenCalledTimes(1);
+    source.dispose();
     await source.load(web("a", 40));
 
     expect(requestPage).toHaveBeenCalledTimes(2);

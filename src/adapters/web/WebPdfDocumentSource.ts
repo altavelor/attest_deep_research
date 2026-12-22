@@ -11,6 +11,7 @@ const PDF_FETCH_INTERVAL_MS = 250;
 const PDF_REQUEST_TIMEOUT_MS = 60_000;
 const PDF_LOAD_TIMEOUT_MS = 90_000;
 const KEPT_DOCUMENTS = 2;
+const REMEMBERED_FAILURES = 32;
 const PDF_SIGNATURE = new TextEncoder().encode("%PDF-");
 
 export interface WebPdfDocumentSourceOptions {
@@ -60,17 +61,37 @@ function failureOf(code: string): PdfDocumentResult {
   }
 }
 
+const cancelled = () => failureOf("web-fetch-cancelled");
+
+function untilCancelled(
+  pending: Promise<PdfDocumentResult>,
+  signal: AbortSignal | undefined,
+): Promise<PdfDocumentResult> {
+  if (!signal) return pending;
+  return new Promise((resolve) => {
+    const stop = () => resolve(cancelled());
+    signal.addEventListener("abort", stop, { once: true });
+    void pending.then((result) => {
+      signal.removeEventListener("abort", stop);
+      resolve(result);
+    });
+  });
+}
+
 /**
  * Downloads a web PDF again to draw a page of it, through the page fetcher that checks the
  * address, throttles the host and caps the size. It keeps at most two documents, within one
  * download cap in all, and a document whose length differs from the one the page was listed at is
- * reported as changed. `dispose` frees every document, and a download still running then is not kept.
+ * reported as changed. Calls for one document share a download, a document that failed is not
+ * downloaded again, and `dispose` stops the downloads and frees every document.
  */
 export class WebPdfDocumentSource implements PdfDocumentSource {
   private readonly fetcher: WebPageFetcher;
   private readonly maxBytes: number;
   private readonly documents = new Map<string, Uint8Array>();
-  private generation = 0;
+  private readonly failures = new Map<string, PdfDocumentResult>();
+  private readonly loading = new Map<string, Promise<PdfDocumentResult>>();
+  private run = new AbortController();
 
   constructor(options: WebPdfDocumentSourceOptions) {
     this.fetcher = options.fetcher;
@@ -84,7 +105,7 @@ export class WebPdfDocumentSource implements PdfDocumentSource {
     if (source.kind !== "web") return unavailable("Only web PDFs are loaded here.");
     const { url, fileBytes } = source;
     const { signal } = options;
-    if (signal?.aborted) return failureOf("web-fetch-cancelled");
+    if (signal?.aborted) return cancelled();
     if (!validatePublicWebUrl(url).ok) return failureOf("unsafe-web-url");
     const key = `${fileBytes}|${url}`;
     const kept = this.documents.get(key);
@@ -93,7 +114,39 @@ export class WebPdfDocumentSource implements PdfDocumentSource {
       this.documents.set(key, kept);
       return { ok: true, bytes: kept };
     }
-    const generation = this.generation;
+    const failed = this.failures.get(key);
+    if (failed) return failed;
+    let pending = this.loading.get(key);
+    if (!pending) {
+      pending = this.download(key, url, fileBytes);
+      this.loading.set(key, pending);
+    }
+    return untilCancelled(pending, signal);
+  }
+
+  dispose(): void {
+    this.run.abort();
+    this.run = new AbortController();
+    this.documents.clear();
+    this.failures.clear();
+    this.loading.clear();
+  }
+
+  private async download(key: string, url: string, fileBytes: number): Promise<PdfDocumentResult> {
+    const { signal } = this.run;
+    const result = await this.fetchDocument(url, fileBytes, signal);
+    if (signal.aborted) return result.ok ? cancelled() : result;
+    this.loading.delete(key);
+    if (result.ok) this.keep(key, result.bytes);
+    else this.remember(key, result);
+    return result;
+  }
+
+  private async fetchDocument(
+    url: string,
+    fileBytes: number,
+    signal: AbortSignal,
+  ): Promise<PdfDocumentResult> {
     const loaded = await withFetchDeadline({ signal }, PDF_LOAD_TIMEOUT_MS, (deadline) =>
       this.fetcher.fetch(
         url,
@@ -124,13 +177,14 @@ export class WebPdfDocumentSource implements PdfDocumentSource {
         message: "The PDF changed after its pages were listed.",
       };
     }
-    if (generation === this.generation) this.keep(key, bytes);
     return { ok: true, bytes };
   }
 
-  dispose(): void {
-    this.generation += 1;
-    this.documents.clear();
+  private remember(key: string, failure: PdfDocumentResult): void {
+    this.failures.set(key, failure);
+    while (this.failures.size > REMEMBERED_FAILURES) {
+      this.failures.delete(this.failures.keys().next().value!);
+    }
   }
 
   private keep(key: string, bytes: Uint8Array): void {

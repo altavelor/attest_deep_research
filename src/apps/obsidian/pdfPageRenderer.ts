@@ -21,13 +21,14 @@ import {
   loadWebDocument,
   RENDER_LIMITS,
   RenderGate,
+  RenderedPages,
   renderFailure as failure,
+  webIdentity,
 } from "./pdfRenderGate";
 
 export const PDF_RENDER_LIMITS = {
   desktopFileBytes: 32 * 1024 * 1024,
   mobileFileBytes: 16 * 1024 * 1024,
-  cachedPages: 3,
   jpegQuality: 0.85,
   timeoutMs: 30_000,
   ...RENDER_LIMITS,
@@ -84,6 +85,10 @@ const TIMED_OUT = "The page took too long to render.";
 const REFUSED_AFTER_TIMEOUT = "This PDF took too long to render earlier, so it is not drawn again.";
 const REFUSED_WHILE_BUSY = "Earlier renders are still being stopped; try again later.";
 
+function pageKey(identity: string, page: number, maxEdge: number | undefined): string {
+  return `${identity}|${page}|${Math.floor(maxEdge ?? WIRE_IMAGE_MAX_EDGE)}`;
+}
+
 async function quietly(action: () => unknown): Promise<void> {
   try {
     await action();
@@ -102,7 +107,7 @@ async function quietly(action: () => unknown): Promise<void> {
  * that share a gate share that queue and those limits.
  */
 export class PdfPageRenderer implements PageRenderer {
-  private readonly cache = new Map<string, RenderedPage>();
+  private readonly cache = new RenderedPages<RenderedPage>();
   private readonly gate: RenderGate;
   private readonly documents?: PdfDocumentSource;
   private generation = 0;
@@ -132,15 +137,12 @@ export class PdfPageRenderer implements PageRenderer {
     if (!Number.isInteger(page) || page < 1) {
       return Promise.resolve(failure("page-out-of-range", "The PDF has no such page."));
     }
-    if (source.kind === "web" && !isDrawableWebPage(source, page)) {
-      return Promise.resolve(failure("page-render-failed", "The address is not a web PDF."));
+    if (source.kind === "web") {
+      return isDrawableWebPage(source, page)
+        ? this.renderWeb(source, page, options)
+        : Promise.resolve(failure("page-render-failed", "The address is not a web PDF."));
     }
-    const run = this.gate.tail.then(() => this.renderQueued(source, page, options));
-    this.gate.tail = run.then(
-      () => undefined,
-      () => undefined,
-    );
-    return run;
+    return this.queued(() => this.renderQueued(source, page, options));
   }
 
   release(): void {
@@ -149,14 +151,55 @@ export class PdfPageRenderer implements PageRenderer {
     this.documents?.dispose();
   }
 
-  private async renderQueued(
-    source: PdfPageSource,
+  private queued(work: () => Promise<PageRenderResult>): Promise<PageRenderResult> {
+    const run = this.gate.tail.then(work);
+    this.gate.tail = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  /** Downloads a web PDF before joining the queue, so a slow host holds up no other render. */
+  private async renderWeb(
+    source: Extract<PdfPageSource, { kind: "web" }>,
     page: number,
     options: { maxEdge?: number; signal?: AbortSignal },
   ): Promise<PageRenderResult> {
     const { signal } = options;
     if (signal?.aborted) return failure("page-render-failed", CANCELLED);
+    const identity = webIdentity(source);
+    const known =
+      this.cache.get(pageKey(identity, page, options.maxEdge)) ?? this.refusal(identity);
+    if (known) return known;
     const generation = this.generation;
+    try {
+      const bytes = await loadWebDocument(this.documents!, source, signal);
+      if ("ok" in bytes) return bytes;
+      return await this.queued(() =>
+        this.renderQueued(source, page, options, { bytes, generation }),
+      );
+    } catch {
+      return failure("page-render-failed", "The page could not be rendered.");
+    }
+  }
+
+  private refusal(identity: string): PageRenderResult | undefined {
+    if (this.gate.isBroken(identity)) {
+      return failure("page-render-failed", REFUSED_AFTER_TIMEOUT);
+    }
+    return this.gate.isBusy() ? failure("page-render-failed", REFUSED_WHILE_BUSY) : undefined;
+  }
+
+  private async renderQueued(
+    source: PdfPageSource,
+    page: number,
+    options: { maxEdge?: number; signal?: AbortSignal },
+    downloaded?: { bytes: Uint8Array; generation: number },
+  ): Promise<PageRenderResult> {
+    const { signal } = options;
+    if (signal?.aborted) return failure("page-render-failed", CANCELLED);
+    const generation = downloaded?.generation ?? this.generation;
     try {
       let identity: string;
       let fingerprint = "";
@@ -169,40 +212,25 @@ export class PdfPageRenderer implements PageRenderer {
         fingerprint = stat.fingerprint;
         identity = `${source.path}|${fingerprint}`;
       } else {
-        identity = `web|${source.fileBytes}|${source.url}`;
+        identity = webIdentity(source);
       }
-      const maxEdge = Math.floor(options.maxEdge ?? WIRE_IMAGE_MAX_EDGE);
-      const key = `${identity}|${page}|${maxEdge}`;
-      const kept = this.cache.get(key);
-      if (kept) {
-        this.cache.delete(key);
-        this.cache.set(key, kept);
-        return kept;
-      }
-      if (this.gate.isBroken(identity)) {
-        return failure("page-render-failed", REFUSED_AFTER_TIMEOUT);
-      }
-      if (this.gate.isBusy()) return failure("page-render-failed", REFUSED_WHILE_BUSY);
-      const read =
-        source.kind === "vault"
+      const maxEdge = options.maxEdge ?? WIRE_IMAGE_MAX_EDGE;
+      const key = pageKey(identity, page, options.maxEdge);
+      const known = this.cache.get(key) ?? this.refusal(identity);
+      if (known) return known;
+      const read = downloaded
+        ? downloaded.bytes.slice().buffer
+        : source.kind === "vault"
           ? await this.runtime.read(source.path, fingerprint)
-          : await loadWebDocument(this.documents!, source, signal);
+          : undefined;
       if (read === undefined) {
         return failure("document-changed", "The PDF changed while it was read.");
       }
-      if ("ok" in read) return read;
-      const drawn = await this.draw({ data: read }, page, maxEdge, signal, identity);
-      if (drawn.ok && generation === this.generation) this.remember(key, drawn);
+      const drawn = await this.draw({ data: read }, page, Math.floor(maxEdge), signal, identity);
+      if (drawn.ok && generation === this.generation) this.cache.set(key, drawn);
       return drawn;
     } catch {
       return failure("page-render-failed", "The page could not be rendered.");
-    }
-  }
-
-  private remember(key: string, result: RenderedPage): void {
-    this.cache.set(key, result);
-    while (this.cache.size > PDF_RENDER_LIMITS.cachedPages) {
-      this.cache.delete(this.cache.keys().next().value!);
     }
   }
 
