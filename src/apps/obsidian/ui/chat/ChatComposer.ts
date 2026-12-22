@@ -1,3 +1,4 @@
+import { attachedDisplayPath, isAttachedFilePath } from "@core/chat/attachedFile";
 import { setIcon } from "obsidian";
 
 import { SavedChatSettings } from "@core/chat/savedChat";
@@ -434,6 +435,8 @@ export function renderAttachedContext(
 
   for (const path of paths) {
     const isFolder = path.endsWith("/");
+    const isDiskFile = isAttachedFilePath(path);
+    const shownPath = attachedDisplayPath(path);
     const isAutomaticActiveFile = path === activeFilePath;
     const chip = containerEl.createSpan({ cls: "attest-chat__attachment" });
     if (isAutomaticActiveFile) {
@@ -441,15 +444,15 @@ export function renderAttachedContext(
     }
     chip.setAttr(
       "title",
-      isAutomaticActiveFile ? t("chat.composer.attachment.activeFile", { path }) : path,
+      isAutomaticActiveFile ? t("chat.composer.attachment.activeFile", { path }) : shownPath,
     );
     setIcon(
       chip.createSpan({ cls: "attest-chat__attachment-icon" }),
-      isFolder ? "folder" : "file-text",
+      isFolder ? "folder" : isDiskFile ? "monitor" : "file-text",
     );
     chip.createSpan({ cls: "attest-chat__attachment-name", text: attachmentDisplayName(path) });
     if (!isAutomaticActiveFile) {
-      const removeLabel = t("chat.composer.attachment.remove", { path });
+      const removeLabel = t("chat.composer.attachment.remove", { path: shownPath });
       const removeButton = chip.createEl("button", {
         attr: {
           type: "button",

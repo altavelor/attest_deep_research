@@ -55,6 +55,7 @@ import { pageAccessForTurn } from "./composition/pageAccess";
 import { citedPagesOfSavedChat, openChatWebSources } from "./composition/webSearchFactory";
 import { createDocumentImageResolver } from "./composition/mediaFactory";
 import {
+  createAttachedFilesProvider,
   createChatFileServices,
   createPictureServices,
   type ChatFileServices,
@@ -310,12 +311,16 @@ export default class AttestPlugin extends Plugin {
             indexSearchEmbedderWarning(this.settings, this.translate, indexProfileId),
           openIndexSettings: () => this.openSettingsTab(),
           openSetup: () => this.openOnboarding(),
-          resolveDocumentImage: (documentPath, locator, contentHash) =>
-            createDocumentImageResolver(this.composition).resolve(
-              documentPath,
-              locator,
-              contentHash,
-            ),
+          attachedFiles: this.chatFiles?.files,
+          resolveDocumentImage: (documentPath, locator, contentHash, chatId) => {
+            const context = this.composition;
+            const vault = context.warmCaches.contextFiles();
+            return createDocumentImageResolver(
+              context,
+              undefined,
+              createAttachedFilesProvider(context, vault, chatId),
+            ).resolve(documentPath, locator, contentHash);
+          },
           searchIndex: (options) => this.searchIndex(options),
           sessions: this.chatSessions,
           getChatSourcesStatus: (chat) => chatSourcesStatus(this.composition, chat),

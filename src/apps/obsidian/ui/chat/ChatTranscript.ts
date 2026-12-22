@@ -1,3 +1,4 @@
+import { attachedDisplayPath, isAttachedFilePath } from "@core/chat/attachedFile";
 import { App, Component, setIcon } from "obsidian";
 
 import { ResearchAnswer } from "@core/answer";
@@ -205,14 +206,14 @@ function renderUserMessageContent(
     for (const path of contextPaths) {
       const itemEl = contextEl.createDiv({
         cls: "attest-chat__message-context-item",
-        attr: { role: "listitem", title: path },
+        attr: { role: "listitem", title: attachedDisplayPath(path) },
       });
       setIcon(
         itemEl.createSpan({
           cls: "attest-chat__message-context-icon",
           attr: { "aria-hidden": "true" },
         }),
-        path.endsWith("/") ? "folder" : "file-text",
+        path.endsWith("/") ? "folder" : isAttachedFilePath(path) ? "monitor" : "file-text",
       );
       itemEl.createSpan({
         cls: "attest-chat__message-context-name",

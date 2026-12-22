@@ -1,12 +1,6 @@
-import { Modal, setIcon, TFile } from "obsidian";
-import { isSupportedContextDocumentPath } from "@shared";
+import { setIcon, type TFile } from "obsidian";
 import type { Translate } from "@adapters/i18n";
-import type { TextDirection } from "@core/i18n";
 import { isFolderAttachmentPath } from "./attachmentPaths";
-
-export function isContextDocumentPath(path: string): boolean {
-  return isSupportedContextDocumentPath(path);
-}
 
 interface TreeFolder {
   path: string;
@@ -17,46 +11,59 @@ interface TreeFolder {
   totalFiles: number;
 }
 
+export interface VaultPickerOptions {
+  files: TFile[];
+  selectedPaths: string[];
+  t: Translate;
+  onChange(paths: string[]): void;
+}
+
+export interface VaultPicker {
+  selectedPaths(): string[];
+  dispose(): void;
+}
+
 /**
  * Vault file tree with checkboxes on both folders and files. Checking a folder
  * attaches the folder itself (stored as "path/"), covering everything inside;
  * covered rows render checked and disabled.
  */
-export class ContextDocumentPickerModal extends Modal {
-  private selectedPaths: Set<string>;
+export function renderVaultPicker(
+  container: HTMLElement,
+  options: VaultPickerOptions,
+): VaultPicker {
+  const picker = new VaultPickerView(options);
+  picker.render(container);
+  return {
+    selectedPaths: () => picker.paths(),
+    dispose: () => container.empty(),
+  };
+}
+
+class VaultPickerView {
+  private readonly selected: Set<string>;
   private readonly expandedFolders = new Set<string>();
   private listEl: HTMLElement | null = null;
   private query = "";
   private readonly tree: TreeFolder;
 
-  constructor(
-    app: ConstructorParameters<typeof Modal>[0],
-    private readonly options: {
-      files: TFile[];
-      selectedPaths: string[];
-      t: Translate;
-      getDirection?(): TextDirection;
-      onSubmit: (paths: string[]) => void;
-    },
-  ) {
-    super(app);
-    this.selectedPaths = new Set(options.selectedPaths);
+  constructor(private readonly options: VaultPickerOptions) {
+    this.selected = new Set(options.selectedPaths);
     this.tree = buildTree(options.files.map((file) => file.path));
-    for (const selected of this.selectedPaths) {
-      for (const ancestor of ancestorFolders(selected)) {
+    for (const path of this.selected) {
+      for (const ancestor of ancestorFolders(path)) {
         this.expandedFolders.add(ancestor);
       }
     }
   }
 
-  onOpen(): void {
-    this.modalEl.setAttr("dir", this.options.getDirection?.() ?? "ltr");
-    const t = this.options.t;
-    this.titleEl.setText(t("chat.contextPicker.title"));
-    this.contentEl.empty();
-    this.contentEl.addClass("attest-context-picker");
+  paths(): string[] {
+    return Array.from(this.selected).sort();
+  }
 
-    const search = this.contentEl.createEl("input", {
+  render(container: HTMLElement): void {
+    const t = this.options.t;
+    const search = container.createEl("input", {
       cls: "attest-context-picker__search",
       attr: {
         type: "search",
@@ -69,24 +76,8 @@ export class ContextDocumentPickerModal extends Modal {
       this.renderList();
     });
 
-    this.listEl = this.contentEl.createDiv({ cls: "attest-context-picker__list" });
+    this.listEl = container.createDiv({ cls: "attest-context-picker__list" });
     this.renderList();
-
-    const actions = this.contentEl.createDiv({ cls: "attest-context-picker__actions" });
-    const cancel = actions.createEl("button", {
-      text: t("common.cancel"),
-      attr: { type: "button" },
-    });
-    cancel.addEventListener("click", () => this.close());
-    const apply = actions.createEl("button", {
-      cls: "mod-cta",
-      text: t("chat.contextPicker.attach"),
-      attr: { type: "button" },
-    });
-    apply.addEventListener("click", () => {
-      this.options.onSubmit(Array.from(this.selectedPaths).sort());
-      this.close();
-    });
   }
 
   private renderList(): void {
@@ -142,14 +133,15 @@ export class ContextDocumentPickerModal extends Modal {
       });
       const checkbox = label.createEl("input", { attr: { type: "checkbox" } });
       const covered = this.isCoveredByFolder(child.path);
-      checkbox.checked = covered || this.selectedPaths.has(child.path);
+      checkbox.checked = covered || this.selected.has(child.path);
       checkbox.disabled = covered;
       checkbox.addEventListener("change", () => {
         if (checkbox.checked) {
           this.selectFolder(child.path);
         } else {
-          this.selectedPaths.delete(child.path);
+          this.selected.delete(child.path);
         }
+        this.options.onChange(this.paths());
         this.renderList();
       });
       setIcon(label.createSpan({ cls: "attest-context-picker__icon" }), "folder");
@@ -177,14 +169,15 @@ export class ContextDocumentPickerModal extends Modal {
     const label = row.createEl("label", { cls: "attest-context-picker__item" });
     const checkbox = label.createEl("input", { attr: { type: "checkbox" } });
     const covered = this.isCoveredByFolder(filePath);
-    checkbox.checked = covered || this.selectedPaths.has(filePath);
+    checkbox.checked = covered || this.selected.has(filePath);
     checkbox.disabled = covered;
     checkbox.addEventListener("change", () => {
       if (checkbox.checked) {
-        this.selectedPaths.add(filePath);
+        this.selected.add(filePath);
       } else {
-        this.selectedPaths.delete(filePath);
+        this.selected.delete(filePath);
       }
+      this.options.onChange(this.paths());
     });
     setIcon(label.createSpan({ cls: "attest-context-picker__icon" }), "file-text");
     label.createSpan({ text: this.query ? filePath : baseName(filePath) });
@@ -192,17 +185,17 @@ export class ContextDocumentPickerModal extends Modal {
 
   /** Selecting a folder subsumes any previously selected descendants. */
   private selectFolder(folderPath: string): void {
-    for (const selected of Array.from(this.selectedPaths)) {
+    for (const selected of Array.from(this.selected)) {
       if (selected !== folderPath && selected.startsWith(folderPath)) {
-        this.selectedPaths.delete(selected);
+        this.selected.delete(selected);
       }
     }
-    this.selectedPaths.add(folderPath);
+    this.selected.add(folderPath);
     this.expandedFolders.add(folderPath);
   }
 
   private isCoveredByFolder(path: string): boolean {
-    for (const selected of this.selectedPaths) {
+    for (const selected of this.selected) {
       if (isFolderAttachmentPath(selected) && path !== selected && path.startsWith(selected)) {
         return true;
       }
