@@ -947,6 +947,132 @@ describe("saved chats from the chat view", () => {
     await leaf.detach();
   });
 
+  it("rolls turns back one at a time, restoring the question or reopening the clarification card", async () => {
+    const createdAt = summary.updatedAt;
+    const clarified: SavedChat = {
+      ...savedChat,
+      messages: [
+        { role: "user", content: "Find sources", createdAt },
+        {
+          role: "assistant",
+          content: "Which period?",
+          createdAt,
+          answer: {
+            ...completedAnswer,
+            clarification: {
+              questions: [{ questionId: "period", prompt: "Which period?", suggestions: [] }],
+            },
+          },
+        },
+        {
+          role: "user",
+          content: "Last year",
+          createdAt,
+          clarificationReply: { answers: { period: "Last year" }, skipped: false },
+        },
+        { role: "assistant", content: "Done", createdAt },
+        { role: "user", content: "Compare them", createdAt, contextPaths: ["Notes/Period.md"] },
+        { role: "assistant", content: "Compared", createdAt },
+      ],
+    };
+    const { manager: sessions, repository } = createTestSessionManager();
+    await repository.saveChat(clarified);
+    const { view, leaf } = await openView({
+      sessions,
+      listSavedChats: () => repository.listChats(),
+      loadSavedChat: (id) => repository.loadChat(id),
+    });
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    const rollback = () =>
+      view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__message-rollback");
+    await eventually(() => expect(rollback()).not.toBeNull());
+    takeNotices();
+
+    const rollBack = async () => {
+      rollback()?.click();
+      const confirm = () => document.querySelector<HTMLButtonElement>("button.mod-warning");
+      await eventually(() => expect(confirm()).not.toBeNull());
+      confirm()?.click();
+      await eventually(() => {
+        expect(takeNotices().map((notice) => notice.message)).toEqual(["Last turn rolled back"]);
+      });
+    };
+    const messageCount = () => view.contentEl.querySelectorAll(".attest-chat__message").length;
+    const composer = () => view.contentEl.querySelector("textarea.attest-chat__input");
+
+    await rollBack();
+    expect(messageCount()).toBe(4);
+    expect(composer()).toHaveProperty("value", "Compare them");
+    expect(view.contentEl.textContent).toContain("Period.md");
+
+    await rollBack();
+    expect(messageCount()).toBe(2);
+    expect(composer()).toHaveProperty("value", "Compare them");
+    expect(view.contentEl.querySelector(".attest-clarification-card textarea")).not.toBeNull();
+    expect(rollback()?.getAttribute("aria-disabled")).toBe("true");
+    await leaf.detach();
+  });
+
+  it("surfaces a refused rollback as a dimmed button or a notice without a dialog", async () => {
+    const createdAt = summary.updatedAt;
+    const turns: SavedChat = {
+      ...savedChat,
+      messages: [
+        { role: "user", content: "Find sources", createdAt },
+        { role: "assistant", content: "Found", createdAt },
+        { role: "user", content: "Research it", createdAt, researchTurn: true },
+        { role: "assistant", content: "Researched", createdAt },
+      ],
+    };
+    const { manager: sessions, repository } = createTestSessionManager();
+    await repository.saveChat(turns);
+    const { view, leaf } = await openView({
+      sessions,
+      loadSavedChat: (id) => repository.loadChat(id),
+    });
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    const rollback = () =>
+      view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__message-rollback");
+    await eventually(() => expect(rollback()).not.toBeNull());
+    takeNotices();
+
+    rollback()?.click();
+    expect(rollback()?.getAttribute("aria-disabled")).toBe("true");
+    expect(takeNotices().map((notice) => notice.message)).toEqual([
+      "A Deep Research turn cannot be rolled back. Fork the chat instead.",
+    ]);
+
+    await leaf.detach();
+
+    const plain: SavedChat = {
+      ...turns,
+      messages: turns.messages.map(({ researchTurn: _researchTurn, ...message }) => message),
+    };
+    const second = createTestSessionManager();
+    await second.repository.saveChat(plain);
+    vi.spyOn(second.manager, "previewRollback").mockResolvedValueOnce({
+      ok: false,
+      refusal: "sub-agent-continued",
+    });
+    const reopened = await openView({
+      sessions: second.manager,
+      loadSavedChat: (id) => second.repository.loadChat(id),
+    });
+    reopened.view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    const enabled = () =>
+      reopened.view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__message-rollback");
+    await eventually(() => expect(enabled()).not.toBeNull());
+    takeNotices();
+    enabled()?.click();
+    await eventually(() => {
+      expect(takeNotices().map((notice) => notice.message)).toEqual([
+        "A sub-agent session of this turn also belongs to an earlier turn, so the turn cannot be rolled back.",
+      ]);
+    });
+    expect(document.querySelector("button.mod-warning")).toBeNull();
+    await reopened.leaf.detach();
+  });
+
   it("saves the loaded conversation before starting a clean chat", async () => {
     const { manager, repository } = createTestSessionManager();
     await repository.saveChat(savedChat);

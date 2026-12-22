@@ -47,6 +47,9 @@ import {
   renderChatTranscript,
   renderFollowUps as renderChatFollowUps,
 } from "./ChatTranscript";
+import { RollbackLastTurnModal } from "./RollbackLastTurnModal";
+import { rollbackRefusalText } from "./rollbackRefusalText";
+import { lastTurnRefusal } from "@core/chat/lastTurn";
 import { ChatTurnActionsController } from "./ChatTurnActionsController";
 import type { ChatTranscriptOptions } from "./ChatTranscript";
 import { ClarificationDrafts } from "./clarificationDrafts";
@@ -261,6 +264,20 @@ export class AttestChatView extends ItemView {
             ""),
       refreshSavedChats: () => this.savedChatSession.refresh(),
       openChat: (chatId) => this.loadSavedChat(chatId),
+      closeSubAgents: (sessionId) => this.subAgents.closeForChat(sessionId),
+      resetViewState: () => {
+        this.resetSessionViewState();
+        this.editingMessageIndex = null;
+      },
+      renderAll: () => this.render(),
+      focusComposer: () => this.composer.focusQuestionInput(),
+      openRollbackModal: (preview, onConfirm) =>
+        new RollbackLastTurnModal(this.app, {
+          t: this.t,
+          direction: this.services.getTranslator().direction,
+          preview,
+          onConfirm,
+        }).open(),
     });
     this.subAgents = new SubAgentSessionsHost({
       app: this.app,
@@ -445,15 +462,19 @@ export class AttestChatView extends ItemView {
   private selectSession(sessionId: string): void {
     const previous = this.selectedSessionId;
     if (previous !== sessionId) {
-      this.researchRegenerate.close();
-      this.runStatus.resetForChat();
-      this.answerReveal.clear();
-      this.workflowUiStore.clear();
+      this.resetSessionViewState();
     }
     this.selectedSessionId = sessionId;
     if (previous && previous !== sessionId) this.clearIdleResearchTurnMarks(previous);
     this.subAgents.select(sessionId);
     this.sessions.noteDisplayed(sessionId);
+  }
+
+  private resetSessionViewState(): void {
+    this.researchRegenerate.close();
+    this.runStatus.resetForChat();
+    this.answerReveal.clear();
+    this.workflowUiStore.clear();
   }
 
   get displayedSession(): ChatSessionState | undefined {
@@ -977,10 +998,26 @@ export class AttestChatView extends ItemView {
         !this.isRunning && this.session.chatId !== null
           ? () => void this.turnActions.fork({ sessionId })
           : undefined,
+      rollbackAction: this.rollbackActionOf(
+        sessionId,
+        activeResearch ? activeResearch.updatedAt : null,
+      ),
       onAppendAnswerToActiveNote: (answer) => void this.appendAnswerToActiveNote(answer),
       ...(this.services.resolveDocumentImage
         ? { documentImages: { resolve: this.services.resolveDocumentImage } }
         : {}),
+    };
+  }
+
+  private rollbackActionOf(
+    sessionId: string,
+    researchUpdatedAt: string | null,
+  ): ChatTranscriptOptions["rollbackAction"] {
+    if (this.isRunning || this.session.chatId === null) return undefined;
+    const refusal = lastTurnRefusal(this.messages, researchUpdatedAt);
+    return {
+      disabledReason: refusal ? rollbackRefusalText(refusal, this.t) : null,
+      onRollback: () => void this.turnActions.rollback(sessionId),
     };
   }
 

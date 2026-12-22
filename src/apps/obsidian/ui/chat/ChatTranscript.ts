@@ -59,6 +59,7 @@ export interface ChatTranscriptOptions {
   onSaveAnswerToNewNote: (answer: ResearchAnswer) => void;
   onAppendAnswerToActiveNote: (answer: ResearchAnswer) => void;
   forkAction?: () => void;
+  rollbackAction?: { disabledReason: string | null; onRollback: () => void };
 
   documentImages?: DocumentImageResolver;
   subAgentDispatches?: readonly SubAgentDispatchEntry[];

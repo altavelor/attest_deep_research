@@ -214,6 +214,26 @@ export const chat: EnChatMessages = {
   "chat.notice.chatForked": "In einen neuen Chat verzweigt",
   "chat.notice.forkFailed": "Der Chat konnte nicht verzweigt werden: {reason}",
   "chat.notice.forkBlocked": "Stoppen Sie den Lauf, bevor Sie diesen Chat verzweigen.",
+  "chat.rollback.title": "Die letzte Runde zurücknehmen?",
+  "chat.rollback.text": "Die letzte Frage und ihre Antwort werden aus diesem Chat entfernt.",
+  "chat.rollback.messages": "Entfernte Nachrichten: {count}",
+  "chat.rollback.webPages": "Entfernte Webseiten: {count}",
+  "chat.rollback.subAgentSessions": "Entfernte Subagent-Sitzungen: {count}",
+  "chat.rollback.note":
+    "Ihre Frage kommt zurück in das Eingabefeld. Bereits im Vault gespeicherte Notizen bleiben erhalten. Dies kann nicht rückgängig gemacht werden.",
+  "chat.rollback.confirm": "Zurücknehmen",
+  "chat.notice.rolledBack": "Letzte Runde zurückgenommen",
+  "chat.notice.rollbackFailed": "Die Runde konnte nicht zurückgenommen werden: {reason}",
+  "chat.rollback.refusal.first-turn":
+    "Dies ist die erste Runde des Chats; es gibt nichts, wohin zurückgekehrt werden kann.",
+  "chat.rollback.refusal.research-turn":
+    "Eine Deep-Research-Runde kann nicht zurückgenommen werden. Verzweigen Sie stattdessen den Chat.",
+  "chat.rollback.refusal.compacted-turn":
+    "Diese Runde wurde in eine Verlaufszusammenfassung aufgenommen und kann nicht zurückgenommen werden.",
+  "chat.rollback.refusal.sub-agent-continued":
+    "Eine Subagent-Sitzung dieser Runde gehört auch zu einer früheren Runde, daher kann die Runde nicht zurückgenommen werden.",
+  "chat.rollback.refusal.run-active": "Stoppen Sie den Lauf, bevor Sie zurücknehmen.",
+  "chat.rollback.refusal.no-turn": "Es gibt nichts zurückzunehmen.",
   "chat.notice.chatRecoveredFromPrevious":
     "Dieser Chat wurde aus seiner vorherigen gespeicherten Version wiederhergestellt, weil die neueste Datei nicht lesbar war. Sub-Agenten bleiben darin aus, bis der Chat erneut gespeichert wird.",
   "chat.notice.openIndexSettings": "Index-Einstellungen öffnen",
@@ -224,6 +244,7 @@ export const chat: EnChatMessages = {
   "chat.message.edit": "Frage bearbeiten",
   "chat.message.copy": "Nachricht kopieren",
   "chat.message.fork": "Chat verzweigen",
+  "chat.message.rollback": "Letzte Runde zurücknehmen",
   "chat.message.tokens": "Tokens: {input} Eingabe · {output} Ausgabe",
   "chat.message.diagnostic": "Diagnosebericht öffnen",
   "chat.answer.empty":

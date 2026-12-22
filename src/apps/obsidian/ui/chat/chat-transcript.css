@@ -112,11 +112,16 @@
 .attest-chat__message-edit,
 .attest-chat__message-save-answer,
 .attest-chat__message-append-answer,
-.attest-chat__message-fork {
+.attest-chat__message-fork,
+.attest-chat__message-rollback {
   flex: 0 0 auto;
   width: 2rem;
   height: 2rem;
   padding: 0;
+}
+
+.attest-chat__message-rollback.is-disabled {
+  opacity: 0.4;
 }
 
 .attest-chat__message-actions-separator {

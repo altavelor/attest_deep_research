@@ -207,6 +207,26 @@ export const chat = {
   "chat.notice.chatForked": "Forked to a new chat",
   "chat.notice.forkFailed": "The chat could not be forked: {reason}",
   "chat.notice.forkBlocked": "Stop the run before forking this chat.",
+  "chat.rollback.title": "Roll back the last turn?",
+  "chat.rollback.text": "The last question and its answer will be removed from this chat.",
+  "chat.rollback.messages": "Messages removed: {count}",
+  "chat.rollback.webPages": "Web pages removed: {count}",
+  "chat.rollback.subAgentSessions": "Sub-agent sessions removed: {count}",
+  "chat.rollback.note":
+    "Your question goes back to the message box. Notes you already saved to the vault stay. This cannot be undone.",
+  "chat.rollback.confirm": "Roll back",
+  "chat.notice.rolledBack": "Last turn rolled back",
+  "chat.notice.rollbackFailed": "The turn could not be rolled back: {reason}",
+  "chat.rollback.refusal.first-turn":
+    "This is the first turn of the chat; there is nothing to roll back to.",
+  "chat.rollback.refusal.research-turn":
+    "A Deep Research turn cannot be rolled back. Fork the chat instead.",
+  "chat.rollback.refusal.compacted-turn":
+    "This turn was folded into a history summary and cannot be rolled back.",
+  "chat.rollback.refusal.sub-agent-continued":
+    "A sub-agent session of this turn also belongs to an earlier turn, so the turn cannot be rolled back.",
+  "chat.rollback.refusal.run-active": "Stop the run before rolling back.",
+  "chat.rollback.refusal.no-turn": "There is nothing to roll back.",
   "chat.notice.chatRecoveredFromPrevious":
     "This chat was restored from its previous saved version because the latest file could not be read. Sub-agents stay off in it until the chat is saved again.",
   "chat.notice.openIndexSettings": "Open index settings",
@@ -217,6 +237,7 @@ export const chat = {
   "chat.message.edit": "Edit question",
   "chat.message.copy": "Copy message",
   "chat.message.fork": "Fork chat",
+  "chat.message.rollback": "Roll back last turn",
   "chat.message.tokens": "Tokens: {input} in · {output} out",
   "chat.message.diagnostic": "Open diagnostic report",
   "chat.answer.empty": "The model did not write an answer. Ask again or choose another model.",
