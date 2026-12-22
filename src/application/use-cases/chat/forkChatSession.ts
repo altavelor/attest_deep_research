@@ -1,6 +1,11 @@
-import type { ChatRepository, ChatWebPagesStore } from "@application/ports";
+import {
+  ChatWebCopyDestinationExistsError,
+  type ChatRepository,
+  type ChatWebPagesStore,
+} from "@application/ports";
+import { isNonTerminalChatSessionStatus } from "@core/chat/chatSession";
 import { forkSaveInput, saveInputOfChat } from "@core/chat/chatFork";
-import type { SaveChatInput } from "@core/chat/savedChat";
+import type { SaveChatInput, SavedChat } from "@core/chat/savedChat";
 import type { ChatSessionState } from "./chatSessionTypes";
 
 export type ForkSource = { sessionId: string } | { chatId: string };
@@ -36,12 +41,15 @@ export async function forkChatSession(
   try {
     const snapshot = await snapshotOf(context, source, title);
     if (!snapshot.ok) return snapshot;
-    const saved = await context.repository.saveChat(snapshot.input);
+    const { chat: saved } = await context.repository.commitChatDocument({
+      chatId: null,
+      chat: snapshot.input,
+    });
     if (snapshot.chatId !== null && context.webPages) {
       try {
         await context.webPages.copy(snapshot.chatId, saved.id);
       } catch (error) {
-        await undoFork(context, saved.id);
+        await undoFork(context, saved.id, !(error instanceof ChatWebCopyDestinationExistsError));
         return { ok: false, error };
       }
     }
@@ -61,6 +69,7 @@ async function snapshotOf(
   if (sessionId !== undefined) return snapshotOfSession(context, sessionId, title);
 
   const chat = await context.repository.loadChat(source.chatId);
+  if (hasActiveRun(chat)) return { ok: false, refusal: "run-active" };
   const adopted = context.sessionIdOf(source.chatId);
   if (adopted !== undefined) return snapshotOfSession(context, adopted, title);
   if (!chat) return { ok: false, refusal: "missing" };
@@ -70,21 +79,33 @@ async function snapshotOf(
   return snapshot(context, source.chatId, saveInputOfChat(chat), title);
 }
 
+/** Captures a settled session, including a stored active run presented as interrupted after adoption. */
 async function snapshotOfSession(
   context: ForkContext,
   sessionId: string,
   title: string,
 ): Promise<ForkSnapshot> {
-  let state = context.sessionState(sessionId);
-  if (!state) return { ok: false, refusal: "missing" };
-  if (state.chatId !== null) {
-    await context.settle(state.chatId);
-    state = context.sessionState(sessionId);
-    if (!state) return { ok: false, refusal: "missing" };
+  const initial = context.sessionState(sessionId);
+  if (!initial) return { ok: false, refusal: "missing" };
+  const chatId = initial.chatId;
+  if (chatId !== null) {
+    await context.settle(chatId);
+    if (
+      context.sessionState(sessionId)?.status === "interrupted" &&
+      hasActiveRun(await context.repository.loadChat(chatId))
+    ) {
+      return { ok: false, refusal: "run-active" };
+    }
   }
+  const state = context.sessionState(sessionId);
+  if (!state) return { ok: false, refusal: "missing" };
   if (context.isBusy(sessionId)) return { ok: false, refusal: "run-active" };
   if (!state.messages.length) return { ok: false, refusal: "empty" };
   return snapshot(context, state.chatId, context.saveInput(state), title);
+}
+
+function hasActiveRun(chat: SavedChat | null): boolean {
+  return chat?.lastRun !== undefined && isNonTerminalChatSessionStatus(chat.lastRun.status);
 }
 
 function snapshot(
@@ -100,12 +121,13 @@ function snapshot(
   };
 }
 
-async function undoFork(context: ForkContext, chatId: string): Promise<void> {
+async function undoFork(context: ForkContext, chatId: string, deletePages: boolean): Promise<void> {
   try {
     await context.repository.deleteChat(chatId);
   } catch (error) {
     context.logError(error);
   }
+  if (!deletePages) return;
   try {
     await context.deleteWebPages(chatId);
   } catch (error) {

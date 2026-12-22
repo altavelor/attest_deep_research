@@ -8,8 +8,8 @@ import {
 } from "@core/chat/sourceRegistry";
 import { DEEP_RESEARCH_SCHEMA } from "@core/research/deepResearch";
 import { chatInput, DOCUMENT_CHAT_SETTINGS, subAgentSection } from "../support/chatDocuments";
-import { createTestSessionManager } from "../support/chatSessions";
-import { page } from "../support/chatWebPages";
+import { createTestSessionManager, gatedResearch } from "../support/chatSessions";
+import { page, setupChatWebPages } from "../support/chatWebPages";
 import { fakeChatWebPagesStore } from "../support/chatWebPagesFake";
 import { pendingResearch } from "../support/deepResearch";
 import { retrieved, webSource } from "../support/factories";
@@ -176,7 +176,7 @@ it("removes a failed fork, logs independent undo errors, and returns the origina
   expect(logError.mock.calls).toEqual([[chatDeleteError], [pageDeleteError]]);
 
   const saveError = new Error("Could not create stored chat");
-  vi.spyOn(repository, "saveChat").mockRejectedValueOnce(saveError);
+  vi.spyOn(repository, "commitChatDocument").mockRejectedValueOnce(saveError);
   await expect(manager.forkChat(sourceKey, title)).resolves.toEqual({
     ok: false,
     error: saveError,
@@ -188,19 +188,176 @@ it("removes a failed fork, logs independent undo errors, and returns the origina
   expect(await webPages.open(orphan).get(webPage.evidenceId)).toBeUndefined();
 });
 
+it("preserves the original document and pages when a generated fork ID collides", async () => {
+  const files = new MemoryFileSystem();
+  const repository = new FileChatRepository({
+    fileSystem: files,
+    folder: "chats",
+    createId: () => "chat-1",
+  });
+  const webPages = fakeChatWebPagesStore();
+  const { manager } = createTestSessionManager({ repository, webPages });
+  const source = await repository.saveChat(chatInput({ title: "Original" }));
+  const path = `chats/${source.id}.json`;
+  const before = await files.readText(path);
+  const sourcePage = page("keep");
+  await webPages.open(source.id).save(sourcePage);
+
+  await expect(manager.forkChat({ chatId: source.id }, title)).resolves.toMatchObject({
+    ok: false,
+    error: { message: `Chat id collision: ${source.id}` },
+  });
+  expect(await files.readText(path)).toBe(before);
+  expect(await webPages.open(source.id).text(sourcePage.evidenceId)).toBe(sourcePage.text);
+
+  const { sessionId } = manager.adoptChat(source, DOCUMENT_CHAT_SETTINGS);
+  const unreadable = "{unreadable";
+  await files.writeText(path, unreadable);
+  await expect(manager.forkChat({ sessionId }, title)).resolves.toMatchObject({
+    ok: false,
+    error: { message: `Chat id collision: ${source.id}` },
+  });
+  expect(await files.readText(path)).toBe(unreadable);
+  expect(await webPages.open(source.id).text(sourcePage.evidenceId)).toBe(sourcePage.text);
+
+  await files.remove(path);
+  await files.writeText(`${path}.prev`, before);
+  await expect(manager.forkChat({ sessionId }, title)).resolves.toMatchObject({
+    ok: false,
+    error: { message: `Chat id collision: ${source.id}` },
+  });
+  expect(await files.readText(`${path}.prev`)).toBe(before);
+});
+
+it("preserves an existing page folder if its ID collides with a newly saved fork", async () => {
+  const { store, fileSystem, pages } = setupChatWebPages();
+  const repository = new FileChatRepository({
+    fileSystem: new MemoryFileSystem(),
+    folder: "chats",
+    createId: () => "page-owner",
+  });
+  const { manager } = createTestSessionManager({ repository, webPages: store });
+  const source = await repository.saveChat(chatInput());
+  await pages.save(page("source"));
+  const ownedPage = page("owned");
+  await store.open("page-owner").save(ownedPage);
+  const before = fileSystem.filePaths();
+
+  await expect(manager.forkChat({ chatId: source.id }, title)).resolves.toMatchObject({
+    ok: false,
+    error: { message: "Chat web page destination already exists." },
+  });
+  expect((await repository.listChats()).map((row) => row.id)).toEqual([source.id]);
+  expect(await store.open("page-owner").text(ownedPage.evidenceId)).toBe(ownedPage.text);
+  expect(fileSystem.filePaths()).toEqual(before);
+});
+
+it("evicts a failed candidate, rejects its queued saves and refuses stale adoption", async () => {
+  const webPages = fakeChatWebPagesStore();
+  const { manager, repository } = createTestSessionManager({ webPages });
+  const source = await repository.saveChat(chatInput());
+  const copying = deferred<string>();
+  const finishCopy = deferred<void>();
+  const error = new Error("Copy failed");
+  vi.spyOn(webPages, "copy").mockImplementationOnce(async (_from, to) => {
+    copying.resolve(to);
+    await finishCopy.promise;
+    throw error;
+  });
+  const fork = manager.forkChat({ chatId: source.id }, title);
+  const targetId = await copying.promise;
+  const stored = (await repository.loadChat(targetId))!;
+  const canOpen = manager.canOpenSavedChat(targetId);
+  const adopted = manager.adoptChat(stored, DOCUMENT_CHAT_SETTINGS);
+  manager.update(adopted.sessionId, { attachedContextPaths: ["Queued.md"] });
+  const save = expect(manager.save(adopted.sessionId)).rejects.toMatchObject({
+    code: "chat-missing",
+    message: "The chat fork did not finish.",
+  });
+
+  finishCopy.resolve();
+  await expect(fork).resolves.toEqual({ ok: false, error });
+  await save;
+  await expect(canOpen).resolves.toBe(false);
+  expect(await repository.loadChat(targetId)).toBeNull();
+  expect(manager.getSession(adopted.sessionId)).toBeUndefined();
+  expect(() => manager.adoptChat(stored, DOCUMENT_CHAT_SETTINGS)).toThrow(
+    "The chat fork did not finish.",
+  );
+});
+
+it("refuses a history fork during publication of a first run", async () => {
+  const research = gatedResearch();
+  const { manager, repository } = createTestSessionManager({
+    createResearchService: research.service,
+  });
+  const session = manager.createSession(DOCUMENT_CHAT_SETTINGS);
+  const published = deferred<string>();
+  const finishCommit = deferred<void>();
+  const commit = repository.commitChatDocument.bind(repository);
+  vi.spyOn(repository, "commitChatDocument").mockImplementationOnce(async (change) => {
+    const result = await commit(change);
+    published.resolve(result.chat.id);
+    await finishCommit.promise;
+    return result;
+  });
+
+  const start = manager.start(session.sessionId, request);
+  const chatId = await published.promise;
+  expect(manager.getSessionByChatId(chatId)).toBeUndefined();
+  const historyFork = await manager.forkChat({ chatId }, title);
+  const publishedChat = (await repository.loadChat(chatId))!;
+  const adopted = manager.adoptChat(publishedChat, DOCUMENT_CHAT_SETTINGS);
+  const liveFork = await manager.forkChat({ sessionId: adopted.sessionId }, title);
+  finishCommit.resolve();
+  await start;
+  await manager.dispose();
+  expect(historyFork).toEqual({ ok: false, refusal: "run-active" });
+  expect(liveFork).toEqual({ ok: false, refusal: "run-active" });
+  expect((await repository.listChats()).map((row) => row.id)).toEqual([chatId]);
+});
+
+it("undoes the stored fork when unload aborts a real page copy", async () => {
+  const { store, fileSystem, pages } = setupChatWebPages();
+  const { manager, repository } = createTestSessionManager({ webPages: store });
+  const source = await repository.saveChat(chatInput());
+  const sourcePage = page("kept");
+  await pages.save(sourcePage);
+  const sourcePaths = fileSystem.filePaths();
+  const copying = deferred<void>();
+  const finishCopy = deferred<void>();
+  const writeBinary = fileSystem.writeBinary.bind(fileSystem);
+  vi.spyOn(fileSystem, "writeBinary").mockImplementationOnce(async (path, bytes) => {
+    await writeBinary(path, bytes);
+    copying.resolve();
+    await finishCopy.promise;
+  });
+  const fork = manager.forkChat({ chatId: source.id }, title);
+  await copying.promise;
+
+  const disposeSessions = manager.dispose();
+  const disposePages = store.dispose();
+  finishCopy.resolve();
+  await Promise.all([disposeSessions, disposePages]);
+  await expect(fork).resolves.toMatchObject({ ok: false, error: { name: "AbortError" } });
+  expect((await repository.listChats()).map((row) => row.id)).toEqual([source.id]);
+  expect(fileSystem.filePaths()).toEqual(sourcePaths);
+});
+
 it("fences run, rollback and deletion of either chat while a fork copies pages", async () => {
   const webPages = fakeChatWebPagesStore();
   const { manager, repository } = createTestSessionManager({ webPages });
   const source = await repository.saveChat(chatInput());
   const { sessionId } = manager.adoptChat(source, DOCUMENT_CHAT_SETTINGS);
+  const unrelated = await repository.saveChat(chatInput({ id: "unrelated" }));
   const duringSave = deferred<string>();
   const finishSave = deferred<void>();
-  const save = repository.saveChat.bind(repository);
-  vi.spyOn(repository, "saveChat").mockImplementationOnce(async (input) => {
-    const saved = await save(input);
-    duringSave.resolve(saved.id);
+  const commit = repository.commitChatDocument.bind(repository);
+  vi.spyOn(repository, "commitChatDocument").mockImplementationOnce(async (change) => {
+    const committed = await commit(change);
+    duringSave.resolve(committed.chat.id);
     await finishSave.promise;
-    return saved;
+    return committed;
   });
   const duringCopy = deferred<void>();
   const finishCopy = deferred<void>();
@@ -216,10 +373,22 @@ it("fences run, rollback and deletion of either chat while a fork copies pages",
     (await repository.loadChat(chatId))!,
     DOCUMENT_CHAT_SETTINGS,
   );
-  expect(manager.canDeleteChat(chatId)).toBe(false);
-  await expect(manager.start(destination.sessionId, request)).resolves.toEqual({ started: false });
+  const canOpen = manager.canOpenSavedChat(chatId);
+  const opened = vi.fn();
+  void canOpen.then(opened);
+  const canDeleteUnrelated = manager.canDeleteChat(unrelated.id);
+  const deleteUnrelated = manager.deleteChat(unrelated.id);
+  const earlyStart = manager.start(destination.sessionId, request);
+  const earlyRollback = manager.rollbackLastTurn(destination.sessionId);
+  const earlyDelete = expect(manager.deleteChat(chatId)).rejects.toThrow("cannot be deleted");
   finishSave.resolve();
   await duringCopy.promise;
+  expect(canDeleteUnrelated).toBe(true);
+  await expect(deleteUnrelated).resolves.toEqual({ pagesKept: false });
+  await expect(earlyStart).resolves.toEqual({ started: false });
+  await expect(earlyRollback).resolves.toEqual({ ok: false, refusal: "run-active" });
+  await earlyDelete;
+  expect(opened).not.toHaveBeenCalled();
 
   for (const [id, liveId] of [
     [source.id, sessionId],
@@ -248,6 +417,7 @@ it("fences run, rollback and deletion of either chat while a fork copies pages",
   expect((await repository.loadChat(chatId))?.attachedContextPaths).toEqual([]);
   finishCopy.resolve();
   await expect(fork).resolves.toEqual({ ok: true, chatId });
+  await expect(canOpen).resolves.toBe(true);
   await saveDraft;
   expect((await repository.loadChat(chatId))?.attachedContextPaths).toEqual(["Queued.md"]);
   expect(manager.canDeleteChat(source.id)).toBe(true);

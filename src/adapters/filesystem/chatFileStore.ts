@@ -26,6 +26,16 @@ export class ChatFileStore {
     return joinVaultPath(this.folder, `${id}.json`);
   }
 
+  /** Checks for any file generation that might belong to an existing chat. */
+  async hasGeneration(id: string): Promise<boolean> {
+    const main = this.mainPath(id);
+    const paths = [main, ...sidecarPaths(main)];
+    for (const path of paths) {
+      if (await this.fileSystem.exists(path)) return true;
+    }
+    return false;
+  }
+
   /** Reads the main file, falling back to the previous generation when the main file is unreadable. */
   async readCurrent(id: string): Promise<CurrentChatDocument | null> {
     const main = this.mainPath(id);
@@ -105,7 +115,7 @@ export class ChatFileStore {
     const main = this.mainPath(id);
     this.cache.delete(main);
     await this.fileSystem.removeReplaceable(main);
-    for (const path of [`${main}.tmp`, `${main}.prev`, `${main}.prev.tmp`]) {
+    for (const path of sidecarPaths(main)) {
       if (await this.fileSystem.exists(path)) await this.fileSystem.remove(path);
     }
   }
@@ -122,4 +132,8 @@ export class ChatFileStore {
     if (document && path.endsWith(".json")) this.store(path, document);
     return document;
   }
+}
+
+function sidecarPaths(main: string): string[] {
+  return [`${main}.tmp`, `${main}.prev`, `${main}.prev.tmp`];
 }

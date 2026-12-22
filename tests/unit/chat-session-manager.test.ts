@@ -126,7 +126,7 @@ describe("chat session manager concurrency", () => {
     });
     await manager.save(existing.sessionId);
     await manager.start(running.sessionId, request("Running"));
-    const save = vi.spyOn(repository, "saveChat");
+    const commit = vi.spyOn(repository, "commitChatDocument");
     for (const [source, refusal] of [
       [{ sessionId: running.sessionId }, "run-active"],
       [{ sessionId: empty.sessionId }, "empty"],
@@ -139,6 +139,7 @@ describe("chat session manager concurrency", () => {
       refusal: "missing",
     });
 
+    expect(commit).not.toHaveBeenCalled();
     storage.holdNextSave();
     const start = manager.start(existing.sessionId, request("Starting"));
     const fork = manager.forkChat({ sessionId: existing.sessionId }, "Fork");
@@ -149,7 +150,7 @@ describe("chat session manager concurrency", () => {
     storage.releaseHeldSave();
     await start;
     await expect(fork).resolves.toEqual({ ok: false, refusal: "run-active" });
-    expect(save).not.toHaveBeenCalled();
+    expect(commit.mock.calls.every(([change]) => change.chatId === existing.chatId)).toBe(true);
 
     for (const gate of gated.gates) gate.end();
     await settle();

@@ -135,9 +135,11 @@ export class FileChatRepository implements ChatRepository {
     assertSafeChatId(id);
     return this.mutateChat(id, async () => {
       await this.fileSystem.createFolder(this.folder);
-      await this.files.recoverOrphanTemp(id);
-      const current = await this.files.readCurrent(id);
-      if (creating && current) throw new Error(`Chat id collision: ${id}`);
+      if (creating && (await this.files.hasGeneration(id))) {
+        throw new Error(`Chat id collision: ${id}`);
+      }
+      if (!creating) await this.files.recoverOrphanTemp(id);
+      const current = creating ? null : await this.files.readCurrent(id);
       if (!creating && !current) {
         throw new ChatStorageError("chat-missing", "The chat file no longer exists.");
       }

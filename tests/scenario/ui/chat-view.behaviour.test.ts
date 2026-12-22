@@ -872,6 +872,21 @@ describe("saved chats from the chat view", () => {
     await leaf.detach();
   });
 
+  it("keeps the current chat open when a history fork is undone before adoption", async () => {
+    const sessions = createTestSessionManager().manager;
+    vi.spyOn(sessions, "canOpenSavedChat").mockResolvedValueOnce(false);
+    const { view, leaf } = await openView({ sessions, loadSavedChat: async () => savedChat });
+
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+
+    await eventually(() => {
+      expect(takeNotices().map((notice) => notice.message)).toEqual(["Saved chat was not found."]);
+    });
+    expect(sessions.getSessionByChatId(savedChat.id)).toBeUndefined();
+    expect(view.contentEl.querySelector(".attest-chat__empty-state")).not.toBeNull();
+    await leaf.detach();
+  });
+
   it("updates saved chats through the history popover", async () => {
     const setSavedChatFavorite = vi.fn(async () => {});
     const renameSavedChat = vi.fn(async () => {});

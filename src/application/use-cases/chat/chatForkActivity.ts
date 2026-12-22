@@ -8,45 +8,62 @@ import {
 
 export class ChatForkActivity {
   private readonly sources = new Set<string>();
-  private readonly targets = new Map<string, Promise<void>>();
+  private readonly targets = new Map<string, Promise<boolean>>();
+  private readonly failedTargets = new Set<string>();
   private readonly creating = new Set<Promise<unknown>>();
 
-  /** During creation, the saved file can be visible before its ID reaches the manager. */
   blocks(chatId: string | null): boolean {
-    return (
-      chatId !== null &&
-      (this.creating.size > 0 ||
-        this.sources.has(chatId.toLowerCase()) ||
-        this.targets.has(chatId.toLowerCase()))
-    );
+    if (chatId === null) return false;
+    const key = chatId.toLowerCase();
+    return this.sources.has(key) || this.targets.has(key);
   }
 
-  pendingDestination(chatId: string | null): Promise<void> | undefined {
+  failed(chatId: string): boolean {
+    return this.failedTargets.has(chatId.toLowerCase());
+  }
+
+  /** Waits until every in-flight creation has either reserved its chat ID or failed. */
+  pendingCreation(chatId: string | null): Promise<unknown> | undefined {
+    if (chatId !== null && !this.blocks(chatId) && this.creating.size) {
+      return Promise.allSettled(this.creating);
+    }
+    return undefined;
+  }
+
+  pendingDestination(chatId: string | null): Promise<boolean> | undefined {
     if (chatId === null) return undefined;
     const key = chatId.toLowerCase();
-    return this.creating.size
-      ? Promise.allSettled(this.creating).then(() => this.targets.get(key))
+    const creating = this.pendingCreation(chatId);
+    return creating
+      ? creating.then(() => this.targets.get(key) ?? !this.failed(chatId))
       : this.targets.get(key);
   }
 
-  async fork(context: ForkContext, source: ForkSource, title: string): Promise<ForkResult> {
-    const sourceId =
-      "chatId" in source ? source.chatId : (context.sessionState(source.sessionId)?.chatId ?? null);
+  async fork(
+    context: ForkContext,
+    source: ForkSource,
+    title: string,
+    sourceId: string | null,
+    discardTarget: (chatId: string) => Promise<void>,
+  ): Promise<ForkResult> {
     if (this.blocks(sourceId)) return { ok: false, refusal: "run-active" };
     const sourceKey = sourceId?.toLowerCase();
     if (sourceKey !== undefined) this.sources.add(sourceKey);
+    let targetId: string | undefined;
     let targetKey: string | undefined;
-    let releaseTarget: (() => void) | undefined;
-    const finished = new Promise<void>((resolve) => {
+    let releaseTarget: ((ready: boolean) => void) | undefined;
+    const finished = new Promise<boolean>((resolve) => {
       releaseTarget = resolve;
     });
-    const repository = trackForkCreation(context.repository, async (input) => {
+    const repository = trackForkCreation(context.repository, async (change) => {
       const creating = Promise.resolve()
-        .then(() => context.repository.saveChat(input))
-        .then((saved) => {
-          targetKey = saved.id.toLowerCase();
+        .then(() => context.repository.commitChatDocument(change))
+        .then((committed) => {
+          targetId = committed.chat.id;
+          targetKey = targetId.toLowerCase();
+          this.failedTargets.delete(targetKey);
           this.targets.set(targetKey, finished);
-          return saved;
+          return committed;
         });
       this.creating.add(creating);
       try {
@@ -55,22 +72,32 @@ export class ChatForkActivity {
         this.creating.delete(creating);
       }
     });
+    let ready = false;
     try {
-      return await forkChatSession({ ...context, repository }, source, title);
+      const result = await forkChatSession({ ...context, repository }, source, title);
+      ready = result.ok;
+      return result;
     } finally {
       if (sourceKey !== undefined) this.sources.delete(sourceKey);
-      if (targetKey !== undefined) this.targets.delete(targetKey);
-      releaseTarget?.();
+      if (targetId !== undefined && targetKey !== undefined) {
+        if (!ready) {
+          this.failedTargets.add(targetKey);
+          await discardTarget(targetId).catch((error: unknown) => context.logError(error));
+        }
+        this.targets.delete(targetKey);
+      }
+      releaseTarget?.(ready);
     }
   }
 }
 
 function trackForkCreation(
   repository: ChatRepository,
-  saveChat: ChatRepository["saveChat"],
+  commitChatDocument: ChatRepository["commitChatDocument"],
 ): ChatRepository {
   return {
-    saveChat,
+    commitChatDocument,
+    saveChat: repository.saveChat.bind(repository),
     listChats: repository.listChats.bind(repository),
     loadChat: repository.loadChat.bind(repository),
     renameChat: repository.renameChat.bind(repository),
@@ -79,6 +106,5 @@ function trackForkCreation(
     setChatRunState: repository.setChatRunState.bind(repository),
     deleteChat: repository.deleteChat.bind(repository),
     loadChatDocument: repository.loadChatDocument.bind(repository),
-    commitChatDocument: repository.commitChatDocument.bind(repository),
   };
 }

@@ -1,8 +1,9 @@
-import type {
-  ChatWebDownload,
-  ChatWebHit,
-  ChatWebPages,
-  ChatWebPagesStore,
+import {
+  ChatWebCopyDestinationExistsError,
+  type ChatWebDownload,
+  type ChatWebHit,
+  type ChatWebPages,
+  type ChatWebPagesStore,
 } from "@application/ports";
 import { matchesPruneCandidate, type ChatWebPageRecord } from "@core/chat/chatWebPage";
 import { findInText, hostAllowed } from "@core/web";
@@ -25,7 +26,7 @@ export function fakeChatWebPagesStore(maxPageChars = 4_000_000): ChatWebPagesSto
       return pages;
     },
     copy: async (from, to) => {
-      if (chats.has(to)) throw new Error("Chat web page destination already exists.");
+      if (chats.has(to)) throw new ChatWebCopyDestinationExistsError();
       const source = chats.get(from);
       if (!source) return;
       const entries = structuredClone(source.entries);
