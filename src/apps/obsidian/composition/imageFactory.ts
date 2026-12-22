@@ -16,10 +16,14 @@ import { MOBILE_PDF_RESPONSE_BYTES, PDF_RESPONSE_BYTES } from "@core/web";
 import { obsidianRequestFetch } from "@apps/obsidian/obsidianFetch";
 import { createPdfPageRenderer } from "@apps/obsidian/pdfPageRenderer";
 import { CanvasImageNormalizer, createCanvasImageCodec } from "@apps/obsidian/imageCodec";
+import { FileAttachedFileStore } from "@adapters/filesystem/FileAttachedFileStore";
+import { FileChatFilesLifecycle } from "@adapters/filesystem/FileChatFilesLifecycle";
 import { FileChatImageStore } from "@adapters/filesystem/FileChatImageStore";
-import type { FileSystemPort } from "@application/ports";
+import { AttachedFilesContextProvider } from "@adapters/obsidian/AttachedFilesContextProvider";
+import type { ContextFileProvider, FileSystemPort } from "@application/ports";
+import { MAX_DISK_FILE_BYTES, MOBILE_MAX_DISK_FILE_BYTES } from "@core/chat/attachedFile";
 import type { CompositionContext } from "./CompositionContext";
-import { createDocumentImageResolver } from "./mediaFactory";
+import { createDocumentImageResolver, type AttachedDocuments } from "./mediaFactory";
 import { createPdfPageServices } from "./pdfPageServices";
 import { loadVaultPicture, renderPagePicture } from "./vaultPictureLoader";
 
@@ -37,8 +41,9 @@ export function createPictureLoader(
   ctx: CompositionContext,
   downloader: ImageDownloader,
   renderer?: PageRenderer,
+  attached?: AttachedDocuments,
 ): PictureLoader {
-  const documents = createDocumentImageResolver(ctx, renderer);
+  const documents = createDocumentImageResolver(ctx, renderer, attached);
   return {
     async load(candidate, options) {
       if (candidate.pageRender) {
@@ -98,6 +103,7 @@ export interface RunPictureOptions {
 export function createRunPictureOptions(
   ctx: CompositionContext,
   imagesAvailable: boolean,
+  attached?: AttachedDocuments,
 ): RunPictureOptions {
   const pdfResponseBytes = ctx.isMobile === true ? MOBILE_PDF_RESPONSE_BYTES : PDF_RESPONSE_BYTES;
   const shared = ctx.pictures;
@@ -116,7 +122,7 @@ export function createRunPictureOptions(
           picturesAvailable: true as const,
           pictureServices: {
             ...shared,
-            loader: createPictureLoader(ctx, shared.downloader, renderer),
+            loader: createPictureLoader(ctx, shared.downloader, renderer, attached),
             ...(pages ? { pages } : {}),
           },
         }
@@ -124,10 +130,55 @@ export function createRunPictureOptions(
   };
 }
 
-/** Builds the store of the pictures chats keep for their answers, under the plugin's folder. */
-export function createChatImageStore(
+const MOVES_IN_FLIGHT = Symbol.for("attest.chatFileMoves");
+
+/**
+ * The stored-file moves in flight, kept on the window: Obsidian does not await unload, so a
+ * reload must find the moves the earlier instance of the plugin is still making.
+ */
+function movesInFlight(): Set<Promise<unknown>> {
+  if (typeof window === "undefined") return new Set();
+  const host = window as { [MOVES_IN_FLIGHT]?: Set<Promise<unknown>> };
+  return (host[MOVES_IN_FLIGHT] ??= new Set<Promise<unknown>>());
+}
+
+export interface ChatFileServices {
+  images: FileChatImageStore;
+  files: FileAttachedFileStore;
+  lifecycle: FileChatFilesLifecycle;
+}
+
+/**
+ * Builds the stores of the pictures and the files chats keep under the plugin's folder, and queues
+ * the sweep of what sessions of an earlier load left behind before anything else can reach them.
+ */
+export function createChatFileServices(
   fileSystem: FileSystemPort,
+  isMobile: boolean,
   onWarning: (error: unknown) => void,
-): FileChatImageStore {
-  return new FileChatImageStore({ fileSystem, onWarning });
+): ChatFileServices {
+  const images = new FileChatImageStore({ fileSystem, onWarning });
+  const files = new FileAttachedFileStore({
+    fileSystem,
+    maxFileBytes: isMobile ? MOBILE_MAX_DISK_FILE_BYTES : MAX_DISK_FILE_BYTES,
+    onWarning,
+  });
+  const lifecycle = new FileChatFilesLifecycle({ images, files }, movesInFlight());
+  void lifecycle.sweepPending().catch(onWarning);
+  return { images, files, lifecycle };
+}
+
+/** Reads the vault and the files a saved chat keeps as one set of documents. */
+export function createAttachedFilesProvider(
+  ctx: CompositionContext,
+  vault: ContextFileProvider,
+  chatId: string | null | undefined,
+): AttachedFilesContextProvider | undefined {
+  const store = ctx.attachedFiles;
+  if (!store || !chatId) return undefined;
+  return new AttachedFilesContextProvider({
+    vault,
+    store,
+    getOwner: () => ({ kind: "chat", id: chatId }),
+  });
 }

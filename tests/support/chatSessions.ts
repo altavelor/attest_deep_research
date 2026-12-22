@@ -30,6 +30,7 @@ export interface TestSessionManagerOptions {
   createSubAgentSessionManager?: SubAgentSessionManagerFactory;
   webPages?: ChatSessionEnvironment["webPages"];
   chatImages?: ChatSessionEnvironment["chatImages"];
+  chatFiles?: ChatSessionEnvironment["chatFiles"];
 }
 
 /** Builds a session manager over an in-memory chat repository for tests. */
@@ -60,6 +61,7 @@ export function createTestSessionManager(options: TestSessionManagerOptions = {}
       ...(options.logError ? { logError: options.logError } : {}),
       ...(options.webPages ? { webPages: options.webPages } : {}),
       ...(options.chatImages ? { chatImages: options.chatImages } : {}),
+      ...(options.chatFiles ? { chatFiles: options.chatFiles } : {}),
       ...(options.createSubAgentSessionManager
         ? {
             createSubAgentSessionManager: options.createSubAgentSessionManager,

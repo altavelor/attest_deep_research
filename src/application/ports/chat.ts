@@ -25,5 +25,6 @@ export interface ChatRepository {
   setChatRunState(id: string, lastRun: SavedChatRunState): Promise<SavedChat | null>;
   deleteChat(id: string): Promise<void>;
   loadChatDocument(id: string): Promise<{ chat: SavedChat; base: ChatFileBaseline } | null>;
+  /** A change without a chat id creates the chat, under the id of its saved input if it has one. */
   commitChatDocument(change: ChatDocumentChange): Promise<ChatDocumentCommit>;
 }

@@ -6,6 +6,7 @@ import { hashFileData } from "@adapters/indexing";
 import { createImageSearchSources, StaticImageSearchRegistry } from "@adapters/web";
 import { obsidianRequestFetch } from "@apps/obsidian/obsidianFetch";
 import type {
+  ContextFileProvider,
   DocumentImageManifestEntry,
   DocumentImageManifestReader,
   DocumentImageLookup,
@@ -14,6 +15,7 @@ import type {
   PageRenderer,
   ResolvedDocumentImage,
 } from "@application/ports";
+import { isAttachedFilePath } from "@core/chat/attachedFile";
 import type { EligibleImageFormat, ImageCandidate } from "@core/media";
 import {
   ELIGIBLE_IMAGE_FORMATS,
@@ -22,6 +24,9 @@ import {
   vaultFileFingerprint,
 } from "@core/media";
 import type { CompositionContext } from "./CompositionContext";
+
+/** Reads a document a chat keeps, by its stored-file path. */
+export type AttachedDocuments = Pick<ContextFileProvider, "readFile">;
 
 /** Undefined when the user enabled no image resource. */
 export function createImageSearchRegistry(
@@ -62,7 +67,10 @@ export function createDocumentImageLookup(
   };
 }
 
-/** Lists the images a document read directly from the vault references, without the index. */
+/**
+ * Lists the images a document read directly references, without the index. A file from disk is
+ * not in the vault, so a link in it names no vault image and only its embedded images are listed.
+ */
 export function createNoteImageExtractor(
   ctx: CompositionContext,
 ): (path: string, data: ArrayBuffer | string) => ImageCandidate[] {
@@ -76,7 +84,7 @@ export function createNoteImageExtractor(
           data,
           metadataOnly: true,
           resolveLinkedPath: createLinkedImagePathResolver(ctx),
-        }),
+        }).filter((ref) => !isAttachedFilePath(path) || ref.linkedPath === undefined),
         hashFileData(data),
       ),
     );
@@ -109,6 +117,7 @@ function toDocumentImageRef(entry: DocumentImageManifestEntry): DocumentImageRef
 export function createDocumentImageResolver(
   ctx: CompositionContext,
   renderer: PageRenderer | undefined = ctx.pictures?.pages?.renderer,
+  attached?: AttachedDocuments,
 ): DocumentImageResolver {
   return {
     async resolve(documentPath, locator, contentHash): Promise<ResolvedDocumentImage | undefined> {
@@ -121,7 +130,7 @@ export function createDocumentImageResolver(
         );
         return rendered.ok ? { format: rendered.format, data: rendered.bytes } : undefined;
       }
-      const data = await readVaultDocument(ctx, documentPath);
+      const data = await readDocument(ctx, documentPath, attached);
       if (!data) return undefined;
       if (contentHash && hashFileData(data) !== contentHash) return undefined;
       const match = extractDocumentImages({
@@ -164,11 +173,16 @@ export function createLinkedImagePathResolver(ctx: CompositionContext): LinkedPa
   return (target, fromPath) => ctx.app.metadataCache.getFirstLinkpathDest(target, fromPath)?.path;
 }
 
-async function readVaultDocument(
+async function readDocument(
   ctx: CompositionContext,
   path: string,
+  attached: AttachedDocuments | undefined,
 ): Promise<ArrayBuffer | undefined> {
   if (!isSafeVaultImagePath(path)) return undefined;
+  if (isAttachedFilePath(path)) {
+    const data = await attached?.readFile(path).catch(() => undefined);
+    return typeof data === "string" ? undefined : data;
+  }
   const file = ctx.app.vault.getAbstractFileByPath(path);
   if (!(file instanceof TFile)) return undefined;
   try {

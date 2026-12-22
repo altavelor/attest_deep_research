@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { AttachmentMoveError } from "@application/use-cases/chat";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ResearchQuestionController } from "@apps/obsidian/ui/chat/research/ResearchQuestionController";
@@ -80,6 +81,7 @@ function createHarness(overrides: Partial<ResearchQuestionControllerOptions> = {
     shouldIncludeActiveFileContext: () => false,
     shouldIncludeContextDiagnostics: () => false,
     getContextPaths: () => [],
+    getAttachedPaths: () => [],
     clearContextPaths: () => {},
     getSearchUnavailableMessage: () => null,
     setEditingMessageIndex: () => {},
@@ -177,6 +179,14 @@ describe("ResearchQuestionController submission", () => {
     expect(takeNotices().map((notice) => notice.message)).toContain(
       "The chat could not be saved, so the run did not start.",
     );
+
+    const moving = createHarness({
+      startRun: async () => ({ started: false, error: new AttachmentMoveError() }),
+    });
+    await moving.controller.submitQuestion();
+    expect(moving.statuses.at(-1)).toBe(
+      "The attached files could not be moved into this chat, so the question was not sent. Try again.",
+    );
   });
 
   it("refuses to start when search is unavailable", async () => {
@@ -234,24 +244,96 @@ describe("ResearchQuestionController submission", () => {
     expect(harness.stops).toBe(1);
   });
 
-  it("rewrites an edited question in place and reruns it without appending", async () => {
+  it("rewrites an edited question in place and reruns it without appending, after its files are copied", async () => {
     const messages: ChatDisplayMessage[] = [
       { role: "user", content: "Old question", createdAt: "2026-01-01T00:00:00.000Z" },
     ];
+    const chips: string[] = [];
+    let copied!: () => void;
+    let copying: Promise<void> | undefined = new Promise<void>((resolve) => {
+      copied = () => {
+        chips.push("attest-file:one/a.md");
+        copying = undefined;
+        resolve();
+      };
+    });
+    const clearContextPaths = vi.fn();
     const harness = createHarness({
+      settleContextPaths: () => copying,
+      getAttachedPaths: () => chips,
+      getContextPaths: () => [...chips],
+      clearContextPaths,
       getMessages: () => messages,
       setMessages: (_sessionId, next) => {
         messages.splice(0, messages.length, ...next);
       },
     });
 
-    await harness.controller.submitEditedQuestion(0, "New question");
+    const submitting = harness.controller.submitEditedQuestion(0, "New question");
+    await harness.controller.submitEditedQuestion(0, "Second press");
+
+    expect(harness.requests).toEqual([]);
+    expect(harness.statuses.at(-1)).toBe("Copying attached files…");
+    copied();
+    await submitting;
 
     expect(messages[0]?.content).toBe("New question");
+    expect(harness.requests).toHaveLength(1);
     expect(harness.requests[0]).toMatchObject({
       question: "New question",
       appendQuestion: false,
+      contextPaths: ["attest-file:one/a.md"],
     });
+    expect(clearContextPaths).toHaveBeenNthCalledWith(1, "session-1", ["attest-file:one/a.md"]);
+  });
+});
+
+describe("ResearchQuestionController card turns waiting for files", () => {
+  it("sends a clarification reply and a research card turn with the model chosen at the press", async () => {
+    let model = "model-of-chat-a";
+    let copied!: () => void;
+    let copying: Promise<void> | undefined;
+    const sent: string[] = [];
+    const harness = createHarness({
+      settleContextPaths: () => copying,
+      getModelInputValue: () => model,
+      isRunning: () => false,
+      updateChatModel: async (_sessionId, next) => {
+        sent.push(next);
+      },
+    });
+    const hold = () => {
+      model = "model-of-chat-a";
+      copying = new Promise<void>((resolve) => {
+        copied = () => {
+          copying = undefined;
+          resolve();
+        };
+      });
+    };
+    const release = () => {
+      model = "model-of-chat-b";
+      copied();
+    };
+
+    hold();
+    const reply = harness.controller.submitClarificationReply("Answers", {
+      answers: {},
+      skipped: true,
+    });
+    release();
+    await reply;
+    hold();
+    const turn = harness.controller.submitResearchTurn(
+      { type: "start", preset: "conservative" } as never,
+      "Start",
+    );
+    expect(harness.requests).toHaveLength(1);
+    release();
+    await turn;
+
+    expect(harness.requests).toHaveLength(2);
+    expect(sent).toEqual(["model-of-chat-a", "model-of-chat-a"]);
   });
 });
 

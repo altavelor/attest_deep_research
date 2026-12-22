@@ -87,7 +87,7 @@ export {
   createVectorIndexStoreForProfile,
 } from "./indexingFactory";
 import type { CompositionContext } from "./CompositionContext";
-import { createRunPictureOptions } from "./imageFactory";
+import { createAttachedFilesProvider, createRunPictureOptions } from "./imageFactory";
 
 const UNTIMED_GENERATION = { generationTimeoutMs: null };
 
@@ -116,7 +116,9 @@ export function createResearchService(
   const chatServer = requireServerProfile(settings, ctx.translator.t, chatProfile.serverProfileId);
   const reportedProfile = indexProfile ?? getActiveIndexProfile(settings);
   const retriever = indexProfile ? createRetrieverForProfile(ctx, indexProfile) : undefined;
-  const contextFiles = ctx.warmCaches.contextFiles();
+  const vaultFiles = ctx.warmCaches.contextFiles();
+  const attachedFiles = createAttachedFilesProvider(ctx, vaultFiles, chatId);
+  const contextFiles = attachedFiles ?? vaultFiles;
   const contextExtractors = createContextExtractorsForProfile(ctx, reportedProfile);
   const toolResolution = resolveToolCapabilities(chatProfile.capabilities?.toolCalling);
   const toolsEnabled = resolveEffectiveTools(chatProfile);
@@ -233,7 +235,7 @@ export function createResearchService(
         model: chatProfile.modelName,
       }),
     ),
-    ...createRunPictureOptions(ctx, resolveEffectiveImages(chatProfile)),
+    ...createRunPictureOptions(ctx, resolveEffectiveImages(chatProfile), attachedFiles),
     ...(ctx.chatImages && chatId
       ? { chatImages: { store: ctx.chatImages, owner: { kind: "chat" as const, id: chatId } } }
       : {}),

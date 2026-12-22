@@ -1,7 +1,11 @@
 import type { ClarificationReply } from "@core/answer";
 import { Notice } from "obsidian";
 
-import { chatHistoryForPrompt, resolveRunInput } from "@application/use-cases/chat";
+import {
+  AttachmentMoveError,
+  chatHistoryForPrompt,
+  resolveRunInput,
+} from "@application/use-cases/chat";
 import type { ChatRunRequest, ChatRunStartResult } from "@application/use-cases/chat";
 import { ResearchService } from "@application/use-cases/research";
 import {
@@ -45,7 +49,12 @@ export interface ResearchQuestionControllerOptions {
   shouldIncludeActiveFileContext(): boolean;
   shouldIncludeContextDiagnostics(): boolean;
   getContextPaths(sessionId: string): string[];
-  clearContextPaths(sessionId: string): void;
+  /** The chips of a session as they are attached, before folders are expanded. */
+  getAttachedPaths(sessionId: string): string[];
+  /** Removes the chips a request took with it. */
+  clearContextPaths(sessionId: string, sent: readonly string[]): void;
+  /** Pending while files are still being copied into the session's request. */
+  settleContextPaths?(sessionId: string): Promise<void> | undefined;
   getSearchUnavailableMessage(): string | null;
   setEditingMessageIndex(index: number | null): void;
   setProgressStatus(message: string | null): void;
@@ -62,6 +71,7 @@ export interface ResearchQuestionControllerOptions {
 export class ResearchQuestionController {
   private readonly options: ResearchQuestionControllerOptions;
   private readonly historyCompactor: ChatHistoryCompactor;
+  private readonly waitingSessions = new Set<string>();
 
   constructor(options: ResearchQuestionControllerOptions) {
     this.options = options;
@@ -70,6 +80,31 @@ export class ResearchQuestionController {
 
   isRunning(): boolean {
     return this.options.isRunning();
+  }
+
+  private hasPendingFiles(sessionId: string): boolean {
+    return (
+      this.waitingSessions.has(sessionId) ||
+      this.options.settleContextPaths?.(sessionId) !== undefined
+    );
+  }
+
+  /** Waits for the files of the request; false when another submit of the session already waits. */
+  private async awaitFiles(sessionId: string): Promise<boolean> {
+    if (this.waitingSessions.has(sessionId)) return false;
+    this.waitingSessions.add(sessionId);
+    this.setProgressStatus(sessionId, this.options.t("chat.attachments.copying"));
+    try {
+      let pending = this.options.settleContextPaths?.(sessionId);
+      while (pending) {
+        await pending;
+        pending = this.options.settleContextPaths?.(sessionId);
+      }
+    } finally {
+      this.waitingSessions.delete(sessionId);
+      this.setProgressStatus(sessionId, null);
+    }
+    return true;
   }
 
   async submitQuestion(activeFilePath?: string | null): Promise<void> {
@@ -95,6 +130,8 @@ export class ResearchQuestionController {
     if (this.options.getSearchUnavailableMessage() !== null) {
       return;
     }
+
+    if (this.hasPendingFiles(sessionId) && !(await this.awaitFiles(sessionId))) return;
 
     await this.runCapturedQuestion(
       sessionId,
@@ -161,6 +198,8 @@ export class ResearchQuestionController {
 
     if (this.refuseAutomaticRegeneration(sessionId, question)) return;
 
+    if (this.hasPendingFiles(sessionId) && !(await this.awaitFiles(sessionId))) return;
+
     const messages = this.options.getMessages(sessionId);
     const hasAnswer = messages[index + 1]?.role === "assistant";
     const chatHistory = hasAnswer ? messages : messages.slice(0, Math.max(0, index));
@@ -185,6 +224,7 @@ export class ResearchQuestionController {
       return;
     }
 
+    const sent = [...this.options.getAttachedPaths(sessionId)];
     const pendingContextPaths = this.options.getContextPaths(sessionId);
     const contextPaths =
       pendingContextPaths.length > 0 ? pendingContextPaths : (messages[index]?.contextPaths ?? []);
@@ -200,7 +240,7 @@ export class ResearchQuestionController {
           : message,
       ),
     );
-    this.clearContextPaths(sessionId);
+    this.clearContextPaths(sessionId, sent);
     await this.options.saveCurrentChat(sessionId);
     await this.runQuestion(sessionId, question, model, {
       appendQuestion: false,
@@ -216,7 +256,9 @@ export class ResearchQuestionController {
     const sessionId = this.options.getSessionId();
     if (this.isRunning()) return;
     checkPlanReplacementAdmission(research, label, this.options.getResearchState(sessionId));
-    await this.runQuestion(sessionId, label, this.options.getModelInputValue(), {
+    const model = this.options.getModelInputValue();
+    if (this.hasPendingFiles(sessionId) && !(await this.awaitFiles(sessionId))) return;
+    await this.runQuestion(sessionId, label, model, {
       appendQuestion: true,
       chatHistory: this.options.getMessages(sessionId),
       activeFilePath: undefined,
@@ -237,14 +279,14 @@ export class ResearchQuestionController {
     if (this.isRunning()) return { started: false, reason: null };
     const unavailable = this.options.getSearchUnavailableMessage();
     if (unavailable !== null) return { started: false, reason: unavailable };
-    return this.runCapturedQuestion(
-      sessionId,
-      text,
-      this.options.getModelInputValue(),
-      undefined,
-      false,
-      { thinking: true, clarificationReply: reply },
-    );
+    const model = this.options.getModelInputValue();
+    if (this.hasPendingFiles(sessionId) && !(await this.awaitFiles(sessionId))) {
+      return { started: false, reason: null };
+    }
+    return this.runCapturedQuestion(sessionId, text, model, undefined, false, {
+      thinking: true,
+      clarificationReply: reply,
+    });
   }
 
   stopRunningQuestion(): void {
@@ -266,6 +308,7 @@ export class ResearchQuestionController {
       clarificationReply?: ClarificationReply;
     },
   ): Promise<ClarificationReplyOutcome> {
+    const sent = options.contextPaths ? [] : [...this.options.getAttachedPaths(sessionId)];
     const contextPaths = options.contextPaths ?? this.options.getContextPaths(sessionId);
     await this.options.updateChatModel(sessionId, model || this.options.getCurrentModel(sessionId));
     this.setProgressStatus(sessionId, null);
@@ -286,7 +329,11 @@ export class ResearchQuestionController {
 
     if (!result.started) {
       if (result.error === undefined) return { started: false, reason: null };
-      const message = this.options.t("chat.session.startFailed");
+      const message = this.options.t(
+        result.error instanceof AttachmentMoveError
+          ? "chat.attachments.moveFailed"
+          : "chat.session.startFailed",
+      );
       this.setProgressStatus(sessionId, message);
       if (!options.clarificationReply) new Notice(message);
       return { started: false, reason: message };
@@ -295,7 +342,7 @@ export class ResearchQuestionController {
     if (this.options.isSessionDisplayed(sessionId)) {
       this.options.clearQuestionInput();
     }
-    this.clearContextPaths(sessionId);
+    this.clearContextPaths(sessionId, sent);
     return { started: true };
   }
 
@@ -352,8 +399,8 @@ export class ResearchQuestionController {
     return true;
   }
 
-  private clearContextPaths(sessionId: string): void {
-    this.options.clearContextPaths(sessionId);
+  private clearContextPaths(sessionId: string, sent: readonly string[]): void {
+    this.options.clearContextPaths(sessionId, sent);
   }
 
   private setProgressStatus(sessionId: string, message: string | null): void {

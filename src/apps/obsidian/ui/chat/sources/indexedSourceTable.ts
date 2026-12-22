@@ -1,4 +1,6 @@
+import { setIcon } from "obsidian";
 import type { Translate } from "@adapters/i18n";
+import { isAttachedFilePath } from "@core/chat/attachedFile";
 import {
   chatSourceCitationCount,
   chatSourceFolder,
@@ -113,6 +115,9 @@ export function renderSourceRow(
     attr: { "aria-hidden": "true" },
     text: "▸",
   });
+  if (isAttachedFilePath(row.address)) {
+    setIcon(toggle.createSpan({ attr: { "aria-hidden": "true" } }), "monitor");
+  }
   toggle.createSpan({ text: title, cls: "attest-chat-index__ellipsis", attr: { dir: "auto" } });
   tr.addEventListener("click", (event) => {
     const target = event.target as Partial<Element> | null;

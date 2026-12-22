@@ -70,6 +70,14 @@ describe("image lightbox keyboard flow", () => {
 
     expect(modal.titleEl.textContent).toBe("Alt b");
     expect(modal.contentEl.querySelector(".attest-lightbox__position")?.textContent).toBe("2 of 3");
+    modal.close();
+
+    const disk = openLightbox([
+      { ...embeddedImage("d"), sourceUrl: "attest-file:one/d.docx", sourceLabel: "d.docx" },
+    ]);
+    await settle();
+    expect(disk.contentEl.querySelector(".attest-artifact__source")?.textContent).toBe("d.docx");
+    expect(disk.contentEl.querySelector("a")).toBeNull();
   });
 
   it("moves forward and backward with the arrow keys", async () => {

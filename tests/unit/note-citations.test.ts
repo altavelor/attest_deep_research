@@ -59,6 +59,9 @@ describe("applyNoteCitations", () => {
 
     expect(content).toContain("See the note [^1].");
     expect(content).toContain("[^1]: [[Animals/Elephant.md|Elephant]]");
+
+    const disk = [markdownCitation("chunk-2", "attest-file:one/Herd.md", "Herd")];
+    expect(applyNoteCitations("Read [chunk-2].", disk).content).toContain("[^1]: Herd.md");
   });
 
   it("numbers multiple distinct citations in order of first appearance", () => {

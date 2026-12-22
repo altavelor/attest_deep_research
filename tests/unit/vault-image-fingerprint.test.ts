@@ -4,7 +4,10 @@ import { App, TFile } from "obsidian";
 
 import { hashFileData } from "@adapters/indexing";
 import type { CompositionContext } from "@apps/obsidian/composition/CompositionContext";
-import { createNoteImageExtractor } from "@apps/obsidian/composition/mediaFactory";
+import {
+  createDocumentImageResolver,
+  createNoteImageExtractor,
+} from "@apps/obsidian/composition/mediaFactory";
 import { resolveAnswerImageSource } from "@apps/obsidian/ui/chat/artifacts/imageSourceResolver";
 import type { AnswerImage } from "@core/media";
 import { toAnswerImage, vaultFileFingerprint } from "@core/media";
@@ -68,6 +71,27 @@ describe("vault image fingerprints", () => {
       locator: "binary:cover.jpg",
       contentHash: hashFileData(fb2),
     });
+  });
+
+  it("lists only the embedded images of a file from disk and draws them from the chat's copy", async () => {
+    const { ctx } = vaultContext({ "assets/photo.png": { size: 2048 } });
+    const linked = createNoteImageExtractor(ctx)(
+      "attest-file:one/topic.md",
+      "![Photo](../assets/photo.png) ![[assets/photo.png]]",
+    );
+    const embedded = createNoteImageExtractor(ctx)("attest-file:two/tale.fb2", fb2);
+    const { documentPath, locator, contentHash } = embedded[0]!.vaultSource!;
+    const data = new TextEncoder().encode(fb2).buffer as ArrayBuffer;
+
+    expect(linked).toEqual([]);
+    expect(documentPath).toBe("attest-file:two/tale.fb2");
+    const drawn = await createDocumentImageResolver(ctx, undefined, {
+      readFile: async () => data,
+    }).resolve(documentPath, locator, contentHash);
+    expect(drawn).toMatchObject({ format: "jpeg" });
+    expect(
+      await createDocumentImageResolver(ctx, undefined).resolve(documentPath, locator, contentHash),
+    ).toBeUndefined();
   });
 
   it("stamps a linked image file with its stat fingerprint", () => {
