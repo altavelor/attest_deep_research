@@ -126,12 +126,16 @@ export class FileChatRepository implements ChatRepository {
     });
   }
 
+  reserveChatId(): string {
+    return this.createId();
+  }
+
   async commitChatDocument(change: ChatDocumentChange): Promise<ChatDocumentCommit> {
     const creating = change.chatId === null;
     if (creating ? !change.chat || change.base : !change.base) {
       throw new Error("A chat document commit needs a baseline unless it creates the chat.");
     }
-    const id = change.chatId ?? this.createId();
+    const id = change.chatId ?? change.chat?.id ?? this.createId();
     assertSafeChatId(id);
     return this.mutateChat(id, async () => {
       await this.fileSystem.createFolder(this.folder);

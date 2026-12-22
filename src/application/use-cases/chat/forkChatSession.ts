@@ -33,6 +33,7 @@ export interface ForkContext {
 type ForkSnapshot =
   { ok: true; chatId: string | null; input: SaveChatInput } | { ok: false; refusal: ForkRefusal };
 
+/** Copies the pages under a reserved ID first, so the new chat appears only once it is complete. */
 export async function forkChatSession(
   context: ForkContext,
   source: ForkSource,
@@ -41,19 +42,21 @@ export async function forkChatSession(
   try {
     const snapshot = await snapshotOf(context, source, title);
     if (!snapshot.ok) return snapshot;
-    const { chat: saved } = await context.repository.commitChatDocument({
-      chatId: null,
-      chat: snapshot.input,
-    });
-    if (snapshot.chatId !== null && context.webPages) {
-      try {
-        await context.webPages.copy(snapshot.chatId, saved.id);
-      } catch (error) {
-        await undoFork(context, saved.id, !(error instanceof ChatWebCopyDestinationExistsError));
-        return { ok: false, error };
+    const chatId = context.repository.reserveChatId();
+    const pages = snapshot.chatId === null ? undefined : context.webPages;
+    try {
+      if (pages && snapshot.chatId !== null) await pages.copy(snapshot.chatId, chatId);
+      await context.repository.commitChatDocument({
+        chatId: null,
+        chat: { ...snapshot.input, id: chatId },
+      });
+    } catch (error) {
+      if (pages && !(error instanceof ChatWebCopyDestinationExistsError)) {
+        await deleteForkPages(context, chatId);
       }
+      return { ok: false, error };
     }
-    return { ok: true, chatId: saved.id };
+    return { ok: true, chatId };
   } catch (error) {
     return { ok: false, error };
   }
@@ -79,7 +82,7 @@ async function snapshotOf(
   return snapshot(context, source.chatId, saveInputOfChat(chat), title);
 }
 
-/** Captures a settled session, including a stored active run presented as interrupted after adoption. */
+/** Captures the first session bound to the chat, because a later duplicate may hold a stale copy. */
 async function snapshotOfSession(
   context: ForkContext,
   sessionId: string,
@@ -90,6 +93,7 @@ async function snapshotOfSession(
   const chatId = initial.chatId;
   if (chatId !== null) {
     await context.settle(chatId);
+    sessionId = context.sessionIdOf(chatId) ?? sessionId;
     if (
       context.sessionState(sessionId)?.status === "interrupted" &&
       hasActiveRun(await context.repository.loadChat(chatId))
@@ -121,13 +125,7 @@ function snapshot(
   };
 }
 
-async function undoFork(context: ForkContext, chatId: string, deletePages: boolean): Promise<void> {
-  try {
-    await context.repository.deleteChat(chatId);
-  } catch (error) {
-    context.logError(error);
-  }
-  if (!deletePages) return;
+async function deleteForkPages(context: ForkContext, chatId: string): Promise<void> {
   try {
     await context.deleteWebPages(chatId);
   } catch (error) {

@@ -1308,6 +1308,7 @@ function createUnorderedRepository(): {
   };
 
   const repository: ChatRepository = {
+    reserveChatId: () => "chat-reserved",
     listChats: async () =>
       [...chats.values()].map((chat) => ({
         id: chat.id,

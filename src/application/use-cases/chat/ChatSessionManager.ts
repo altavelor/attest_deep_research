@@ -25,8 +25,7 @@ import {
 import { toUserMessage } from "@core/errors";
 import type { SubAgentInspectionPort } from "@application/ports/subAgent";
 import { checkPlanReplacementAdmission } from "@application/use-cases/research/deep-research";
-import { ChatForkActivity } from "./chatForkActivity";
-import type { ForkResult, ForkSource } from "./forkChatSession";
+import { forkChatSession, type ForkResult, type ForkSource } from "./forkChatSession";
 import { chatSaveInput, sessionContentMatchesSavedChat } from "./chatSaveInput";
 import { deleteAllChats, type DeleteAllChatsResult } from "./deleteAllChats";
 import { ensureBaseline, recordCompaction, recordSettingsChange } from "./chatJournal";
@@ -95,7 +94,7 @@ export class ChatSessionManager {
   private readonly executions = new Map<string, Promise<void>>();
   private readonly listeners = new Set<ChatSessionListener>();
   private readonly slots = new Map<string, string>();
-  private readonly forks = new ChatForkActivity();
+  private readonly forking = new Set<string>();
   private readonly starting = new Set<string>();
   private readonly startRequests = new Map<string, Promise<ChatRunStartResult>>();
   private readonly saveRequests = new Map<string, Promise<void>>();
@@ -163,15 +162,8 @@ export class ChatSessionManager {
     return state;
   }
 
-  async canOpenSavedChat(chatId: string): Promise<boolean> {
-    const destination = this.forks.pendingDestination(chatId);
-    if (destination && !(await destination)) return false;
-    return !this.forks.failed(chatId);
-  }
-
   /** Returns the live session of a saved chat, creating one from disk if needed. */
   adoptChat(chat: SavedChat, chatSettings: SavedChatSettings): ChatSessionState {
-    if (this.forks.failed(chat.id)) throw failedFork();
     const existing = this.getSessionByChatId(chat.id);
     if (existing) return existing;
     this.sequence += 1;
@@ -278,13 +270,7 @@ export class ChatSessionManager {
   }
 
   private async saveNow(sessionId: string): Promise<void> {
-    const destination = this.forks.pendingDestination(this.getSession(sessionId)?.chatId ?? null);
-    const saveRequest = destination
-      ? destination.then((ready) => {
-          if (!ready) throw failedFork();
-          return this.persistSession(sessionId);
-        })
-      : this.persistSession(sessionId);
+    const saveRequest = this.persistSession(sessionId);
     this.saveRequests.set(sessionId, saveRequest);
     try {
       await saveRequest;
@@ -306,42 +292,36 @@ export class ChatSessionManager {
   async forkChat(source: ForkSource, title: string): Promise<ForkResult> {
     const sourceId =
       "chatId" in source ? source.chatId : (this.getSession(source.sessionId)?.chatId ?? null);
-    if (this.forks.blocks(sourceId)) return { ok: false, refusal: "run-active" };
-    const creating = this.forks.pendingCreation(sourceId);
-    if (creating) await creating;
-    if (this.disposed || (sourceId !== null && this.forks.failed(sourceId))) {
-      return { ok: false, refusal: "missing" };
-    }
-    if (sourceId !== null && this.deleting.has(sourceId)) {
+    if (this.isForking(sourceId) || (sourceId !== null && this.deleting.has(sourceId))) {
       return { ok: false, refusal: "run-active" };
     }
+    const key = sourceId?.toLowerCase();
+    if (key !== undefined) this.forking.add(key);
     const { repository, environment } = this.options;
-    return this.forks.fork(
-      {
-        repository,
-        webPages: environment.webPages,
-        now: () => environment.now(),
-        sessionIdOf: (id) => this.getSessionByChatId(id)?.sessionId,
-        sessionState: (id) => this.getSession(id),
-        isBusy: (id) => this.sessionBusy(id, false),
-        saveInput: (state) => this.saveInput(state),
-        settle: (id) => this.awaitPendingWrites(id),
-        deleteWebPages: (id) => this.deleteWebPages(id),
-        logError: (error) => environment.logError?.(error),
-      },
-      source,
-      title,
-      sourceId,
-      (id) => this.discardFailedFork(id),
-    );
+    try {
+      return await forkChatSession(
+        {
+          repository,
+          webPages: environment.webPages,
+          now: () => environment.now(),
+          sessionIdOf: (id) => this.getSessionByChatId(id)?.sessionId,
+          sessionState: (id) => this.getSession(id),
+          isBusy: (id) => this.sessionBusy(id, false),
+          saveInput: (state) => this.saveInput(state),
+          settle: (id) => this.awaitPendingWrites(id),
+          deleteWebPages: (id) => this.deleteWebPages(id),
+          logError: (error) => environment.logError?.(error),
+        },
+        source,
+        title,
+      );
+    } finally {
+      if (key !== undefined) this.forking.delete(key);
+    }
   }
 
-  private async discardFailedFork(chatId: string): Promise<void> {
-    const sessionId = this.getSessionByChatId(chatId)?.sessionId;
-    if (sessionId === undefined) return;
-    const runtime = this.sessions.get(sessionId);
-    this.sessions.delete(sessionId);
-    await runtime?.dispose();
+  private isForking(chatId: string | null): boolean {
+    return chatId !== null && this.forking.has(chatId.toLowerCase());
   }
 
   previewRollback(sessionId: string): Promise<RollbackOutcome> {
@@ -364,15 +344,12 @@ export class ChatSessionManager {
     };
   }
 
-  private async runSessionRewrite(
+  private runSessionRewrite(
     sessionId: string,
     rewrite: SessionRewrite,
     after: SessionAfter | undefined,
     preparation: "persist-live" | "stored-only",
   ): Promise<RewriteOutcome> {
-    const chatId = this.getSession(sessionId)?.chatId;
-    const creating = this.forks.pendingCreation(chatId ?? null);
-    if (creating) await creating;
     let releaseWrites: ((ready: boolean) => void) | undefined;
     return rewriteSession(
       {
@@ -437,7 +414,7 @@ export class ChatSessionManager {
       this.executions.has(sessionId) ||
       this.slots.has(sessionId) ||
       (state !== undefined &&
-        ((includeForks && this.forks.blocks(state.chatId)) ||
+        ((includeForks && this.isForking(state.chatId)) ||
           isNonTerminalChatSessionStatus(state.status) ||
           (state.chatId !== null && this.deleting.has(state.chatId))))
     );
@@ -461,9 +438,6 @@ export class ChatSessionManager {
     sessionId: string,
     request: ResearchPlanEditRequest,
   ): Promise<ResearchPlanEditResult> {
-    const chatId = this.getSession(sessionId)?.chatId;
-    const creating = this.forks.pendingCreation(chatId ?? null);
-    if (creating) await creating;
     const runtime = this.sessions.get(sessionId);
     const state = runtime?.state;
     const refusal = !runtime || !state ? RUN_ACTIVE : this.planEditRefusal(sessionId, state);
@@ -486,8 +460,9 @@ export class ChatSessionManager {
   }
 
   private planEditRefusal(sessionId: string, state: ChatSessionState): string | null {
-    if (this.forks.blocks(state.chatId))
+    if (this.isForking(state.chatId)) {
       return "The plan cannot be edited while a chat fork is being saved.";
+    }
     if (this.editingPlans.has(sessionId)) return "The plan is already being saved.";
     if (this.rewriting.has(sessionId)) {
       return "The plan cannot be edited while this chat is being rewritten.";
@@ -545,7 +520,7 @@ export class ChatSessionManager {
   }
 
   canDeleteChat(chatId: string): boolean {
-    if (this.deleting.has(chatId) || this.forks.blocks(chatId)) return false;
+    if (this.deleting.has(chatId) || this.isForking(chatId)) return false;
     const session = this.getSessionByChatId(chatId);
     if (
       session &&
@@ -562,8 +537,6 @@ export class ChatSessionManager {
    * and blocks a start from resurrecting the file while the deletion runs.
    */
   async deleteChat(chatId: string): Promise<DeleteChatOutcome> {
-    const creating = this.forks.pendingCreation(chatId);
-    if (creating) await creating;
     await this.awaitPendingWrites(chatId);
     if (!this.canDeleteChat(chatId)) {
       throw new Error(`Chat ${chatId} is running and cannot be deleted.`);
@@ -658,9 +631,6 @@ export class ChatSessionManager {
   }
 
   private async beginRun(sessionId: string, request: ChatRunRequest): Promise<ChatRunStartResult> {
-    const chatId = this.getSession(sessionId)?.chatId;
-    const creating = this.forks.pendingCreation(chatId ?? null);
-    if (creating) await creating;
     const runtime = this.sessions.get(sessionId);
     if (this.disposed || !runtime) return { started: false };
     const state = runtime.state;
@@ -673,7 +643,7 @@ export class ChatSessionManager {
       return { started: false };
     }
     if (
-      this.forks.blocks(state.chatId) ||
+      this.isForking(state.chatId) ||
       (state.chatId !== null && this.deleting.has(state.chatId))
     ) {
       return { started: false };
@@ -1058,10 +1028,6 @@ export class ChatSessionManager {
       listener({ sessionId, chatId, kind: "error", error });
     }
   }
-}
-
-function failedFork(): ChatStorageError {
-  return new ChatStorageError("chat-missing", "The chat fork did not finish.");
 }
 
 function persistedStatus(lastRun: SavedChatRunState | undefined): ChatSessionStatus {

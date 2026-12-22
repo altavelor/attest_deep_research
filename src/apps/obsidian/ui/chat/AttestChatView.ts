@@ -1072,10 +1072,9 @@ export class AttestChatView extends ItemView {
   }
 
   private async loadSavedChat(id: string): Promise<void> {
-    const canOpen = await this.sessions.canOpenSavedChat(id);
-    const existing = canOpen ? this.sessions.getSessionByChatId(id) : undefined;
+    const existing = this.sessions.getSessionByChatId(id);
     if (!existing) {
-      const chat = canOpen ? await this.savedChatSession.load(id) : null;
+      const chat = await this.savedChatSession.load(id);
 
       if (!chat) {
         new Notice(this.t("chat.notice.savedChatNotFound"));
