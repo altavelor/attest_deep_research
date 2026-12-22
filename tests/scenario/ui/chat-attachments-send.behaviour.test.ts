@@ -59,7 +59,14 @@ describe("sending pictures", () => {
       attachments: [{ name: "next.png" }],
       earlierAttachments: [attachment],
     });
-    chat.research.end(1);
+    await chat.view.onClose();
+    expect(urls.live()).toEqual([]);
+  });
+
+  it("keeps the file of a picture removed during a send only while the chat still needs it", async () => {
+    const chat = await openImageChat();
+    await chat.send("Before the pictures");
+    chat.research.end(0);
     await settle();
 
     const ids = new Map<string, string>();
@@ -88,16 +95,17 @@ describe("sending pictures", () => {
     await paste("later.png");
     saving.resolve();
     await settle();
-    expect(chat.research.requests[2]!.attachments).toMatchObject([{ name: "raced.png" }]);
+    expect(chat.research.requests[1]!.attachments).toMatchObject([{ name: "raced.png" }]);
     expect(stored("raced.png")).toBe(1);
     expect(chat.pending()).toEqual(["later.png"]);
 
     const kept = chat.storedImages();
     await chat.drop([imageFile("during.png")]);
     expect([chat.pending(), chat.storedImages()]).toEqual([["later.png"], kept]);
-    chat.research.end(2);
+    chat.research.end(1);
     await settle();
 
+    await paste("stays.png");
     saving = holdSave();
     vi.spyOn(chat.manager, "start").mockResolvedValueOnce({ started: false });
     await chat.send("Never started");
@@ -106,6 +114,7 @@ describe("sending pictures", () => {
     saving.resolve();
     await settle();
     expect(stored("later.png")).toBe(0);
+    expect(stored("stays.png")).toBe(1);
 
     await chat.view.onClose();
     expect(urls.live()).toEqual([]);
