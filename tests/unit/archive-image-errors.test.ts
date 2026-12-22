@@ -8,6 +8,10 @@ import { collectArchiveImages } from "@adapters/extractors/images/archiveImages"
 import { IMAGE_EXTRACTION_LIMITS } from "@core/media";
 import { zip } from "../support/zipArchive";
 
+vi.mock("@core/media", async (importOriginal) =>
+  (await import("../support/smallImageLimits")).withSmallImageLimits(await importOriginal()),
+);
+
 function truncate(archive: ArrayBuffer, bytes: number): ArrayBuffer {
   return archive.slice(0, archive.byteLength - bytes);
 }
@@ -365,7 +369,7 @@ describe("epub image extraction rejects unusable packages", () => {
         '<package><manifest><item id="c1" href="c.xhtml" media-type="application/xhtml+xml"/>' +
         '<item id="i1" href="a.png" media-type="image/png"/></manifest>' +
         '<spine><itemref idref="c1"/></spine></package>',
-      "OEBPS/c.xhtml": '<img src="a.png"/>'.repeat(10_000),
+      "OEBPS/c.xhtml": '<img src="a.png"/>'.repeat(2_000),
       "OEBPS/a.png": pngBytes,
     });
 
@@ -374,7 +378,7 @@ describe("epub image extraction rejects unusable packages", () => {
 
   it("scans an FB2 body made of nothing but image tags", () => {
     const binary = `<binary id="a" content-type="image/png">${pngBytes.toString("base64")}</binary>`;
-    const fb2 = `<body>${'<image l:href="#a"/>'.repeat(10_000)}</body>${binary}`;
+    const fb2 = `<body>${'<image l:href="#a"/>'.repeat(2_000)}</body>${binary}`;
 
     expect(extractFb2ImageRefs(fb2, true).map((ref) => ref.locator)).toEqual(["binary:a"]);
   });

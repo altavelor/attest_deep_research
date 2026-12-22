@@ -2,6 +2,10 @@ import { cleanMarkdown, extractReadablePage, extractReadableText } from "@adapte
 import { MAX_PAGE_IMAGE_TAGS } from "@core/media";
 import { readTextPage } from "@adapters/web/pageContent";
 
+vi.mock("@core/media", async (importOriginal) =>
+  (await import("../support/smallImageLimits")).withSmallImageLimits(await importOriginal()),
+);
+
 const read = (html: string) => extractReadableText(html, 100_000);
 
 describe("readable main content", () => {

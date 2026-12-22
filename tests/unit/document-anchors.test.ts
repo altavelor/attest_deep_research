@@ -11,6 +11,10 @@ import {
 import { IMAGE_EXTRACTION_LIMITS } from "@core/media";
 import { zip } from "../support/zipArchive";
 
+vi.mock("@core/media", async (importOriginal) =>
+  (await import("../support/smallImageLimits")).withSmallImageLimits(await importOriginal()),
+);
+
 const { maxRefsPerDocument } = IMAGE_EXTRACTION_LIMITS;
 const container = '<container><rootfile full-path="OEBPS/content.opf"/></container>';
 

@@ -10,6 +10,10 @@ import { extractPageImages } from "@adapters/web";
 import { IMAGE_EXTRACTION_LIMITS, MAX_PAGE_IMAGE_TAGS } from "@core/media";
 import { zip } from "../support/zipArchive";
 
+vi.mock("@core/media", async (importOriginal) =>
+  (await import("../support/smallImageLimits")).withSmallImageLimits(await importOriginal()),
+);
+
 function png(width: number, height: number): Buffer {
   const header = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
   const size = Buffer.alloc(8);
