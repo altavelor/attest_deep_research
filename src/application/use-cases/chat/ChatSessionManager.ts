@@ -93,6 +93,7 @@ export class ChatSessionManager {
   private readonly saveRequests = new Map<string, Promise<void>>();
   private readonly deleting = new Set<string>();
   private readonly orphanedPages = new Set<string>();
+  private readonly reservedChatIds = new Map<string, string>();
   private readonly editingPlans = new Set<string>();
   private queue: string[] = [];
   private readonly views = new Set<ChatSessionViewProbe>();
@@ -173,7 +174,17 @@ export class ChatSessionManager {
     const runtime = this.sessions.get(sessionId);
     this.sessions.delete(sessionId);
     void runtime?.dispose().catch((error: unknown) => this.options.environment.logError?.(error));
-    void deleteOwnerFiles(this.options.environment, { kind: "pending", sessionId });
+    void this.deleteUnsavedFiles(sessionId);
+  }
+
+  /** Deletes what a session that never became a chat stored, also under the id kept for it. */
+  private async deleteUnsavedFiles(sessionId: string): Promise<void> {
+    const reserved = this.reservedChatIds.get(sessionId);
+    this.reservedChatIds.delete(sessionId);
+    if (reserved) {
+      await deleteOwnerFiles(this.options.environment, { kind: "chat", id: reserved });
+    }
+    await deleteOwnerFiles(this.options.environment, { kind: "pending", sessionId });
   }
 
   /** Reads a picture the chat of a session stored, or undefined when it is gone or unreadable. */
@@ -484,17 +495,20 @@ export class ChatSessionManager {
 
     const needsFiles = requiresStoredFiles(request.contextPaths);
     try {
-      if (needsFiles) await this.moveRequestFiles(runtime, withQuestion);
+      const chatId = needsFiles ? await this.moveRequestFiles(state) : state.chatId;
       if (!needsFiles || !this.disposed) {
         await runtime.persist({
           ...this.saveInput({ ...state, messages }),
+          ...(chatId === null ? {} : { id: chatId }),
           unreadCompletion: false,
           lastRun: { runId, startedAt, status },
         });
-      }
-      if (state.chatId === null) throw new Error("The chat was not saved before its run started.");
-      if (!needsFiles) {
-        await adoptSessionFiles(this.options.environment, sessionId, state.chatId);
+        if (state.chatId === null)
+          throw new Error("The chat was not saved before its run started.");
+        this.reservedChatIds.delete(sessionId);
+        if (!needsFiles) {
+          await adoptSessionFiles(this.options.environment, sessionId, state.chatId);
+        }
       }
     } catch (error) {
       state.diagnosticJournal = journalBeforeRun;
@@ -506,7 +520,8 @@ export class ChatSessionManager {
     }
 
     this.starting.delete(sessionId);
-    if (this.disposed || !this.sessions.has(sessionId) || this.deleting.has(state.chatId)) {
+    const deleted = state.chatId !== null && this.deleting.has(state.chatId);
+    if (this.disposed || !this.sessions.has(sessionId) || deleted) {
       this.releaseSlot(sessionId, runId);
       return { started: false };
     }
@@ -539,20 +554,18 @@ export class ChatSessionManager {
   }
 
   /**
-   * Moves the files a request reads into its chat before any run is recorded. A chat without an
-   * id is first saved with the question and no run, so a failed move leaves no run behind.
+   * Moves the files a request reads into its chat before anything about the request is saved, and
+   * returns the chat's id. A session without a chat moves them under an id kept for it until the
+   * chat is saved with that id, so a failed move leaves no chat behind and a retry finds them.
    */
-  private async moveRequestFiles(
-    runtime: ChatSessionRuntime,
-    messages: ChatSessionState["messages"],
-  ): Promise<void> {
-    const state = runtime.state;
-    if (state.chatId === null) await runtime.persist(this.saveInput({ ...state, messages }));
-    const { chatId, sessionId } = state;
-    if (chatId === null) return;
+  private async moveRequestFiles(state: ChatSessionState): Promise<string> {
+    const { sessionId } = state;
+    const chatId = state.chatId ?? this.reservedChatIds.get(sessionId) ?? crypto.randomUUID();
+    if (state.chatId === null) this.reservedChatIds.set(sessionId, chatId);
     if (!(await adoptSessionFiles(this.options.environment, sessionId, chatId))) {
       throw new AttachmentMoveError();
     }
+    return chatId;
   }
 
   /** Cancels one session only; repeated calls on the same session are ignored. */
@@ -641,6 +654,7 @@ export class ChatSessionManager {
     this.saveRequests.clear();
     this.deleting.clear();
     this.pending.clear();
+    this.reservedChatIds.clear();
     this.executions.clear();
     this.listeners.clear();
     this.sessions.clear();

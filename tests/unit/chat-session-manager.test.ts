@@ -652,7 +652,7 @@ describe("chat session manager deletion guard", () => {
       order.push("adopt-images");
       await moving;
     });
-    const adoptFiles = vi.fn(async () => {
+    const adoptFiles = vi.fn(async (_sessionId: string, _chatId: string) => {
       order.push("adopt-files");
     });
     const remove = vi.fn(async () => undefined);
@@ -703,18 +703,34 @@ describe("chat session manager deletion guard", () => {
     expect(await manager.start(second.sessionId, request("Again?"))).toEqual({ started: true });
     expect(logError).toHaveBeenCalledWith(failure);
 
+    const withFile = { ...request("And the file?"), contextPaths: ["attest-file:one/a.md"] };
+    const saved = (await repository.listChats()).length;
     adoptFiles.mockRejectedValueOnce(failure);
     const third = newSession(manager);
-    const refused = await manager.start(third.sessionId, {
-      ...request("And the file?"),
-      contextPaths: ["attest-file:one/a.md"],
+    expect(await manager.start(third.sessionId, withFile)).toEqual({
+      started: false,
+      error: new AttachmentMoveError(),
     });
-    expect(refused.started).toBe(false);
-    expect(refused.error).toEqual(new AttachmentMoveError());
-    expect(third).toMatchObject({ status: "idle", messages: [] });
-    const saved = await repository.loadChat(third.chatId!);
-    expect(saved).not.toHaveProperty("lastRun");
-    expect(saved?.messages).toMatchObject([{ role: "user", content: "And the file?" }]);
+    expect(third).toMatchObject({ chatId: null, status: "idle", messages: [] });
+    expect(await repository.listChats()).toHaveLength(saved);
+    const kept = adoptFiles.mock.lastCall![1];
+    expect(await manager.start(third.sessionId, withFile)).toEqual({ started: true });
+    expect(third.chatId).toBe(kept);
+    expect((await repository.loadChat(kept))?.messages[0]).toMatchObject({
+      content: "And the file?",
+    });
+
+    adoptFiles.mockRejectedValueOnce(failure);
+    const dropped = newSession(manager);
+    await manager.start(dropped.sessionId, withFile);
+    const reserved = adoptFiles.mock.lastCall![1];
+    manager.discardSession(dropped.sessionId);
+    await settle();
+    expect(removeFiles).toHaveBeenCalledWith({ kind: "chat", id: reserved });
+    expect(removeFiles).toHaveBeenLastCalledWith({
+      kind: "pending",
+      sessionId: dropped.sessionId,
+    });
 
     let release!: () => void;
     adoptFiles.mockImplementationOnce(() => new Promise<void>((resolve) => (release = resolve)));
