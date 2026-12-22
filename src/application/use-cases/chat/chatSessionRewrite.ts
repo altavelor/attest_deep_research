@@ -62,9 +62,15 @@ export async function rewriteSession(
 
     if (context.isDisposed()) return { ok: false, refusal: "missing" };
 
-    let committed: ChatDocumentCommit | undefined;
-    let verified: { base: ChatFileBaseline; chat: SavedChat } | undefined;
+    let verified: VerifiedDocument | undefined;
     let composer: ComposerBeforeCommit | undefined;
+    if (context.matchesStored) {
+      const checked = await checkBeforeDispose(context, state, chatId, rewrite);
+      if ("outcome" in checked) return checked.outcome;
+      ({ verified, composer } = checked);
+    }
+
+    let committed: ChatDocumentCommit | undefined;
     let outcome: RewriteOutcome;
     try {
       await runtime.dispose();
@@ -79,17 +85,20 @@ export async function rewriteSession(
         const metadata = { ...document.chat };
         const change = await rewrite(document);
         if (context.isDisposed()) return { ok: false, refusal: "missing" };
-        if (context.matchesStored && writable(document.chat)) {
-          if (context.matchesStored(state, document.chat)) verified = { base, chat: document.chat };
-          if (change && !verified) {
-            throw new ChatStorageError(
-              "document-conflict",
-              "The open chat differs from the saved chat. Save or reload it before rolling back.",
-            );
+        if (context.matchesStored) {
+          const checked = verified?.base;
+          verified = undefined;
+          if (writable(document.chat)) {
+            if (
+              (checked && sameBaseline(checked, base)) ||
+              context.matchesStored(state, document.chat)
+            ) {
+              verified = { base, chat: document.chat };
+            }
+            if (change && !verified) throw unsavedConflict();
           }
         }
         if (change) {
-          if (context.matchesStored) composer = composerBeforeCommit(state);
           committed = await context.repository.commitChatDocument(
             checkedChange(chatId, base, metadata, change),
           );
@@ -123,6 +132,50 @@ export async function rewriteSession(
   } finally {
     context.end(sessionId);
   }
+}
+
+interface VerifiedDocument {
+  base: ChatFileBaseline;
+  chat: SavedChat;
+}
+
+type Precheck =
+  | { outcome: RewriteOutcome }
+  | { verified: VerifiedDocument | undefined; composer: ComposerBeforeCommit };
+
+/** Answers a rewrite that would commit nothing while the runtime is intact, so it keeps its writer. */
+async function checkBeforeDispose(
+  context: RewriteContext,
+  state: ChatSessionState,
+  chatId: string,
+  rewrite: SessionRewrite,
+): Promise<Precheck> {
+  const composer = composerBeforeCommit(state);
+  const document = await context.repository.loadChatDocument(chatId);
+  if (context.isDisposed() || !document) return { outcome: { ok: false, refusal: "missing" } };
+  if (document.chat.id !== chatId) throw invalidChatIdentity();
+  const verified = { base: { ...document.base }, chat: { ...document.chat } };
+  const change = await rewrite(document);
+  if (context.isDisposed()) return { outcome: { ok: false, refusal: "missing" } };
+  if (!change) return { outcome: { ok: true, chat: verified.chat } };
+  if (!writable(verified.chat)) return { verified: undefined, composer };
+  if (!context.matchesStored?.(state, verified.chat)) throw unsavedConflict();
+  return { verified, composer };
+}
+
+function sameBaseline(left: ChatFileBaseline, right: ChatFileBaseline): boolean {
+  return (
+    left.content === right.content &&
+    left.subAgents === right.subAgents &&
+    left.runState === right.runState
+  );
+}
+
+function unsavedConflict(): ChatStorageError {
+  return new ChatStorageError(
+    "document-conflict",
+    "The open chat differs from the saved chat. Save or reload it before rolling back.",
+  );
 }
 
 function checkedChange(

@@ -393,7 +393,7 @@ export class ChatSessionManager {
           this.rewriting.delete(id);
           this.rollbackWrites.delete(id);
           this.cleaningRollback.delete(id);
-          releaseWrites?.(false);
+          releaseWrites?.(!this.disposed);
         },
         emit: (id, kind) => this.emit(id, kind),
         logError: (error) => this.options.environment.logError?.(error),

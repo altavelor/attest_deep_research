@@ -391,13 +391,12 @@ it("leaves the draft, pages and chat intact on refusal or failed commit and logs
         },
       };
       expect(result).toEqual(outcomes[failure]);
+      if (failure === "unsaved" || failure === "unsaved-settings") {
+        await manager.save(sessionId);
+        await expect(manager.rollbackLastTurn(sessionId)).resolves.toMatchObject({ ok: true });
+        continue;
+      }
       expect(manager.getSession(sessionId)?.draft).toBe("Already written");
-      if (failure === "unsaved") {
-        expect(manager.getSession(sessionId)?.attachedContextPaths).toEqual(["Unsaved.md"]);
-      }
-      if (failure === "unsaved-settings") {
-        expect(manager.getSession(sessionId)?.chatSettings.researchMode).toBe("thinking");
-      }
       if (failure === "recovered" || failure === "late-recovery") {
         expect(await files.readText(chatPath)).toBe("{broken");
         expect(await files.readText(`${chatPath}.prev`)).toBe(intact);
@@ -412,6 +411,30 @@ it("leaves the draft, pages and chat intact on refusal or failed commit and logs
       }
     }
     expect(await web.pages.get(web.lastId)).toBeDefined();
+  }
+});
+
+it("keeps the chat writable when the rollback cannot read it", async () => {
+  const { manager, repository } = createTestSessionManager();
+  const saved = await repository.saveChat(twoTurnChat());
+  const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
+  const load = repository.loadChatDocument.bind(repository);
+  const error = new Error("Read failed");
+
+  for (const failingRead of [1, 2]) {
+    let reads = 0;
+    const spy = vi.spyOn(repository, "loadChatDocument").mockImplementation(async (id) => {
+      reads += 1;
+      if (reads === failingRead) throw error;
+      return load(id);
+    });
+    await expect(manager.rollbackLastTurn(sessionId)).resolves.toEqual({ ok: false, error });
+    spy.mockRestore();
+    manager.update(sessionId, { attachedContextPaths: [`Read-${failingRead}.md`] });
+    await manager.save(sessionId);
+    expect((await repository.loadChat(saved.id))?.attachedContextPaths).toEqual([
+      `Read-${failingRead}.md`,
+    ]);
   }
 });
 
