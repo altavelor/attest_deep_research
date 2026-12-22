@@ -80,6 +80,14 @@ describe("web PDF page listing", () => {
       first: 2,
       last: 2,
     });
+    expect(changed.pagesNeedingPicture).toEqual([
+      {
+        imageId: expect.stringMatching(/^img_\d+$/),
+        page: 2,
+        reasons: ["text-gap"],
+        delivered: true,
+      },
+    ]);
     expect(changed.pagesNeedingPicture?.[0]?.imageId).not.toBe(first);
     expect(await listWebPdfPages(deps, { url: URL, title: "Report" }, undefined)).toEqual({});
   });
@@ -105,6 +113,24 @@ describe("web PDF page listing", () => {
     });
   });
 
+  it("lists the pages without text before the first marker and after the last one when the whole text is read", async () => {
+    const text = "[page 2]\nBeta two.\n\n[page 3]\nGamma three.";
+    const blanks: PdfPageInfo = {
+      pages: 4,
+      fileBytes: 900,
+      flagged: [
+        { page: 1, reasons: ["text-gap"] },
+        { page: 4, reasons: ["text-gap"] },
+      ],
+    };
+    const { deps } = setup();
+
+    const range = pdfPagesOfRange(text, 0, text.length, blanks);
+    const listing = await listWebPdfPages(deps, page(blanks), range);
+
+    expect(listing.pagesNeedingPicture?.map(({ page: number }) => number)).toEqual([1, 4]);
+  });
+
   it("lists page numbers only when no picture can be sent and renders nothing", async () => {
     const { deps, renderer } = setup({ pictures: false });
 
@@ -122,6 +148,7 @@ describe("the pages a text range covers", () => {
     expect(pdfPagesOfRange(TEXT, at("Beta"), at("Beta") + 1, PDF)).toEqual({ first: 2, last: 2 });
     expect(pdfPagesOfRange(TEXT, 0, TEXT.length, { ...PDF, noText: true })).toBeUndefined();
     expect(pdfPagesOfRange("plain text", 0, 5, PDF)).toEqual({ first: 1, last: 1 });
+    expect(pdfPagesOfRange(TEXT, at("Beta"), at("[page 3]"), PDF)).toEqual({ first: 2, last: 2 });
   });
 });
 

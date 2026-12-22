@@ -1,5 +1,5 @@
 import type { PdfPageInfo } from "@core/chat/chatWebPage";
-import { pagePositions } from "@core/web";
+import { firstPdfPageMarkerOffset, pagePositions } from "@core/web";
 import {
   listWebPdfPages,
   type PdfPageDeliveryDeps,
@@ -14,7 +14,9 @@ export interface PdfListingDeps {
 
 /**
  * Tells which pages of a PDF the characters from `start` to `end` of its stored text cover, by
- * the page markers. A document without text is listed whole, so it has no range.
+ * the page markers. Pages without text have no marker, so a range that reaches the start of the
+ * text covers the pages before the first marker and one that reaches its end covers the pages
+ * after the last. A document without text is listed whole, so it has no range.
  */
 export function pdfPagesOfRange(
   text: string,
@@ -24,8 +26,10 @@ export function pdfPagesOfRange(
 ): { first: number; last: number } | undefined {
   if (pdf.noText) return undefined;
   const [from, to] = pagePositions(text, [start, Math.max(start, end - 1)], { pdfPages: true });
-  const first = from?.pdfPage ?? 1;
-  return { first, last: Math.max(first, to?.pdfPage ?? first) };
+  const opens = start <= (firstPdfPageMarkerOffset(text) ?? 0);
+  const first = opens ? 1 : (from?.pdfPage ?? 1);
+  const last = end >= text.length ? pdf.pages : (to?.pdfPage ?? first);
+  return { first, last: Math.max(first, last) };
 }
 
 /** Lists the flagged pages of a stored PDF page for the text a tool returned between two offsets. */
