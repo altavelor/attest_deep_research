@@ -476,6 +476,38 @@ describe("pdf image extraction", () => {
     expect(extractDocumentImages({ path: "docs/digits.pdf", data: digitData })).toEqual([]);
   });
 
+  it("maps images to pages and skips unsupported filters among dictionaries that are never closed", () => {
+    const image = (number: number, filter: string) =>
+      `${number} 0 obj\n<< /Subtype /Image ${filter} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Width 64 /Height 64 >>\nendobj\n`;
+    const page = (number: number, xobjects: string) =>
+      `${number} 0 obj\n<< /Type /Page /XObject ${xobjects}\nendobj\n`;
+    const hostile = Array.from(
+      { length: 200 },
+      (_, index) =>
+        page(100 + index, "<<".concat(" /XObject<<".repeat(300))) +
+        image(600 + index, "/Filter /FlateDecode /".concat("/Filter[".repeat(200), "/JPXDecode")),
+    ).join("");
+    const pdf = Buffer.from(
+      "%PDF-1.4\n" +
+        page(1, "<< /Im0 2 0 R /Im1 3 0 R >> >>") +
+        page(10, `<< /Im2 ${"1".repeat(3_000)} 4 0 R >> >>`) +
+        image(2, "/Filter [ /FlateDecode ]") +
+        image(3, "/Filter [ /FlateDecode /DCTDecode ]") +
+        image(4, "/Filter[/DCTDecode]") +
+        image(5, "/Filter [ /FlateDecode ] /Filter [ /LZWDecode") +
+        hostile,
+      "latin1",
+    );
+    const data = pdf.buffer.slice(pdf.byteOffset, pdf.byteOffset + pdf.byteLength) as ArrayBuffer;
+
+    const refs = extractDocumentImages({ path: "docs/hostile.pdf", data, metadataOnly: true });
+
+    expect(refs.map(({ locator, format }) => [locator, format])).toEqual([
+      ["page:1:0", "png"],
+      ["page:2:0", "jpeg"],
+    ]);
+  });
+
   it("re-encodes flate rasters as png so non-jpeg pdfs still yield images", () => {
     const samples = Buffer.alloc(64 * 64 * 3, 0x40);
     const pdf = Buffer.concat([
