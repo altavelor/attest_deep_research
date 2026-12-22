@@ -77,7 +77,7 @@ export class ChatTurnActionsController {
       const outcome = await this.context.sessions.rollbackLastTurn(sessionId);
       if (!outcome.ok) {
         this.reportRefusedRollback(outcome);
-        this.context.renderAll();
+        if (this.context.isDisplayed(sessionId)) this.context.renderAll();
         return;
       }
       this.context.closeSubAgents(sessionId);

@@ -7,7 +7,7 @@ import {
 } from "@apps/obsidian/ui/chat/ChatTurnActionsController";
 import { settle } from "../support/async";
 
-it("reports a blocked or missing fork source and a failed rollback", async () => {
+it("reports refused actions and leaves alone a chat that is no longer on screen", async () => {
   const sessions = {
     forkChat: vi.fn<ChatTurnActionsContext["sessions"]["forkChat"]>(),
     getSession: vi.fn(() => undefined),
@@ -18,16 +18,18 @@ it("reports a blocked or missing fork source and a failed rollback", async () =>
   const renderAll = vi.fn();
   const refreshSavedChats = vi.fn(async () => {});
   let confirm = (): void => {};
+  let displayed = true;
+  const resetViewState = vi.fn();
   const controller = new ChatTurnActionsController({
     sessions,
     t: createTranslator("en").t,
     notify,
-    isDisplayed: () => true,
+    isDisplayed: () => displayed,
     chatTitle: () => "Chat",
     refreshSavedChats,
     openChat: async () => {},
     closeSubAgents: () => {},
-    resetViewState: () => {},
+    resetViewState,
     renderAll,
     focusComposer: () => {},
     openRollbackModal: (_preview, onConfirm) => {
@@ -59,4 +61,28 @@ it("reports a blocked or missing fork source and a failed rollback", async () =>
     "Stop the run before rolling back.",
   ]);
   expect(renderAll).toHaveBeenCalledOnce();
+
+  sessions.previewRollback.mockResolvedValue({
+    ok: true,
+    preview: { question: "Why?", counts: { messages: 2, webPages: 0, subAgentSessions: 0 } },
+  });
+  await controller.rollback("session");
+  displayed = false;
+  confirm();
+  await settle();
+  expect(sessions.rollbackLastTurn).toHaveBeenCalledOnce();
+
+  displayed = true;
+  await controller.rollback("session");
+  sessions.rollbackLastTurn.mockImplementationOnce(async () => {
+    displayed = false;
+    return {
+      ok: true,
+      preview: { question: "Why?", counts: { messages: 2, webPages: 0, subAgentSessions: 0 } },
+    };
+  });
+  confirm();
+  await settle();
+  expect(resetViewState).not.toHaveBeenCalled();
+  expect(notify).toHaveBeenLastCalledWith("Last turn rolled back");
 });
