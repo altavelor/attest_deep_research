@@ -255,6 +255,7 @@ export class AttestChatView extends ItemView {
     });
     this.turnActions = new ChatTurnActionsController({
       sessions: this.sessions,
+      isDisplayed: (sessionId) => this.isSessionDisplayed(sessionId),
       t: this.t,
       notify: (message) => new Notice(message),
       chatTitle: (source) =>
@@ -262,7 +263,10 @@ export class AttestChatView extends ItemView {
           ? this.chatTitleOf(source.sessionId)
           : (this.savedChatSession.savedChats.find((chat) => chat.id === source.chatId)?.title ??
             ""),
-      refreshSavedChats: () => this.savedChatSession.refresh(),
+      refreshSavedChats: async () => {
+        await this.savedChatSession.refresh();
+        this.refreshSavedChatsDisplay();
+      },
       openChat: (chatId) => this.loadSavedChat(chatId),
       closeSubAgents: (sessionId) => this.subAgents.closeForChat(sessionId),
       resetViewState: () => {
@@ -270,7 +274,10 @@ export class AttestChatView extends ItemView {
         this.editingMessageIndex = null;
       },
       renderAll: () => this.render(),
-      focusComposer: () => this.composer.focusQuestionInput(),
+      focusComposer: () => {
+        this.composer.resizeQuestionInput();
+        this.composer.focusQuestionInput();
+      },
       openRollbackModal: (preview, onConfirm) =>
         new RollbackLastTurnModal(this.app, {
           t: this.t,

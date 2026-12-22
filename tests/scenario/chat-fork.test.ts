@@ -324,7 +324,10 @@ it("publishes the fork only after its pages, fencing the source chat until then"
     ok: false,
     refusal: "run-active",
   });
-  await expect(manager.start(sessionId, request)).resolves.toEqual({ started: false });
+  await expect(manager.start(sessionId, request)).resolves.toMatchObject({
+    started: false,
+    error: { message: "The chat is being forked." },
+  });
   await expect(manager.rollbackLastTurn(sessionId)).resolves.toEqual({
     ok: false,
     refusal: "run-active",

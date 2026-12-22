@@ -44,7 +44,7 @@ import {
   withPlanForReview,
   type ResearchState,
 } from "@core/research/deepResearch";
-import { eventually } from "../../support/async";
+import { eventually, settle } from "../../support/async";
 import { deferred } from "../../support/subAgentSessions";
 import { fakeChatWebPages } from "../../support/chatWebPagesFake";
 
@@ -919,6 +919,11 @@ describe("saved chats from the chat view", () => {
       listSavedChats: () => repository.listChats(),
       loadSavedChat: (id) => repository.loadChat(id),
     });
+    await eventually(() =>
+      expect(
+        view.contentEl.querySelector('.attest-chat__empty-state [aria-label="Fork chat"]'),
+      ).not.toBeNull(),
+    );
     view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
     const fork = () =>
       view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__message-fork");
@@ -1071,6 +1076,56 @@ describe("saved chats from the chat view", () => {
     });
     expect(document.querySelector("button.mod-warning")).toBeNull();
     await reopened.leaf.detach();
+  });
+
+  it("drops a rollback preview that arrives after another chat is opened and previews a grown chat again", async () => {
+    const createdAt = summary.updatedAt;
+    const chat: SavedChat = {
+      ...savedChat,
+      messages: [
+        { role: "user", content: "One", createdAt },
+        { role: "assistant", content: "First", createdAt },
+        { role: "user", content: "Two", createdAt },
+        { role: "assistant", content: "Second", createdAt },
+      ],
+    };
+    const { manager: sessions, repository } = createTestSessionManager();
+    await repository.saveChat(chat);
+    const { view, leaf } = await openView({
+      sessions,
+      loadSavedChat: (id) => repository.loadChat(id),
+    });
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    const rollback = () =>
+      view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__message-rollback");
+    await eventually(() => expect(rollback()).not.toBeNull());
+    const sessionId = view.displayedSession!.sessionId;
+    const confirm = () => document.querySelector<HTMLButtonElement>("button.mod-warning");
+    takeNotices();
+
+    rollback()?.click();
+    view.contentEl.querySelector<HTMLButtonElement>('[aria-label="New chat"]')?.click();
+    await settle();
+    expect(confirm()).toBeNull();
+
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    await eventually(() => expect(rollback()).not.toBeNull());
+    rollback()?.click();
+    await eventually(() => expect(confirm()).not.toBeNull());
+    sessions.update(sessionId, {
+      messages: [...chat.messages, { role: "user", content: "Three", createdAt }],
+    });
+    await sessions.save(sessionId);
+    const stale = confirm()!;
+    stale.click();
+    await eventually(() => expect(confirm()).not.toBeNull());
+    expect(confirm()).not.toBe(stale);
+    expect((await repository.loadChat(savedChat.id))?.messages).toHaveLength(5);
+    expect(takeNotices()).toEqual([]);
+    document
+      .querySelector(".attest-confirm-modal__actions button")
+      ?.dispatchEvent(new MouseEvent("click"));
+    await leaf.detach();
   });
 
   it("saves the loaded conversation before starting a clean chat", async () => {

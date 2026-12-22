@@ -11,7 +11,11 @@ import { toUserMessage } from "@core/errors";
 import { rollbackRefusalText } from "./rollbackRefusalText";
 
 export interface ChatTurnActionsContext {
-  sessions: Pick<ChatSessionManager, "forkChat" | "previewRollback" | "rollbackLastTurn">;
+  sessions: Pick<
+    ChatSessionManager,
+    "forkChat" | "getSession" | "previewRollback" | "rollbackLastTurn"
+  >;
+  isDisplayed: (sessionId: string) => boolean;
   t: Translate;
   notify: (message: string) => void;
   chatTitle: (source: ForkSource) => string;
@@ -49,17 +53,27 @@ export class ChatTurnActionsController {
 
   /** Previews the last turn and removes it once the user confirms. */
   async rollback(sessionId: string): Promise<void> {
-    await this.exclusiveRollback(async () => {
-      const outcome = await this.context.sessions.previewRollback(sessionId);
-      if (!outcome.ok) this.reportRefusedRollback(outcome);
-      else {
-        this.context.openRollbackModal(outcome.preview, () => void this.confirm(sessionId));
-      }
-    });
+    await this.exclusiveRollback(() => this.ask(sessionId));
   }
 
-  private async confirm(sessionId: string): Promise<void> {
+  /** Opens the confirmation, unless the reader has moved to another chat during the preview. */
+  private async ask(sessionId: string): Promise<void> {
+    const messageCount = this.messageCount(sessionId);
+    const outcome = await this.context.sessions.previewRollback(sessionId);
+    if (!this.context.isDisplayed(sessionId)) return;
+    if (!outcome.ok) this.reportRefusedRollback(outcome);
+    else {
+      this.context.openRollbackModal(
+        outcome.preview,
+        () => void this.confirm(sessionId, messageCount),
+      );
+    }
+  }
+
+  private async confirm(sessionId: string, previewedCount: number): Promise<void> {
     await this.exclusiveRollback(async () => {
+      if (!this.context.isDisplayed(sessionId)) return;
+      if (this.messageCount(sessionId) !== previewedCount) return this.ask(sessionId);
       const outcome = await this.context.sessions.rollbackLastTurn(sessionId);
       if (!outcome.ok) {
         this.reportRefusedRollback(outcome);
@@ -67,11 +81,17 @@ export class ChatTurnActionsController {
         return;
       }
       this.context.closeSubAgents(sessionId);
-      this.context.resetViewState();
-      this.context.renderAll();
-      this.context.focusComposer();
+      if (this.context.isDisplayed(sessionId)) {
+        this.context.resetViewState();
+        this.context.renderAll();
+        this.context.focusComposer();
+      }
       this.context.notify(this.context.t("chat.notice.rolledBack"));
     });
+  }
+
+  private messageCount(sessionId: string): number {
+    return this.context.sessions.getSession(sessionId)?.messages.length ?? 0;
   }
 
   private async exclusiveRollback(run: () => Promise<void>): Promise<void> {

@@ -642,10 +642,10 @@ export class ChatSessionManager {
     ) {
       return { started: false };
     }
-    if (
-      this.isForking(state.chatId) ||
-      (state.chatId !== null && this.deleting.has(state.chatId))
-    ) {
+    if (this.isForking(state.chatId)) {
+      return { started: false, error: new Error("The chat is being forked.") };
+    }
+    if (state.chatId !== null && this.deleting.has(state.chatId)) {
       return { started: false };
     }
 
