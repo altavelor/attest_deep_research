@@ -110,7 +110,7 @@ class VaultPickerView {
 
       const expanded = this.expandedFolders.has(child.path);
       const toggle = row.createEl("button", {
-        cls: "attest-context-picker__toggle",
+        cls: "clickable-icon attest-context-picker__toggle",
         attr: {
           type: "button",
           "aria-label": expanded

@@ -42,6 +42,8 @@ describe("renderVaultPicker", () => {
 
   it("replaces selected descendants with a folder attachment and disables covered files", () => {
     const { container, picker, onChange } = render(["Notes/first.md"]);
+    const toggle = container.querySelector(".attest-context-picker__toggle")!;
+    expect(toggle.classList.contains("clickable-icon")).toBe(true);
 
     const notes = item(container, "Notes");
     expect(notes.checked).toBe(false);
