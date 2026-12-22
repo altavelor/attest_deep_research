@@ -434,6 +434,7 @@ export class AttestChatView extends ItemView {
       getAttachedPaths: (sessionId) => this.settingsOwner(sessionId).attachedContextPaths,
       settleContextPaths: (sessionId) => this.attachments.settled(sessionId),
       getAttachments: (sessionId) => this.images?.list(sessionId) ?? [],
+      holdAttachments: (sessionId, taken) => this.images?.hold(sessionId, taken) ?? (() => {}),
       clearAttachments: (sessionId, sent) => this.images?.clearSent(sessionId, sent),
       getImageRefusal: (model, mode) => this.imageRefusal(model, mode),
       clearContextPaths: (sessionId, sent) => {

@@ -60,6 +60,8 @@ export interface ResearchQuestionControllerOptions {
   clearContextPaths(sessionId: string, sent: readonly string[]): void;
   /** The pictures waiting in the composer of a session. */
   getAttachments?(sessionId: string): readonly ChatAttachment[];
+  /** Keeps the files of pictures being sent until the returned release is called. */
+  holdAttachments?(sessionId: string, taken: readonly ChatAttachment[]): () => void;
   /** Takes the pictures a request took with it off the composer. */
   clearAttachments?(sessionId: string, sent: readonly ChatAttachment[]): void;
   /** Why this model in this research mode cannot take pictures, or null when it can. */
@@ -351,23 +353,32 @@ export class ResearchQuestionController {
       !options.clarificationReply,
     );
     if (blind) return { started: false, reason: blind };
-    await this.options.updateChatModel(sessionId, model || this.options.getCurrentModel(sessionId));
-    this.setProgressStatus(sessionId, null);
+    const release = taken.length > 0 ? this.options.holdAttachments?.(sessionId, taken) : undefined;
+    let result: ChatRunStartResult;
+    try {
+      await this.options.updateChatModel(
+        sessionId,
+        model || this.options.getCurrentModel(sessionId),
+      );
+      this.setProgressStatus(sessionId, null);
 
-    const result = await this.options.startRun(sessionId, {
-      question,
-      chatHistory: options.chatHistory,
-      appendQuestion: options.appendQuestion,
-      contextPaths,
-      ...(attachments.length > 0 ? { attachments } : {}),
-      activeFilePath: options.activeFilePath,
-      includeActiveFile: options.includeActiveFile,
-      includeContextDiagnostics: this.options.shouldIncludeContextDiagnostics(),
-      modelLabel: this.options.getCurrentModelLabel(sessionId),
-      ...(options.research ? { research: options.research } : {}),
-      ...(options.thinking ? { thinking: true as const } : {}),
-      ...(options.clarificationReply ? { clarificationReply: options.clarificationReply } : {}),
-    });
+      result = await this.options.startRun(sessionId, {
+        question,
+        chatHistory: options.chatHistory,
+        appendQuestion: options.appendQuestion,
+        contextPaths,
+        ...(attachments.length > 0 ? { attachments } : {}),
+        activeFilePath: options.activeFilePath,
+        includeActiveFile: options.includeActiveFile,
+        includeContextDiagnostics: this.options.shouldIncludeContextDiagnostics(),
+        modelLabel: this.options.getCurrentModelLabel(sessionId),
+        ...(options.research ? { research: options.research } : {}),
+        ...(options.thinking ? { thinking: true as const } : {}),
+        ...(options.clarificationReply ? { clarificationReply: options.clarificationReply } : {}),
+      });
+    } finally {
+      release?.();
+    }
 
     if (!result.started) {
       if (result.error === undefined) return { started: false, reason: null };

@@ -140,8 +140,8 @@ export class ChatAttachmentController {
     };
   }
 
-  /** A file that cannot be deleted now is still removed with its chat. */
-  private async discard(chatImage: string): Promise<void> {
+  /** Deletes a picture nothing reads; one that cannot be deleted now goes with its chat. */
+  async discard(chatImage: string): Promise<void> {
     if (this.options.isSent?.(chatImage)) return;
     await this.options.store.remove(this.options.getOwner(), chatImage).catch(() => undefined);
   }

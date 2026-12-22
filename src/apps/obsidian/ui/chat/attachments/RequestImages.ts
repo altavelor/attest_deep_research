@@ -18,6 +18,7 @@ export interface RequestImagesContext {
 interface SessionImages {
   views: Set<RequestImagesContext>;
   controllers: Map<string, ChatAttachmentController>;
+  held: Set<ReadonlySet<string>>;
 }
 
 const imagesByManager = new WeakMap<ChatSessionManager, SessionImages>();
@@ -33,6 +34,7 @@ export class RequestImages {
     this.shared = imagesByManager.get(context.sessions) ?? {
       views: new Set(),
       controllers: new Map(),
+      held: new Set(),
     };
     imagesByManager.set(context.sessions, this.shared);
     this.shared.views.add(context);
@@ -61,6 +63,24 @@ export class RequestImages {
     await this.shared.controllers.get(sessionId)?.remove(id);
   }
 
+  /**
+   * Keeps the files of the pictures a send has taken until the returned release is called, so one
+   * removed meanwhile is deleted only if the send did not take place.
+   */
+  hold(sessionId: string, taken: readonly ChatAttachment[]): () => void {
+    const held = new Set(taken.map(({ chatImage }) => chatImage));
+    this.shared.held.add(held);
+    return () => {
+      this.shared.held.delete(held);
+      const controller = this.shared.controllers.get(sessionId);
+      if (!controller) return;
+      const listed = new Set(controller.list().map(({ chatImage }) => chatImage));
+      for (const chatImage of held) {
+        if (!listed.has(chatImage)) void controller.discard(chatImage);
+      }
+    };
+  }
+
   clearSent(sessionId: string, sent: readonly ChatAttachment[]): void {
     this.shared.controllers.get(sessionId)?.forget(new Set(sent.map(({ id }) => id)));
   }
@@ -87,6 +107,7 @@ export class RequestImages {
       supportsImages: () => this.context.getRefusal(sessionId) === null,
       getRefusal: () => this.context.getRefusal(sessionId),
       isSent: (chatImage) =>
+        [...this.shared.held].some((held) => held.has(chatImage)) ||
         sessions.isRunStarting(sessionId) ||
         (sessions
           .getSession(sessionId)
