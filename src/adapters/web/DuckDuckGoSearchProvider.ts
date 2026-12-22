@@ -19,6 +19,7 @@ import {
 import { HostRequestThrottle } from "./HostRequestThrottle";
 import { readDataPage, readTextPage } from "./pageContent";
 import { readFetchedPdfPage } from "./pdfPage";
+import { PdfReadSlot } from "./PdfReadSlot";
 import {
   isDataPageContentType,
   isDocumentContentType,
@@ -27,7 +28,7 @@ import {
   isSupportedPageContentType,
   WebPageFetcher,
 } from "./WebPageFetcher";
-import { fetchTransportOrUnavailable, scheduleTimeout } from "@shared";
+import { fetchTransportOrUnavailable, scheduleTimeout, type ConcurrencyLimiter } from "@shared";
 
 type PageTransport = (url: string, init: RequestInit, timeoutMs: number) => Promise<Response>;
 
@@ -35,6 +36,8 @@ export interface DuckDuckGoSearchProviderOptions {
   fetch?: typeof fetch;
   fetchSupportsManualRedirects?: boolean;
   pdfParser?: PdfPageTextParser;
+  /** Bounds how many PDFs are read and parsed at once, shared with other providers. */
+  pdfReads?: ConcurrencyLimiter;
   searchUrl?: string;
   timeoutMs?: number;
   maxExtractedTextLength?: number;
@@ -85,6 +88,7 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
   private readonly rateLimitBackoffMs: number;
   private readonly now: () => Date;
   private readonly logger?: PluginRequestLogger;
+  private readonly pdfReads?: ConcurrencyLimiter;
   private requestChain: Promise<void> = Promise.resolve();
   private lastRequestAt = 0;
   private readonly pageThrottle: HostRequestThrottle;
@@ -130,6 +134,7 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
     }
     this.now = options.now ?? (() => new Date());
     this.logger = options.logger;
+    this.pdfReads = options.pdfReads;
   }
 
   /** Run an outbound request after the chain drains and the min interval elapses. */
@@ -220,24 +225,32 @@ export class DuckDuckGoSearchProvider implements SearchProvider {
     fetcher: WebPageFetcher,
   ): Promise<WebPageFetchResult> {
     const pdfPage = this.pdfPage;
-    const raw = await fetcher.fetch(
-      url,
-      options,
-      pdfPage?.acceptContentType ?? isReadablePageContentType,
-      true,
-    );
-    if (!raw.ok) {
-      return raw.result;
-    }
+    const slot = this.pdfReads && new PdfReadSlot(this.pdfReads, options.signal);
+    try {
+      const raw = await fetcher.fetch(
+        url,
+        options,
+        pdfPage?.acceptContentType ?? isReadablePageContentType,
+        true,
+        slot &&
+          ((contentType) =>
+            isPdfPageContentType(contentType) ? slot.acquire() : Promise.resolve()),
+      );
+      if (!raw.ok) {
+        return raw.result;
+      }
 
-    const maxContentChars = positiveInteger(options.maxContentChars, this.maxExtractedTextLength);
-    return pdfPage && isPdfPageContentType(raw.contentType)
-      ? readFetchedPdfPage(raw, pdfPage.parser, maxContentChars, options.signal, {
-          acceptNoText: options.acceptNoText === true,
-        })
-      : isDataPageContentType(raw.contentType)
-        ? readDataPage(raw, maxContentChars)
-        : readTextPage(raw, maxContentChars);
+      const maxContentChars = positiveInteger(options.maxContentChars, this.maxExtractedTextLength);
+      return pdfPage && isPdfPageContentType(raw.contentType)
+        ? await readFetchedPdfPage(raw, pdfPage.parser, maxContentChars, options.signal, {
+            acceptNoText: options.acceptNoText === true,
+          })
+        : isDataPageContentType(raw.contentType)
+          ? readDataPage(raw, maxContentChars)
+          : readTextPage(raw, maxContentChars);
+    } finally {
+      slot?.release();
+    }
   }
 
   async fetchMetadata(

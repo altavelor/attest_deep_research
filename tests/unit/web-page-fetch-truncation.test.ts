@@ -7,6 +7,8 @@ import { HostRequestThrottle } from "@adapters/web/HostRequestThrottle";
 import { DuckDuckGoSearchProvider } from "@adapters/web";
 import type { PdfPageTextParser } from "@adapters/extractors";
 import { responseBytesForBatch } from "@adapters/research-tools/web/fetchRegisteredWebPage";
+import { ConcurrencyLimiter } from "@shared";
+import { settle } from "../support/async";
 
 function streamOf(chunks: Uint8Array[], pulls: { count: number }): ReadableStream<Uint8Array> {
   let index = 0;
@@ -303,6 +305,50 @@ describe("PDF page fetches", () => {
       expect(body.locked).toBe(false);
       expect(parsePages).not.toHaveBeenCalled();
     }
+  });
+
+  it("reads and parses no more PDFs at once than the shared limiter allows, and lets a waiting read be cancelled", async () => {
+    const pdfReads = new ConcurrencyLimiter(2);
+    const gates: Array<() => void> = [];
+    let active = 0;
+    let peak = 0;
+    const parser: PdfPageTextParser = {
+      async *parsePages() {
+        active += 1;
+        peak = Math.max(peak, active);
+        await new Promise<void>((resolve) => gates.push(resolve));
+        active -= 1;
+        yield { pageNumber: 1, text: "Annual report" };
+      },
+    };
+    const fetch = vi.fn<typeof globalThis.fetch>(
+      async () => new Response("%PDF-", { headers: { "content-type": "application/pdf" } }),
+    );
+    const read = (host: number, signal?: AbortSignal) =>
+      new DuckDuckGoSearchProvider({
+        fetch,
+        pdfParser: parser,
+        pdfReads,
+        pageFetchIntervalMs: 0,
+      }).fetchPage(`https://host${host}.example.com/a.pdf`, signal ? { signal } : {});
+
+    const reads = [0, 1, 2, 3].map((host) => read(host));
+    const controller = new AbortController();
+    const waiting = read(4, controller.signal);
+    await settle();
+    expect(gates).toHaveLength(2);
+    controller.abort();
+    await expect(waiting).resolves.toMatchObject({
+      ok: false,
+      error: { code: "web-fetch-cancelled", message: "Page fetch was cancelled." },
+    });
+    while (gates.length > 0) {
+      gates.shift()!();
+      await settle();
+    }
+
+    expect((await Promise.all(reads)).map((result) => result.ok)).toEqual([true, true, true, true]);
+    expect(peak).toBe(2);
   });
 
   it("requires a configured parser, an accepted MIME type, and a PDF signature", async () => {

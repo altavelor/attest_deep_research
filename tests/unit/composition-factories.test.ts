@@ -42,6 +42,7 @@ describe("composition factories", () => {
       logger,
       webSourceHealth: health,
       webSearchCache: cache,
+      isMobile: true,
     } as unknown as CompositionContext;
 
     expect(createSearchProvider(ctx, intentClassifier)).toBe(provider);
@@ -51,6 +52,7 @@ describe("composition factories", () => {
       health,
       cache,
       intentClassifier,
+      isMobile: true,
     });
   });
 });

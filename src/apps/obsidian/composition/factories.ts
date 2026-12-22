@@ -325,5 +325,6 @@ export function createSearchProvider(
     health: ctx.webSourceHealth,
     cache: ctx.webSearchCache,
     ...(intentClassifier ? { intentClassifier } : {}),
+    isMobile: ctx.isMobile,
   });
 }

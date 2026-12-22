@@ -37,6 +37,8 @@ const foregroundPageFetch = createObsidianRequestFetch(
   15_000,
 );
 const foregroundPageReads = new ConcurrencyLimiter(CHAT_PAGE_READ_CONCURRENCY);
+const desktopPdfReads = new ConcurrencyLimiter(2);
+const mobilePdfReads = new ConcurrencyLimiter(1);
 
 export interface WebSearchFactoryOptions {
   settings: AttestSettings;
@@ -45,6 +47,7 @@ export interface WebSearchFactoryOptions {
   cache?: WebSearchCache;
 
   intentClassifier?: WebQueryIntentClassifier;
+  isMobile?: boolean;
 }
 
 /** Creates the research web-search planner and its page-fetch fallback chain. */
@@ -62,6 +65,7 @@ export function createWebSearchProvider(
     ...runtime,
     fetchSupportsManualRedirects: false,
     pdfParser: new PdfJsTextParser(),
+    pdfReads: options.isMobile ? mobilePdfReads : desktopPdfReads,
   });
   const hubSources = createWebSearchSources(options.settings.webSources, runtime);
   const pool: WebSearchSource[] = [
@@ -143,6 +147,7 @@ export function createChatPageReader(
     ...runtime,
     fetchSupportsManualRedirects: false,
     pdfParser: new PdfJsTextParser(),
+    pdfReads: isMobile ? mobilePdfReads : desktopPdfReads,
   });
   const chain = createPageFetchChain(primary, settings, runtime);
   const citedUrls = new Set(
