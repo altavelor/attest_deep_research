@@ -333,6 +333,8 @@ export const chat: EnChatMessages = {
   "chat.citation.copy": "Copiar el texto de la cita",
   "chat.citation.openSource": "Abrir la fuente {number}",
 
+  "chat.attachments.moveFailed":
+    "No se pudieron mover los archivos adjuntos a este chat, así que la pregunta no se envió. Inténtelo de nuevo.",
   "chat.contextPicker.title": "Adjuntar documentos de contexto",
   "chat.contextPicker.filter": "Filtrar documentos",
   "chat.contextPicker.attach": "Adjuntar",

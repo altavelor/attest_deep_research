@@ -1,7 +1,11 @@
 import type { ClarificationReply } from "@core/answer";
 import { Notice } from "obsidian";
 
-import { chatHistoryForPrompt, resolveRunInput } from "@application/use-cases/chat";
+import {
+  AttachmentMoveError,
+  chatHistoryForPrompt,
+  resolveRunInput,
+} from "@application/use-cases/chat";
 import type { ChatRunRequest, ChatRunStartResult } from "@application/use-cases/chat";
 import { ResearchService } from "@application/use-cases/research";
 import {
@@ -286,7 +290,11 @@ export class ResearchQuestionController {
 
     if (!result.started) {
       if (result.error === undefined) return { started: false, reason: null };
-      const message = this.options.t("chat.session.startFailed");
+      const message = this.options.t(
+        result.error instanceof AttachmentMoveError
+          ? "chat.attachments.moveFailed"
+          : "chat.session.startFailed",
+      );
       this.setProgressStatus(sessionId, message);
       if (!options.clarificationReply) new Notice(message);
       return { started: false, reason: message };

@@ -312,6 +312,7 @@ export const chat: EnChatMessages = {
   "chat.citation.copy": "复制引用文本",
   "chat.citation.openSource": "打开来源 {number}",
 
+  "chat.attachments.moveFailed": "无法将附加的文件移到此聊天中，因此问题未发送。请重试。",
   "chat.contextPicker.title": "附加上下文文档",
   "chat.contextPicker.filter": "筛选文档",
   "chat.contextPicker.attach": "附加",

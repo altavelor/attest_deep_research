@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { AttachmentMoveError } from "@application/use-cases/chat";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ResearchQuestionController } from "@apps/obsidian/ui/chat/research/ResearchQuestionController";
@@ -176,6 +177,14 @@ describe("ResearchQuestionController submission", () => {
     expect(harness.statuses.at(-1)).toBe("The chat could not be saved, so the run did not start.");
     expect(takeNotices().map((notice) => notice.message)).toContain(
       "The chat could not be saved, so the run did not start.",
+    );
+
+    const moving = createHarness({
+      startRun: async () => ({ started: false, error: new AttachmentMoveError() }),
+    });
+    await moving.controller.submitQuestion();
+    expect(moving.statuses.at(-1)).toBe(
+      "The attached files could not be moved into this chat, so the question was not sent. Try again.",
     );
   });
 

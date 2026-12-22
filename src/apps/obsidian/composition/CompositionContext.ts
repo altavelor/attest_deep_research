@@ -2,6 +2,7 @@ import { App } from "obsidian";
 
 import { IndexingState } from "@adapters/indexing";
 import type {
+  AttachedFileStore,
   ChatImageStore,
   ChatWebPagesStore,
   FileSystemPort,
@@ -26,6 +27,7 @@ export interface CompositionContext {
   webPages?: ChatWebPagesStore;
   pictures?: PictureServices;
   chatImages?: ChatImageStore;
+  attachedFiles?: AttachedFileStore;
   getSettings(): AttestSettings;
   saveSettings(): Promise<void>;
   getIndexingState(profileId: string): IndexingState;

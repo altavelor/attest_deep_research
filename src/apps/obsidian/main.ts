@@ -3,7 +3,6 @@ import type { Command } from "obsidian";
 
 import { FileChatWebPagesStore } from "@adapters/chat-web";
 import { FileChatRepository as FileChatStore } from "@adapters/filesystem/FileChatRepository";
-import type { FileChatImageStore } from "@adapters/filesystem/FileChatImageStore";
 import { PdfTextCache } from "@adapters/extractors";
 import { IndexSourceReportItem } from "@adapters/indexing";
 import { EnrichmentProfileController } from "@adapters/indexing";
@@ -55,7 +54,11 @@ import { chatSourcesStatus } from "./composition/chatSourcesStatus";
 import { pageAccessForTurn } from "./composition/pageAccess";
 import { citedPagesOfSavedChat, openChatWebSources } from "./composition/webSearchFactory";
 import { createDocumentImageResolver } from "./composition/mediaFactory";
-import { createChatImageStore, createPictureServices } from "./composition/imageFactory";
+import {
+  createChatFileServices,
+  createPictureServices,
+  type ChatFileServices,
+} from "./composition/imageFactory";
 import type { SourceDocumentMetadata, SourceDocumentSummaries } from "@application/ports";
 import type { IndexDescriptionSource, IndexProfile } from "@adapters/indexing";
 import type { IndexRunPlan } from "./ui/settings/IndexRunModal";
@@ -152,7 +155,7 @@ export default class AttestPlugin extends Plugin {
 
   private chatSessionManager?: ChatSessionManager;
   private webPages?: FileChatWebPagesStore;
-  private chatImages?: FileChatImageStore;
+  private chatFiles?: ChatFileServices;
   private warmCaches?: VaultWarmCaches;
   private vaultFileSystem?: FileSystemPort;
   private pictureServices?: PictureServices;
@@ -182,7 +185,8 @@ export default class AttestPlugin extends Plugin {
       fileSystem: this.fileSystem,
       isMobile: Platform.isMobile,
       webPages: this.webPages,
-      chatImages: this.chatImages,
+      chatImages: this.chatFiles?.images,
+      attachedFiles: this.chatFiles?.files,
       getSettings: () => this.settings,
       saveSettings: () => this.saveSettings(),
       getIndexingState: (profileId) => this.indexing.getState(profileId),
@@ -219,7 +223,8 @@ export default class AttestPlugin extends Plugin {
       isDebugCapture: () => this.settings.debugMode,
       logError: (error) => this.logger.logError(error, { url: "chat:session" }),
       webPages: this.webPages,
-      chatImages: this.chatImages,
+      chatImages: this.chatFiles?.images,
+      chatFiles: this.chatFiles?.lifecycle,
     });
     return this.chatSessionManager;
   }
@@ -237,8 +242,8 @@ export default class AttestPlugin extends Plugin {
       now: () => new Date(),
       onWarning: (error) => this.logger.logError(error, { url: "chat:web-pages" }),
     });
-    this.chatImages = createChatImageStore(this.fileSystem, (error) =>
-      this.logger.logError(error, { url: "chat:images" }),
+    this.chatFiles = createChatFileServices(this.fileSystem, Platform.isMobile, (error) =>
+      this.logger.logError(error, { url: "chat:files" }),
     );
     await this.recoverStaleChatRuns();
     this.warmCaches = new VaultWarmCaches(new ObsidianContextFileProvider(this.app.vault));
@@ -428,7 +433,7 @@ export default class AttestPlugin extends Plugin {
     this.chatSessionManager = undefined;
     this.webPages?.dispose();
     this.webPages = undefined;
-    this.chatImages = undefined;
+    this.chatFiles = undefined;
     this.mobileIndexingLifecycle?.dispose();
     this.mobileIndexingLifecycle = undefined;
     this.warmCaches?.dispose();

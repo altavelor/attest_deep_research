@@ -26,7 +26,13 @@ import { toUserMessage } from "@core/errors";
 import type { SubAgentInspectionPort } from "@application/ports/subAgent";
 import { checkPlanReplacementAdmission } from "@application/use-cases/research/deep-research";
 import { chatSaveInput } from "./chatSaveInput";
-import { adoptSessionImages, deleteOwnerImages, readSessionImage } from "./chatImageLifecycle";
+import {
+  adoptSessionFiles,
+  AttachmentMoveError,
+  deleteOwnerFiles,
+  readSessionImage,
+  requiresStoredFiles,
+} from "./chatImageLifecycle";
 import { deleteAllChats, type DeleteAllChatsResult } from "./deleteAllChats";
 import { ensureBaseline, recordCompaction, recordSettingsChange } from "./chatJournal";
 import { ChatSessionRuntime, type ChatSessionRuntimeHost } from "./ChatSessionRuntime";
@@ -167,7 +173,7 @@ export class ChatSessionManager {
     const runtime = this.sessions.get(sessionId);
     this.sessions.delete(sessionId);
     void runtime?.dispose().catch((error: unknown) => this.options.environment.logError?.(error));
-    void deleteOwnerImages(this.options.environment, { kind: "pending", sessionId });
+    void deleteOwnerFiles(this.options.environment, { kind: "pending", sessionId });
   }
 
   /** Reads a picture the chat of a session stored, or undefined when it is gone or unreadable. */
@@ -352,13 +358,13 @@ export class ChatSessionManager {
   }
 
   private async deleteWebPages(chatId: string): Promise<boolean> {
-    const imagesGone = await deleteOwnerImages(this.options.environment, {
+    const filesGone = await deleteOwnerFiles(this.options.environment, {
       kind: "chat",
       id: chatId,
     });
     try {
       await this.options.environment.webPages?.delete(chatId);
-      if (imagesGone) this.orphanedPages.delete(chatId);
+      if (filesGone) this.orphanedPages.delete(chatId);
       else this.orphanedPages.add(chatId);
       return true;
     } catch (error) {
@@ -476,14 +482,20 @@ export class ChatSessionManager {
       ensureBaseline(state, state.chatSettings, at);
     }
 
+    const needsFiles = requiresStoredFiles(request.contextPaths);
     try {
-      await runtime.persist({
-        ...this.saveInput({ ...state, messages }),
-        unreadCompletion: false,
-        lastRun: { runId, startedAt, status },
-      });
+      if (needsFiles) await this.moveRequestFiles(runtime, withQuestion);
+      if (!needsFiles || !this.disposed) {
+        await runtime.persist({
+          ...this.saveInput({ ...state, messages }),
+          unreadCompletion: false,
+          lastRun: { runId, startedAt, status },
+        });
+      }
       if (state.chatId === null) throw new Error("The chat was not saved before its run started.");
-      await adoptSessionImages(this.options.environment, sessionId, state.chatId);
+      if (!needsFiles) {
+        await adoptSessionFiles(this.options.environment, sessionId, state.chatId);
+      }
     } catch (error) {
       state.diagnosticJournal = journalBeforeRun;
       this.starting.delete(sessionId);
@@ -526,6 +538,23 @@ export class ChatSessionManager {
     return { started: true };
   }
 
+  /**
+   * Moves the files a request reads into its chat before any run is recorded. A chat without an
+   * id is first saved with the question and no run, so a failed move leaves no run behind.
+   */
+  private async moveRequestFiles(
+    runtime: ChatSessionRuntime,
+    messages: ChatSessionState["messages"],
+  ): Promise<void> {
+    const state = runtime.state;
+    if (state.chatId === null) await runtime.persist(this.saveInput({ ...state, messages }));
+    const { chatId, sessionId } = state;
+    if (chatId === null) return;
+    if (!(await adoptSessionFiles(this.options.environment, sessionId, chatId))) {
+      throw new AttachmentMoveError();
+    }
+  }
+
   /** Cancels one session only; repeated calls on the same session are ignored. */
   stop(sessionId: string): void {
     const runtime = this.sessions.get(sessionId);
@@ -556,12 +585,12 @@ export class ChatSessionManager {
   /**
    * Plugin unload. Synchronously rejects new work, fences and aborts every run,
    * and starts bounded best-effort persistence whose completion is not awaited
-   * by Obsidian.
+   * by Obsidian. The result also waits for a run start still moving stored files.
    */
   dispose(): Promise<void> {
     this.disposed = true;
     this.queue = [];
-    const writes: Promise<unknown>[] = [];
+    const writes: Promise<unknown>[] = [...this.startRequests.values()];
     const now = this.options.environment.now();
     const completedAt = now.toISOString();
     const logError = (error: unknown): void => this.options.environment.logError?.(error);

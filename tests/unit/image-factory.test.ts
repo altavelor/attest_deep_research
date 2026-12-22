@@ -3,6 +3,7 @@ import { vi } from "vitest";
 import { TFile } from "obsidian";
 
 import {
+  createChatFileServices,
   createImageDownloader,
   createPictureLoader,
   createPictureServices,
@@ -11,6 +12,7 @@ import { IMAGE_EXTRACTION_LIMITS, vaultFileFingerprint, type ImageCandidate } fr
 import type { ImageDownloader } from "@application/ports";
 import type { CompositionContext } from "@apps/obsidian/composition/CompositionContext";
 import { pngBytes } from "../support/imageBytes";
+import { MemoryFileSystem } from "../support/memoryFileSystem";
 import { settle } from "../support/async";
 
 const transport = vi.hoisted(() => vi.fn());
@@ -312,5 +314,30 @@ describe("createPictureLoader", () => {
     for (const refused of [unsafe, unbuilt]) {
       expect(refused).toMatchObject({ ok: false, code: "image-download-failed" });
     }
+  });
+});
+
+describe("createChatFileServices", () => {
+  it("queues the sweep of earlier pending folders before the first save and keeps chat folders", async () => {
+    const fileSystem = new MemoryFileSystem();
+    await fileSystem.writeText(".attest/chat-files-pending/session-1/old.bin", "old");
+    await fileSystem.writeText(".attest/chat-images-pending/session-1/old.png", "old");
+    await fileSystem.writeText(".attest/chat-files/chat-1/kept.bin", "kept");
+    const onWarning = vi.fn();
+
+    const { files } = createChatFileServices(fileSystem, true, onWarning);
+    const owner = { kind: "pending" as const, sessionId: "session-1" };
+    expect(await files.save(owner, "big", "a.md", new Uint8Array(16 * 1024 * 1024 + 1))).toBe(
+      false,
+    );
+    expect(await files.save(owner, "new", "a.md", new Uint8Array([1]))).toBe(true);
+    await settle();
+
+    expect(fileSystem.filePaths()).toEqual([
+      ".attest/chat-files-pending/session-1/new.bin",
+      ".attest/chat-files-pending/session-1/new.json",
+      ".attest/chat-files/chat-1/kept.bin",
+    ]);
+    expect(onWarning).not.toHaveBeenCalled();
   });
 });

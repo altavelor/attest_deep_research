@@ -315,6 +315,8 @@ export const chat: EnChatMessages = {
   "chat.citation.copy": "نسخ نص الاستشهاد",
   "chat.citation.openSource": "فتح المصدر {number}",
 
+  "chat.attachments.moveFailed":
+    "تعذّر نقل الملفات المرفقة إلى هذه المحادثة، لذا لم يُرسل السؤال. حاول مرة أخرى.",
   "chat.contextPicker.title": "إرفاق مستندات السياق",
   "chat.contextPicker.filter": "تصفية المستندات",
   "chat.contextPicker.attach": "إرفاق",

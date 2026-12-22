@@ -317,6 +317,8 @@ export const chat = {
   "chat.citation.copy": "Copy citation text",
   "chat.citation.openSource": "Open source {number}",
 
+  "chat.attachments.moveFailed":
+    "The attached files could not be moved into this chat, so the question was not sent. Try again.",
   "chat.contextPicker.title": "Attach context documents",
   "chat.contextPicker.filter": "Filter documents",
   "chat.contextPicker.attach": "Attach",

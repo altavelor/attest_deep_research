@@ -326,6 +326,8 @@ export const chat: EnChatMessages = {
   "chat.citation.copy": "Копировать текст цитаты",
   "chat.citation.openSource": "Открыть источник {number}",
 
+  "chat.attachments.moveFailed":
+    "Не удалось перенести прикреплённые файлы в этот чат, поэтому вопрос не отправлен. Повторите попытку.",
   "chat.contextPicker.title": "Прикрепить документы контекста",
   "chat.contextPicker.filter": "Фильтр документов",
   "chat.contextPicker.attach": "Прикрепить",
