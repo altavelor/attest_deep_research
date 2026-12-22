@@ -47,6 +47,7 @@ import {
   renderChatTranscript,
   renderFollowUps as renderChatFollowUps,
 } from "./ChatTranscript";
+import { ChatTurnActionsController } from "./ChatTurnActionsController";
 import type { ChatTranscriptOptions } from "./ChatTranscript";
 import { ClarificationDrafts } from "./clarificationDrafts";
 import { CitationPopoverController } from "./citations/CitationPopover";
@@ -180,6 +181,7 @@ export class AttestChatView extends ItemView {
   private readonly savedChatSession: SavedChatSessionController;
   private activePanel: AttestPanel = "chat";
   private editingMessageIndex: number | null = null;
+  private readonly turnActions: ChatTurnActionsController;
   private unsubscribeSessions: (() => void) | null = null;
   private detachSessionView: (() => void) | null = null;
   private selectedSessionId: string | null = null;
@@ -245,7 +247,20 @@ export class AttestChatView extends ItemView {
       onDeleteChat: (id) => void this.deleteSavedChat(id),
       getChatStatus: (id) => this.chatStatus(id),
       onStopChat: (id) => this.stopChat(id),
+      onForkChat: (id) => void this.turnActions.fork({ chatId: id }),
       refreshSavedChats: () => this.savedChatSession.refresh(),
+    });
+    this.turnActions = new ChatTurnActionsController({
+      sessions: this.sessions,
+      t: this.t,
+      notify: (message) => new Notice(message),
+      chatTitle: (source) =>
+        "sessionId" in source
+          ? this.chatTitleOf(source.sessionId)
+          : (this.savedChatSession.savedChats.find((chat) => chat.id === source.chatId)?.title ??
+            ""),
+      refreshSavedChats: () => this.savedChatSession.refresh(),
+      openChat: (chatId) => this.loadSavedChat(chatId),
     });
     this.subAgents = new SubAgentSessionsHost({
       app: this.app,
@@ -958,6 +973,10 @@ export class AttestChatView extends ItemView {
       onHighlightCitation: (key, highlighted) =>
         this.citationPopover.setHighlight(key, highlighted),
       onSaveAnswerToNewNote: (answer) => void this.saveAnswerToNewNote(answer),
+      forkAction:
+        !this.isRunning && this.session.chatId !== null
+          ? () => void this.turnActions.fork({ sessionId })
+          : undefined,
       onAppendAnswerToActiveNote: (answer) => void this.appendAnswerToActiveNote(answer),
       ...(this.services.resolveDocumentImage
         ? { documentImages: { resolve: this.services.resolveDocumentImage } }
@@ -989,6 +1008,7 @@ export class AttestChatView extends ItemView {
       onDeleteChat: (id) => this.deleteSavedChat(id),
       getChatStatus: (id) => this.chatStatus(id),
       onStopChat: (id) => this.stopChat(id),
+      onForkChat: (id) => this.turnActions.fork({ chatId: id }),
     });
   }
 

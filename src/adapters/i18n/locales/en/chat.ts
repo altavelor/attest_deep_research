@@ -203,6 +203,10 @@ export const chat = {
 
   "chat.notice.chatDeleted": "Chat deleted.",
   "chat.notice.savedChatNotFound": "Saved chat was not found.",
+  "chat.fork.title": "{title} (fork)",
+  "chat.notice.chatForked": "Forked to a new chat",
+  "chat.notice.forkFailed": "The chat could not be forked: {reason}",
+  "chat.notice.forkBlocked": "Stop the run before forking this chat.",
   "chat.notice.chatRecoveredFromPrevious":
     "This chat was restored from its previous saved version because the latest file could not be read. Sub-agents stay off in it until the chat is saved again.",
   "chat.notice.openIndexSettings": "Open index settings",
@@ -212,6 +216,7 @@ export const chat = {
   "chat.message.contextDocuments.aria": "Context documents",
   "chat.message.edit": "Edit question",
   "chat.message.copy": "Copy message",
+  "chat.message.fork": "Fork chat",
   "chat.message.tokens": "Tokens: {input} in · {output} out",
   "chat.message.diagnostic": "Open diagnostic report",
   "chat.answer.empty": "The model did not write an answer. Ask again or choose another model.",
@@ -342,6 +347,7 @@ export const chat = {
   "chat.savedChats.rename": "Rename chat",
   "chat.savedChats.delete": "Delete chat",
   "chat.savedChats.delete.title": "Delete chat from disk",
+  "chat.savedChats.fork": "Fork chat",
   "chat.savedChats.messageCount.one": "{count} message",
   "chat.savedChats.messageCount.other": "{count} messages",
   "chat.savedChats.time.now": "now",

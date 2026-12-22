@@ -204,6 +204,10 @@ export const chat: EnChatMessages = {
 
   "chat.notice.chatDeleted": "حُذفت المحادثة.",
   "chat.notice.savedChatNotFound": "لم يتم العثور على المحادثة المحفوظة.",
+  "chat.fork.title": "{title} (فرع)",
+  "chat.notice.chatForked": "تم التفريع إلى محادثة جديدة",
+  "chat.notice.forkFailed": "تعذّر تفريع المحادثة: {reason}",
+  "chat.notice.forkBlocked": "أوقف التشغيل قبل تفريع هذه المحادثة.",
   "chat.notice.chatRecoveredFromPrevious":
     "تمت استعادة هذه المحادثة من نسختها المحفوظة السابقة لتعذّر قراءة الملف الأحدث. تبقى الوكلاء الفرعيون معطّلين فيها حتى يتم حفظ المحادثة مجددًا.",
   "chat.notice.openIndexSettings": "فتح إعدادات الفهرس",
@@ -213,6 +217,7 @@ export const chat: EnChatMessages = {
   "chat.message.contextDocuments.aria": "مستندات السياق",
   "chat.message.edit": "تحرير السؤال",
   "chat.message.copy": "نسخ الرسالة",
+  "chat.message.fork": "تفريع المحادثة",
   "chat.message.tokens": "الرموز: {input} إدخال · {output} إخراج",
   "chat.message.diagnostic": "فتح تقرير التشخيص",
   "chat.answer.empty": "لم يكتب النموذج إجابة. اطرح السؤال مرة أخرى أو اختر نموذجًا آخر.",
@@ -340,6 +345,7 @@ export const chat: EnChatMessages = {
   "chat.savedChats.rename": "إعادة تسمية المحادثة",
   "chat.savedChats.delete": "حذف المحادثة",
   "chat.savedChats.delete.title": "حذف المحادثة من القرص",
+  "chat.savedChats.fork": "تفريع المحادثة",
   "chat.savedChats.messageCount.one": "{count} رسالة",
   "chat.savedChats.messageCount.other": "{count} رسائل",
   "chat.savedChats.time.now": "الآن",

@@ -214,6 +214,10 @@ export const chat: EnChatMessages = {
 
   "chat.notice.chatDeleted": "Chat supprimé.",
   "chat.notice.savedChatNotFound": "Le chat enregistré est introuvable.",
+  "chat.fork.title": "{title} (copie)",
+  "chat.notice.chatForked": "Chat dupliqué dans un nouveau chat",
+  "chat.notice.forkFailed": "Impossible de dupliquer le chat : {reason}",
+  "chat.notice.forkBlocked": "Arrêtez l’exécution avant de dupliquer ce chat.",
   "chat.notice.chatRecoveredFromPrevious":
     "Ce chat a été restauré depuis sa version enregistrée précédente, car le dernier fichier était illisible. Les sous-agents y restent désactivés jusqu’au prochain enregistrement du chat.",
   "chat.notice.openIndexSettings": "Ouvrir les paramètres d’index",
@@ -223,6 +227,7 @@ export const chat: EnChatMessages = {
   "chat.message.contextDocuments.aria": "Documents de contexte",
   "chat.message.edit": "Modifier la question",
   "chat.message.copy": "Copier le message",
+  "chat.message.fork": "Dupliquer le chat",
   "chat.message.tokens": "Jetons : {input} en entrée · {output} en sortie",
   "chat.message.diagnostic": "Ouvrir le rapport de diagnostic",
   "chat.answer.empty":
@@ -358,6 +363,7 @@ export const chat: EnChatMessages = {
   "chat.savedChats.rename": "Renommer le chat",
   "chat.savedChats.delete": "Supprimer le chat",
   "chat.savedChats.delete.title": "Supprimer le chat du disque",
+  "chat.savedChats.fork": "Dupliquer le chat",
   "chat.savedChats.messageCount.one": "{count} message",
   "chat.savedChats.messageCount.other": "{count} messages",
   "chat.savedChats.time.now": "à l’instant",
