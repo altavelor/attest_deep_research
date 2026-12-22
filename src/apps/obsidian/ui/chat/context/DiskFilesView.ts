@@ -1,6 +1,6 @@
 import { setIcon } from "obsidian";
 import type { Translate } from "@adapters/i18n";
-import { attachedFilePath, safeAttachedName, type AttachedFileRef } from "@core/chat/attachedFile";
+import { attachedFilePath, shownFileName, type AttachedFileRef } from "@core/chat/attachedFile";
 import { formatFileSize } from "./fileSize";
 
 export interface DiskFilesOptions {
@@ -17,7 +17,6 @@ export interface DiskFiles {
 
 const ACCEPTED_EXTENSIONS = ".md,.pdf,.txt,.docx,.epub,.fb2";
 const IMAGE_NAME = /\.(png|jpe?g|webp|gif|bmp|heic|heif|avif|svg|tiff?)$/i;
-const SHOWN_NAME_CHARS = 120;
 
 /** Tells an image chosen in the window from a document. */
 export function isImageFile(file: File): boolean {
@@ -61,8 +60,6 @@ export function renderDiskFiles(container: HTMLElement, options: DiskFilesOption
       list.createDiv({ cls: "attest-add-to-request__empty", text: t("chat.files.empty") });
     }
   };
-  const shownName = (file: File): string =>
-    safeAttachedName(file.name) ?? file.name.slice(0, SHOWN_NAME_CHARS);
   const renderText = (row: HTMLElement, name: string, bytes: number): void => {
     row.createSpan({
       cls: "attest-add-to-request__name",
@@ -97,7 +94,7 @@ export function renderDiskFiles(container: HTMLElement, options: DiskFilesOption
   };
   const renderChosen = (file: File): void => {
     const row = list.createDiv({ cls: "attest-add-to-request__row" });
-    const name = shownName(file);
+    const name = shownFileName(file.name);
     renderText(row, name, file.size);
     renderRemove(row, name, () => chosen.splice(chosen.indexOf(file), 1));
   };
@@ -105,7 +102,7 @@ export function renderDiskFiles(container: HTMLElement, options: DiskFilesOption
     const row = list.createDiv({
       cls: "attest-add-to-request__row attest-add-to-request__row--refused",
     });
-    const name = shownName(file);
+    const name = shownFileName(file.name);
     renderText(row, name, file.size);
     row.createSpan({
       cls: "attest-add-to-request__reason",

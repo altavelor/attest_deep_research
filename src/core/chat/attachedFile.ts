@@ -42,6 +42,11 @@ export function safeAttachedName(name: string): string | undefined {
   return /^\.*$/.test(stem) ? undefined : `${stem}${extension}`;
 }
 
+/** An untrusted name as it is shown: without unsafe characters and bounded, even if refused. */
+export function shownFileName(name: string): string {
+  return safeAttachedName(name) ?? name.replace(UNSAFE_NAME_CHARS, "_").slice(0, MAX_NAME_CHARS);
+}
+
 /** The virtual path under which a stored file takes part in a request. */
 export function attachedFilePath(ref: Pick<AttachedFileRef, "id" | "name">): string {
   return `${ATTACHED_FILE_PREFIX}${ref.id}/${ref.name}`;

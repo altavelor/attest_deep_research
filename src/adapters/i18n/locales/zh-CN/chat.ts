@@ -331,6 +331,7 @@ export const chat: EnChatMessages = {
   "chat.files.readFailed": "无法读取文件。",
   "chat.files.sizeKilobytes": "{size} KB",
   "chat.files.sizeMegabytes": "{size} MB",
+  "chat.files.moreRefused": "另有 {count} 个文件未添加。",
   "chat.attachments.moveFailed": "无法将附加的文件移到此聊天中，因此问题未发送。请重试。",
   "chat.contextPicker.filter": "筛选文档",
   "chat.contextPicker.attach": "附加",

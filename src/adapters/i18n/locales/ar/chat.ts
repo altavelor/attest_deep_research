@@ -334,6 +334,7 @@ export const chat: EnChatMessages = {
   "chat.files.readFailed": "تعذّرت قراءة الملف.",
   "chat.files.sizeKilobytes": "{size} كيلوبايت",
   "chat.files.sizeMegabytes": "{size} ميغابايت",
+  "chat.files.moreRefused": "لم تُضف ملفات أخرى: {count}.",
   "chat.attachments.moveFailed":
     "تعذّر نقل الملفات المرفقة إلى هذه المحادثة، لذا لم يُرسل السؤال. حاول مرة أخرى.",
   "chat.contextPicker.filter": "تصفية المستندات",

@@ -337,6 +337,7 @@ export const chat = {
   "chat.files.readFailed": "The file could not be read.",
   "chat.files.sizeKilobytes": "{size} KB",
   "chat.files.sizeMegabytes": "{size} MB",
+  "chat.files.moreRefused": "{count} more files were not added.",
   "chat.attachments.moveFailed":
     "The attached files could not be moved into this chat, so the question was not sent. Try again.",
   "chat.contextPicker.filter": "Filter documents",

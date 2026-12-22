@@ -5,6 +5,7 @@ import {
   MAX_DISK_FILES_PER_REQUEST,
   parseAttachedFilePath,
   safeAttachedName,
+  shownFileName,
   type AttachedFileRef,
 } from "@core/chat/attachedFile";
 import { isSupportedDiskFileName } from "@shared";
@@ -26,13 +27,13 @@ export interface AddedFiles {
   refused: Array<{ name: string; reason: string }>;
 }
 
-const SHOWN_NAME_CHARS = 120;
+const LISTED_REFUSALS = 10;
 
 /** Copies the files a user chose into the chat's storage and releases those nothing refers to. */
 export class AttachedFilesController {
   constructor(private readonly options: AttachedFilesControllerOptions) {}
 
-  /** Takes the files one by one; a refused file is reported and the others stay. */
+  /** Takes the files one by one; the refused ones are reported together and the others stay. */
   async addFiles(files: readonly File[]): Promise<AddedFiles> {
     const result: AddedFiles = { paths: [], refused: [] };
     const attached = (this.options.getAttachedPaths?.() ?? []).filter(
@@ -44,11 +45,18 @@ export class AttachedFilesController {
         result.paths.push(outcome.path);
         continue;
       }
-      const name = safeAttachedName(file.name) ?? file.name.slice(0, SHOWN_NAME_CHARS);
-      result.refused.push({ name, reason: outcome.reason });
-      this.options.notify(`${name}: ${outcome.reason}`);
+      result.refused.push({ name: shownFileName(file.name), reason: outcome.reason });
     }
+    this.report(result.refused);
     return result;
+  }
+
+  private report(refused: AddedFiles["refused"]): void {
+    if (refused.length === 0) return;
+    const lines = refused.slice(0, LISTED_REFUSALS).map(({ name, reason }) => `${name}: ${reason}`);
+    const more = refused.length - lines.length;
+    if (more > 0) lines.push(this.options.t("chat.files.moreRefused", { count: more }));
+    this.options.notify(lines.join("\n"));
   }
 
   /** Deletes the copy of an unsent file; a file a sent message names stays with the chat. */

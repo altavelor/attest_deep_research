@@ -43,6 +43,11 @@ describe("AttachedFilesController", () => {
       },
     ]);
     expect(notify).toHaveBeenCalledExactlyOnceWith(`b.md: ${result.refused[0].reason}`);
+
+    await controller.addFiles(Array.from({ length: 11 }, (_, index) => file(`${index}.exe`, "1")));
+    const lines = (notify.mock.calls[1][0] as string).split("\n");
+    expect(lines).toHaveLength(11);
+    expect(lines.at(-1)).toBe("1 more files were not added.");
   });
 
   it("deletes the copy of an unsent file and keeps one a sent message names", async () => {

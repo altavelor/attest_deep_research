@@ -346,6 +346,7 @@ export const chat: EnChatMessages = {
   "chat.files.readFailed": "Не удалось прочитать файл.",
   "chat.files.sizeKilobytes": "{size} КБ",
   "chat.files.sizeMegabytes": "{size} МБ",
+  "chat.files.moreRefused": "Ещё не добавлено файлов: {count}.",
   "chat.attachments.moveFailed":
     "Не удалось перенести прикреплённые файлы в этот чат, поэтому вопрос не отправлен. Повторите попытку.",
   "chat.contextPicker.filter": "Фильтр документов",

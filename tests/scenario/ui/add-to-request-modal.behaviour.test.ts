@@ -147,7 +147,7 @@ describe("AddToRequestModal", () => {
     await attachments.open(sessionId);
     const eleven = Array.from({ length: 11 }, (_, index) => diskFile(`f${index}.md`));
     choose(document.body, [
-      diskFile("tool.exe"),
+      diskFile("to\u202eol.exe"),
       diskFile("huge.pdf", "x", 16 * 1024 * 1024 + 1),
       ...eleven,
     ]);
@@ -156,9 +156,11 @@ describe("AddToRequestModal", () => {
 
     expect(paths()).toHaveLength(10);
     expect(takeNotices().map((notice) => notice.message)).toEqual([
-      "tool.exe: This file type is not supported.",
-      "huge.pdf: The file is larger than 16 MB.",
-      "f10.md: A request takes at most 10 files from this computer.",
+      [
+        "to_ol.exe: This file type is not supported.",
+        "huge.pdf: The file is larger than 16 MB.",
+        "f10.md: A request takes at most 10 files from this computer.",
+      ].join("\n"),
     ]);
     expect(onChanged).toHaveBeenLastCalledWith(sessionId);
     const chips = document.body.createDiv();
