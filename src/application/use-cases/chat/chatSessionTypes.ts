@@ -1,6 +1,7 @@
 import type { RunMetrics } from "@application/contracts/research";
-import type { ChatWebPagesStore } from "@application/ports";
+import type { ChatFilesLifecycle, ChatImageStore, ChatWebPagesStore } from "@application/ports";
 import type { ChatDisplayMessage } from "@core/conversation";
+import type { ChatAttachment } from "@core/chat/chatAttachment";
 import type { ClarificationReply, ResearchAnswer } from "@core/answer";
 import type {
   ConversationSourceRegistry,
@@ -76,6 +77,7 @@ export interface ChatRunRequest {
   chatHistory: ChatDisplayMessage[];
   appendQuestion: boolean;
   contextPaths: string[];
+  attachments?: ChatAttachment[];
   activeFilePath?: string;
   includeActiveFile: boolean;
   includeContextDiagnostics: boolean;
@@ -115,4 +117,6 @@ export interface ChatSessionEnvironment {
   subAgentServices?: ChatSubAgentServices;
   scheduleTimeout?: (callback: () => void, delayMs: number) => { cancel(): void };
   webPages?: ChatWebPagesStore;
+  chatImages?: ChatImageStore;
+  chatFiles?: ChatFilesLifecycle;
 }

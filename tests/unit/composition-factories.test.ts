@@ -16,6 +16,9 @@ vi.mock("@application/use-cases/research", async (importOriginal) => ({
   },
 }));
 
+import { FileAttachedFileStore } from "@adapters/filesystem/FileAttachedFileStore";
+import type { ContextAssembler } from "@application/use-cases/chat";
+import { MemoryFileSystem } from "../support/memoryFileSystem";
 import { DEFAULT_SETTINGS, DEFAULT_INDEX_PROFILE } from "@adapters/settings";
 import type { CompositionContext } from "@apps/obsidian/composition/factories";
 import {
@@ -42,6 +45,7 @@ describe("composition factories", () => {
       logger,
       webSourceHealth: health,
       webSearchCache: cache,
+      isMobile: true,
     } as unknown as CompositionContext;
 
     expect(createSearchProvider(ctx, intentClassifier)).toBe(provider);
@@ -51,6 +55,7 @@ describe("composition factories", () => {
       health,
       cache,
       intentClassifier,
+      isMobile: true,
     });
   });
 });
@@ -146,6 +151,32 @@ describe("research service composition", () => {
     expect(() => createResearchService(createContext(), "chat", undefined, "none")).not.toThrow();
   });
 
+  it("reads a file the chat stores through the context of its run", async () => {
+    const context = createContext();
+    context.warmCaches.contextFiles = () => ({
+      listPaths: async () => [],
+      readFile: async () => "",
+    });
+    context.attachedFiles = new FileAttachedFileStore({ fileSystem: new MemoryFileSystem() });
+    await context.attachedFiles.save(
+      { kind: "chat", id: "chat-1" },
+      "one",
+      "a.md",
+      new TextEncoder().encode("# A\n\nStored answer."),
+    );
+
+    const assembler = composedOptions(context, "none", "chat-1")
+      .contextAssembler as ContextAssembler;
+    const result = await assembler.assemble({
+      question: "What does it say?",
+      contextMode: "include",
+      contextPaths: ["attest-file:one/a.md"],
+      evidenceLimit: 4,
+    });
+
+    expect(result.explicitEvidence[0]?.text).toContain("Stored answer.");
+  });
+
   it("cuts the pages of an indexed run by the index profile chunking it started with", async () => {
     const url = "https://example.com/a";
     const context = createContext(true);
@@ -228,6 +259,63 @@ describe("research service composition", () => {
     expect(options.pageReaderChatModel !== undefined).toBe(own);
   });
 
+  it.each([
+    ["a verified vision model", { vision: { formatDefault: false, probe: true } }, undefined, true],
+    [
+      "a model with its images switched off",
+      { vision: { formatDefault: false, probe: true } },
+      false,
+      false,
+    ],
+  ])("offers picture services for %s only when it can see", (_, capabilities, enabled, offered) => {
+    const context = createContext();
+    const pictures = { loader: {}, normalizer: {}, downloader: {} };
+    context.pictures = pictures as never;
+    context.getSettings().chatModelProfiles = [
+      {
+        ...chatProfile,
+        capabilities,
+        ...(enabled === undefined ? {} : { imagesEnabled: enabled }),
+      } as never,
+    ];
+
+    const options = composedOptions(context, "webOnly");
+
+    expect(options.picturesAvailable).toBe(offered ? true : undefined);
+    expect(options.pictureServices).toEqual(
+      offered
+        ? expect.objectContaining({
+            normalizer: pictures.normalizer,
+            downloader: pictures.downloader,
+          })
+        : undefined,
+    );
+  });
+
+  it("gives a run its own page renderer, the PDF limit of the platform and a store owner only for a saved chat", () => {
+    const context = createContext();
+    const inspector = { inspect: vi.fn() };
+    const shared = { renderer: {}, inspector };
+    context.pictures = { loader: {}, normalizer: {}, downloader: {}, pages: shared } as never;
+    context.chatImages = { save: vi.fn() } as never;
+
+    const saved = composedOptions(context, "webOnly", "chat-1");
+    const unsaved = composedOptions(context, "webOnly", null);
+    const mobile = composedOptions({ ...context, isMobile: true }, "webOnly", "chat-1");
+
+    expect(saved.pdfResponseBytes).toBe(32 * 1024 * 1024);
+    expect(mobile.pdfResponseBytes).toBe(16 * 1024 * 1024);
+    expect(saved.chatImages).toEqual({
+      store: context.chatImages,
+      owner: { kind: "chat", id: "chat-1" },
+    });
+    expect(unsaved).not.toHaveProperty("chatImages");
+    expect(saved.pdfPages).toMatchObject({ inspector });
+    expect(saved.pageRenderer).toBe((saved.pdfPages as { renderer: unknown }).renderer);
+    expect(saved.pageRenderer).not.toBe(shared.renderer);
+    expect(saved.pageRenderer).not.toBe(composedOptions(context, "webOnly", "chat-1").pageRenderer);
+  });
+
   it("keeps a direct run's pages in memory and leaves the chat store closed", () => {
     const open = vi.fn(() => fakeChatWebPages());
     const context = { ...createContext(), webPages: { open, delete: vi.fn(), dispose: vi.fn() } };
@@ -256,7 +344,7 @@ describe("research service composition", () => {
 
     expect(options.retriever).toBeDefined();
     expect(options.queryExpansion).toBeDefined();
-    expect(options.documentImageCandidates).toBeDefined();
+    expect(options.documentImages).toBeDefined();
     expect(options.indexDescription).toBeDefined();
     expect(options.contextAssembler).toBeDefined();
   });
@@ -291,7 +379,7 @@ describe("research service composition", () => {
 
     expect(options.retriever).toBeUndefined();
     expect(options.queryExpansion).toBeUndefined();
-    expect(options.documentImageCandidates).toBeUndefined();
+    expect(options.documentImages).toBeUndefined();
     expect(options.indexDescription).toBeUndefined();
     expect(options.contextAssembler).toBeDefined();
     expect((options.getIndexStatus as () => unknown)()).toMatchObject({

@@ -1,8 +1,15 @@
 import type { SearchProvider } from "@application/ports/web";
 import type { ChatWebPages } from "@application/ports/chatWebPages";
 import type { PageExtractor } from "@application/ports/pageExtractor";
-import type { ImageSearchRegistry, ToolDocumentImageQuery } from "@application/ports/images";
-import type { AnswerArtifact, ImageCandidate } from "@core/media";
+import type {
+  DocumentImageLookup,
+  FigureRegistry,
+  ImageSearchRegistry,
+  PdfPageServices,
+  PictureServices,
+} from "@application/ports/images";
+import type { ImageDeliveryQueue } from "./ImageDeliveryQueue";
+import type { ImageCandidate } from "@core/media";
 import type { VaultWriter } from "@application/ports/vault";
 import type { SubAgentDelegator, SubAgentParentRun } from "@application/ports/subAgent";
 import type { MapSourcesRunContext } from "@application/ports/mapSources";
@@ -37,6 +44,7 @@ export interface NoteToolExecution {
   ok: boolean;
   result: string;
   diagnostic?: Record<string, unknown>;
+  images?: ImageCandidate[];
 }
 
 export interface NoteToolService {
@@ -85,18 +93,20 @@ export interface ResearchToolsetOptions {
 
   imageSearch?: ImageSearchRegistry;
 
-  documentImageCandidates?: (
-    request: ToolDocumentImageQuery,
-  ) => Promise<ImageCandidate[]> | ImageCandidate[];
+  documentImages?: DocumentImageLookup;
+
+  images?: PictureServices & { queue: ImageDeliveryQueue };
+
+  pdfPages?: PdfPageServices;
+
+  pdfResponseBytes?: number;
 }
 
-export interface ArtifactSnapshotProvider {
-  snapshot(): AnswerArtifact[] | undefined;
-}
+export type { ArtifactSnapshotProvider } from "@application/ports/images";
 
 export interface ResearchToolset {
   evidence: EvidenceSnapshotProvider;
-  artifacts: ArtifactSnapshotProvider;
+  artifacts: FigureRegistry;
   tools: ToolManager;
   sources: unknown;
 }

@@ -318,6 +318,56 @@ describe("ChatSourcesModal", () => {
     expect(modal.contentEl.querySelector(".attest-chat-sources-modal__identity a")).not.toBeNull();
   });
 
+  it("shows a file from disk by its name with a computer icon and nothing to open", async () => {
+    const path = "attest-file:one/Report.pdf";
+    const disk: ConversationSourceRegistry = {
+      sources: [
+        {
+          ...registry.sources[0],
+          identity: { kind: "pdf", canonicalKey: path },
+          title: "Report.pdf p. 1",
+          revisions: [
+            {
+              ...registry.sources[0].revisions[0],
+              chunks: [
+                {
+                  ...registry.sources[0].revisions[0].chunks[0],
+                  source: { id: "pdf-1", kind: "pdf", title: "Report.pdf", path, pageNumber: 1 },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const modal = new ChatSourcesModal(
+      new App() as unknown as ObsidianApp,
+      disk,
+      createTranslator("en").t,
+      () => "ltr",
+      {
+        targetRevisionId: "source-1:revision-1",
+        onNavigateMessage: vi.fn(),
+        onOpenChunk: vi.fn(),
+      },
+    );
+    modal.open();
+
+    const identity = modal.contentEl.querySelector(".attest-chat-sources-modal__identity")!;
+    expect(identity.textContent).toBe("Report.pdf");
+    expect(identity.querySelector("a")).toBeNull();
+    expect(identity.querySelector('[data-icon="monitor"]')).not.toBeNull();
+    expect(modal.contentEl.querySelector(".attest-chat-sources-modal__open-source")).toBeNull();
+    expect(modal.contentEl.textContent).not.toContain("attest-file:");
+    modal.close();
+
+    const indexed = await openIndex(fakeChatWebPages(), undefined, undefined, { sources: disk });
+    button(indexed.contentEl, "Vault · 1").click();
+    expect(rowTitles(indexed)).toEqual(["Report.pdf p. 1"]);
+    expect(shownTexts(indexed, "td.attest-chat-index__folder")).toEqual([""]);
+    expect(indexed.contentEl.querySelector('td [data-icon="monitor"]')).not.toBeNull();
+  });
+
   it("renders web source identities as links opened in the default browser", () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     const modal = new ChatSourcesModal(

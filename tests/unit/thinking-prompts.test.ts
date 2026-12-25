@@ -1,4 +1,9 @@
-import { buildThinkingResearchMessages, buildResearchSystemPrompt } from "@core/research";
+import {
+  buildThinkingResearchMessages,
+  buildResearchSystemPrompt,
+  estimateChatMessagesTokens,
+  IMAGE_TOKEN_ESTIMATE,
+} from "@core/research";
 import {
   CREATE_NOTE_TOOL,
   SUB_AGENT_TOOL,
@@ -433,5 +438,23 @@ describe("vault profile", () => {
     expect(system).toContain("This profile exposes no evidence sources");
     expect(system).toContain("Web is OFF");
     expect(system).toContain("Local index is OFF");
+  });
+});
+
+describe("token estimate of images", () => {
+  it("adds the image estimate for each image and nothing for a message without", () => {
+    const image = {
+      handle: "img_1",
+      mimeType: "image/png" as const,
+      base64: "",
+      width: 1,
+      height: 1,
+    };
+    const plain = estimateChatMessagesTokens([{ role: "user", content: "Look" }]);
+
+    expect(
+      estimateChatMessagesTokens([{ role: "user", content: "Look", images: [image, image] }]),
+    ).toBe(plain + 2 * IMAGE_TOKEN_ESTIMATE);
+    expect(IMAGE_TOKEN_ESTIMATE).toBe(1_568);
   });
 });

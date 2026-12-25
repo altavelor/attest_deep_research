@@ -1,4 +1,5 @@
 import { RunChatWebPages } from "@adapters/chat-web";
+import { AnswerArtifactRegistry } from "@adapters/research-tools/media/AnswerArtifactRegistry";
 import { webEvidenceId } from "@application/sources";
 import {
   ResearchEvidenceRegistry,
@@ -8,9 +9,11 @@ import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import { replyAfter, runPastDeadline } from "../support/timers";
 import { FindInPagesTool, ReadPageRangeTool } from "@adapters/research-tools/web/PageSearchTools";
 import { WebFetchResearchTool } from "@adapters/research-tools/web/WebFetchResearchTool";
+import { WebFetchUrlTool } from "@adapters/research-tools/web/WebFetchUrlTool";
 import { WebFetchSectionTool } from "@adapters/research-tools/web/WebFetchSectionTool";
 import type { ChatWebPages, SearchProvider } from "@application/ports";
 import { executeTool, type Tool } from "@core/agent";
+import { IMAGE_LISTING_NOTE, MAX_IMAGE_MENTIONS, type ImageCandidate } from "@core/media";
 import {
   MAX_BATCH_OUTPUT_CHARS,
   MIN_BATCH_OUTPUT_CHARS,
@@ -313,6 +316,40 @@ describe("page search tools", () => {
     expect(JSON.stringify(batch).length).toBeLessThanOrEqual(MAX_BATCH_OUTPUT_CHARS);
     expect(pages[0]!.ok).toBe(true);
     expect(pages.some((page) => page.error?.code === "batch-output-limit")).toBe(true);
+  });
+
+  it("gives the whole room to the page list when no found page has PDF facts", async () => {
+    const webPages = fakeChatWebPages();
+    const run = session(webPages, "room");
+    const room = MAX_FIND_RESULT_CHARS - 300 - "[]".length;
+    const listedSize = (entry: { evidenceId: string; url: string }) =>
+      JSON.stringify({ ...entry, totalChars: 4, matchCount: 0 }).length + 1;
+    const entries = Array.from({ length: 15 }, (_, index) => ({
+      evidenceId: `p${index}`,
+      url: `https://example.com/${"a".repeat(150)}/${index}`,
+    }));
+    const used = entries.reduce((sum, entry) => sum + listedSize(entry), 0);
+    const last = { evidenceId: "last", url: "https://example.com/" };
+    last.url += "b".repeat(room - used - listedSize(last));
+    for (const { evidenceId, url } of [...entries, last]) {
+      await webPages.save({
+        evidenceId,
+        url,
+        finalUrl: url,
+        title: "Page",
+        snippet: "",
+        contentType: "text/plain",
+        version: "v",
+        truncated: false,
+        status: "read",
+        text: "text",
+      });
+    }
+
+    const found = await run.find({ query: "absent", mode: "literal" });
+
+    expect((found as { value: { pages: unknown[] } }).value.pages).toHaveLength(16);
+    expect((found as { value: object }).value).not.toHaveProperty("omittedPages");
   });
 
   it("narrows the context around the hit when one match alone would not fit the result bound", async () => {
@@ -690,4 +727,149 @@ it("finds a phrase of a page the run itself read and keeps it within the allowed
     value: { matches: expect.arrayContaining([expect.objectContaining({ url: URL })]) },
   });
   expect(run.evidence.snapshot().evidence[0]!.text.startsWith("# Regulation")).toBe(true);
+});
+
+it("lists the described images of a found or read range, each once and at most eight", async () => {
+  const store = fakeChatWebPages();
+  const run = session(store, "images");
+  const artifacts = new AnswerArtifactRegistry();
+  const text = `${"filler text ".repeat(300)}${DEEP} ${"filler text ".repeat(300)}`;
+  const match = text.indexOf(DEEP);
+  const figure = (at: number): ImageCandidate => ({
+    id: `image-${at}`,
+    origin: "page",
+    fullUrl: `https://example.com/${at}.png`,
+    alt: "",
+    sourceUrl: URL,
+    sourceLabel: "Reg",
+    description: `Picture at ${at}`,
+    descriptionSource: "context",
+    position: { kind: "offset", at },
+  });
+  const crowded = Array.from({ length: 12 }, (_, index) => figure(index * 20));
+  await store.save({
+    evidenceId: webEvidenceId(URL),
+    url: URL,
+    finalUrl: URL,
+    title: "Reg",
+    snippet: "",
+    contentType: "text/html",
+    version: "v",
+    truncated: false,
+    status: "read",
+    text,
+    images: [...crowded, figure(match + 5), figure(text.length - 10)],
+  });
+  const { resultId } = run.register();
+  const deps = { evidence: run.evidence, webPages: store, artifacts };
+
+  const read = await run.call(new ReadPageRangeTool(deps), "read_page_range", {
+    resultId,
+    offset: 0,
+    length: 400,
+  });
+  const found = await run.call(new FindInPagesTool(deps), "find_in_pages", {
+    query: "Article 53(2)",
+    mode: "literal",
+  });
+
+  const listed = (result: { ok: boolean; value?: unknown }) =>
+    ((result.value as { images?: Array<{ description: string }> }).images ?? []).map(
+      (image) => image.description,
+    );
+  expect(listed(read)).toEqual(crowded.slice(0, MAX_IMAGE_MENTIONS).map((i) => i.description!));
+  expect(listed(found)).toEqual([`Picture at ${match + 5}`]);
+});
+
+describe("image lists of page reading tools", () => {
+  const figure = (at: number, description = `Picture at ${at}`): ImageCandidate => ({
+    id: `image-${at}`,
+    origin: "page",
+    fullUrl: `https://example.com/${at}.png`,
+    alt: "",
+    sourceUrl: URL,
+    sourceLabel: "Reg",
+    description,
+    descriptionSource: "context",
+    position: { kind: "offset", at },
+  });
+  const stored = (text: string, images: ImageCandidate[]) => ({
+    evidenceId: webEvidenceId(URL),
+    url: URL,
+    finalUrl: URL,
+    title: "Reg",
+    snippet: "",
+    contentType: "text/html",
+    version: "v",
+    truncated: false,
+    status: "read" as const,
+    text,
+    images,
+  });
+  const text = `${"filler text ".repeat(300)}${DEEP} ${"filler text ".repeat(300)}`;
+
+  it("lists only the images inside the text the evidence accepted", async () => {
+    const store = fakeChatWebPages();
+    const run = session(store, "cut", { maxPageEvidenceChars: 380 });
+    await store.save(stored(text, [figure(50), figure(370)]));
+    const { resultId } = run.register();
+    const deps = {
+      evidence: run.evidence,
+      webPages: store,
+      artifacts: new AnswerArtifactRegistry(),
+    };
+
+    const read = await run.call(new ReadPageRangeTool(deps), "read_page_range", {
+      resultId,
+      offset: 0,
+      length: 400,
+    });
+
+    const value = (read as { value: { length: number; images: unknown[] } }).value;
+    expect(value.length).toBeLessThan(370);
+    expect(value.images).toMatchObject([{ description: "Picture at 50" }]);
+  });
+
+  it("counts the image list in the size of a find result", async () => {
+    const store = fakeChatWebPages();
+    const run = session(store, "budget");
+    const match = text.indexOf(DEEP);
+    const long = (at: number) => figure(at, `${"detail ".repeat(40)}${at}`);
+    await store.save(
+      stored(
+        text,
+        Array.from({ length: MAX_IMAGE_MENTIONS }, (_, index) => long(match + index)),
+      ),
+    );
+    run.register();
+    const deps = {
+      evidence: run.evidence,
+      webPages: store,
+      artifacts: new AnswerArtifactRegistry(),
+    };
+
+    const found = await run.call(new FindInPagesTool(deps), "find_in_pages", {
+      query: "Article 53(2)",
+      mode: "literal",
+    });
+
+    const value = (found as { value: { images: unknown[] } }).value;
+    expect(JSON.stringify(value).length).toBeLessThanOrEqual(MAX_FIND_RESULT_CHARS);
+    expect(value.images.length).toBeGreaterThan(0);
+    expect(value.images.length).toBeLessThan(MAX_IMAGE_MENTIONS);
+  });
+
+  it("tells the model in each reading tool that results may list images", () => {
+    const deps = { evidence: new ResearchEvidenceRegistry(), webPages: fakeChatWebPages() };
+    const tools = [
+      new FindInPagesTool(deps),
+      new ReadPageRangeTool(deps),
+      new WebFetchResearchTool({ provider: provider(""), ...deps }),
+      new WebFetchUrlTool({ provider: provider(""), ...deps }),
+    ];
+
+    expect(tools.map((tool) => tool.definition.function.description)).toEqual(
+      tools.map(() => expect.stringContaining(IMAGE_LISTING_NOTE)),
+    );
+  });
 });

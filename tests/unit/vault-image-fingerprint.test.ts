@@ -4,7 +4,10 @@ import { App, TFile } from "obsidian";
 
 import { hashFileData } from "@adapters/indexing";
 import type { CompositionContext } from "@apps/obsidian/composition/CompositionContext";
-import { createDocumentImageCandidates } from "@apps/obsidian/composition/mediaFactory";
+import {
+  createDocumentImageResolver,
+  createNoteImageExtractor,
+} from "@apps/obsidian/composition/mediaFactory";
 import { resolveAnswerImageSource } from "@apps/obsidian/ui/chat/artifacts/imageSourceResolver";
 import type { AnswerImage } from "@core/media";
 import { toAnswerImage, vaultFileFingerprint } from "@core/media";
@@ -58,12 +61,9 @@ function vaultContext(files: Record<string, { data?: string; size?: number; mtim
 }
 
 describe("vault image fingerprints", () => {
-  it("stamps an embedded image with its document's content hash", async () => {
+  it("stamps an embedded image with its document's content hash", () => {
     const { ctx } = vaultContext({ "books/tale.fb2": { data: fb2 } });
-    const candidates = await createDocumentImageCandidates(ctx)({
-      query: "cover",
-      contextPaths: ["books/tale.fb2"],
-    });
+    const candidates = createNoteImageExtractor(ctx)("books/tale.fb2", fb2);
 
     expect(candidates).toHaveLength(1);
     expect(candidates[0]!.vaultSource).toMatchObject({
@@ -73,15 +73,36 @@ describe("vault image fingerprints", () => {
     });
   });
 
-  it("stamps a linked image file with its stat fingerprint", async () => {
+  it("lists only the embedded images of a file from disk and draws them from the chat's copy", async () => {
+    const { ctx } = vaultContext({ "assets/photo.png": { size: 2048 } });
+    const linked = createNoteImageExtractor(ctx)(
+      "attest-file:one/topic.md",
+      "![Photo](../assets/photo.png) ![[assets/photo.png]]",
+    );
+    const embedded = createNoteImageExtractor(ctx)("attest-file:two/tale.fb2", fb2);
+    const { documentPath, locator, contentHash } = embedded[0]!.vaultSource!;
+    const data = new TextEncoder().encode(fb2).buffer as ArrayBuffer;
+
+    expect(linked).toEqual([]);
+    expect(documentPath).toBe("attest-file:two/tale.fb2");
+    const drawn = await createDocumentImageResolver(ctx, undefined, {
+      readFile: async () => data,
+    }).resolve(documentPath, locator, contentHash);
+    expect(drawn).toMatchObject({ format: "jpeg" });
+    expect(
+      await createDocumentImageResolver(ctx, undefined).resolve(documentPath, locator, contentHash),
+    ).toBeUndefined();
+  });
+
+  it("stamps a linked image file with its stat fingerprint", () => {
     const { ctx } = vaultContext({
       "notes/topic.md": { data: "![Photo](../assets/photo.png)" },
       "assets/photo.png": { size: 2048, mtime: 1700000000000 },
     });
-    const candidates = await createDocumentImageCandidates(ctx)({
-      query: "photo",
-      contextPaths: ["notes/topic.md"],
-    });
+    const candidates = createNoteImageExtractor(ctx)(
+      "notes/topic.md",
+      "![Photo](../assets/photo.png)",
+    );
 
     expect(candidates[0]!.vaultSource).toEqual({
       documentPath: "assets/photo.png",

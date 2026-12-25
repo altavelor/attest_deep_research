@@ -98,6 +98,11 @@ describe("artifact styles", () => {
     const thumbnail = cssRule(".attest-gallery__image");
     expect(thumbnail).toContain("aspect-ratio: 4 / 3");
     expect(thumbnail).toContain("min-height: 160px");
+
+    const crop = cssRule(".attest-gallery__crop");
+    expect(crop).toContain("overflow: hidden");
+    expect(crop).toContain("min-width: 0");
+    expect(crop).toContain("max-width: 100%");
   });
 });
 

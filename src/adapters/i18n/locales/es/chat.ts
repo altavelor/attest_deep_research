@@ -177,7 +177,7 @@ export const chat: EnChatMessages = {
   "chat.status.webSearchDisabled":
     "Activar la búsqueda web en los ajustes de Attest para usar este modo de búsqueda.",
   "chat.status.legacyIndexImages":
-    "La búsqueda de texto funciona con este índice, pero el descubrimiento de imágenes de los documentos requiere una reconstrucción completa.",
+    "La búsqueda de texto funciona con este índice, pero mostrar las imágenes de los documentos con su descripción y su posición en el texto requiere una reconstrucción completa.",
   "chat.status.state.thinking": "Pensando",
   "chat.status.state.searching": "Buscando en la web",
   "chat.status.state.fetching": "Recuperando páginas",
@@ -333,7 +333,39 @@ export const chat: EnChatMessages = {
   "chat.citation.copy": "Copiar el texto de la cita",
   "chat.citation.openSource": "Abrir la fuente {number}",
 
-  "chat.contextPicker.title": "Adjuntar documentos de contexto",
+  "chat.addToRequest.title": "Añadir a la solicitud",
+  "chat.addToRequest.tab.vault": "Bóveda",
+  "chat.addToRequest.tab.computer": "Este equipo",
+  "chat.files.choose": "Elegir archivos…",
+  "chat.files.drop": "o suéltelos aquí",
+  "chat.files.rule":
+    "Los archivos se copian en el almacenamiento de este chat dentro de la carpeta de su bóveda, por lo que un servicio de sincronización puede subirlos, y se envían al modelo como los archivos de la bóveda. El original no se modifica ni se vigila.",
+  "chat.files.remove": "Quitar {name}",
+  "chat.files.empty": "Todavía no hay archivos de este equipo.",
+  "chat.files.notAdded": "No añadido: {reason}",
+  "chat.files.folderRefused": "No se pueden añadir carpetas. Elija archivos.",
+  "chat.files.unsupported": "Este tipo de archivo no es compatible.",
+  "chat.files.tooLarge": "El archivo supera {size}.",
+  "chat.files.tooMany": "Una solicitud admite como máximo {count} archivos de este equipo.",
+  "chat.files.quota":
+    "El archivo no se guardó: el almacenamiento de archivos de este chat está lleno o no admite escritura.",
+  "chat.files.readFailed": "No se pudo leer el archivo.",
+  "chat.files.sizeKilobytes": "{size} KB",
+  "chat.files.sizeMegabytes": "{size} MB",
+  "chat.attachments.copying": "Copiando los archivos adjuntos…",
+  "chat.files.moreRefused": "No se añadieron otros {count} archivos.",
+  "chat.attachments.moveFailed":
+    "No se pudieron mover los archivos adjuntos a este chat, así que la pregunta no se envió. Inténtelo de nuevo.",
+  "chat.attachments.needVision":
+    "El modelo seleccionado no puede ver imágenes. Elija un modelo con visión para adjuntarlas.",
+  "chat.attachments.deepResearch": "No se pueden adjuntar imágenes en la Investigación profunda.",
+  "chat.attachments.tooMany": "Una pregunta admite como máximo {count} imágenes.",
+  "chat.attachments.notImage": "Este archivo no es una imagen compatible.",
+  "chat.attachments.unusable":
+    "No se pudo preparar la imagen para el modelo: está dañada o es demasiado grande.",
+  "chat.attachments.quota":
+    "La imagen no se guardó: el almacenamiento de imágenes de este chat está lleno o no permite escribir. Eliminar chats antiguos libera espacio.",
+  "chat.attachments.attached": "Imagen adjunta",
   "chat.contextPicker.filter": "Filtrar documentos",
   "chat.contextPicker.attach": "Adjuntar",
   "chat.contextPicker.collapse": "Contraer {name}",

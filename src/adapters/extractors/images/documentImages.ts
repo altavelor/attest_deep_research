@@ -1,6 +1,12 @@
-import { clampText, ImageCandidate, isSafeVaultImagePath } from "@core/media";
+import {
+  clampText,
+  ImageCandidate,
+  isSafeVaultImagePath,
+  MAX_DESCRIPTION_CHARS,
+} from "@core/media";
 import { fileNameFromPath } from "../common";
-import { DocxImageExtractor, EpubImageExtractor } from "./archiveImages";
+import { DocxImageExtractor } from "./docxImages";
+import { EpubImageExtractor } from "./epubImages";
 import { Fb2ImageExtractor } from "./fb2Images";
 import { MarkdownImageExtractor, TextImageExtractor } from "./markdownImages";
 import { PdfImageExtractor } from "./pdfImages";
@@ -57,5 +63,12 @@ export function documentImageCandidates(
     sourceLabel: label,
     ...(ref.width ? { width: ref.width } : {}),
     ...(ref.height ? { height: ref.height } : {}),
+    ...(clampText(ref.description, MAX_DESCRIPTION_CHARS) && ref.descriptionSource
+      ? {
+          description: clampText(ref.description, MAX_DESCRIPTION_CHARS)!,
+          descriptionSource: ref.descriptionSource,
+        }
+      : {}),
+    ...(ref.position ? { position: ref.position } : {}),
   }));
 }

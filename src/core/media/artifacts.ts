@@ -14,9 +14,23 @@ import type {
   TableArtifact,
   TimelineArtifact,
 } from "./blockTypes";
+import {
+  ATTACHMENT_SOURCE_URL,
+  isChatImageId,
+  isImageCrop,
+  type ImageCrop,
+} from "./imageCropRules";
 import { isPublicHttpsUrl, isSafeVaultImagePath, validateImageUrl } from "./imagePolicy";
 
 export { ARTIFACT_LIMITS };
+export {
+  ATTACHMENT_SOURCE_URL,
+  isChatImageId,
+  isImageCrop,
+  MAX_CHAT_IMAGE_ID_CHARS,
+  MIN_CROP_SIDE,
+} from "./imageCropRules";
+export type { ImageCrop };
 
 export const CHART_TYPES = ["bar", "line", "scatter", "pie"] as const;
 export const REPORT_CHART_ID_PREFIX = "report-chart-";
@@ -38,8 +52,11 @@ export interface AnswerImage {
   thumbnailUrl?: string;
   fullUrl?: string;
   vaultSource?: AnswerImageVaultSource;
+  /** Id of a picture the chat stored, which stands in for a location a saved chat could not reach. */
+  chatImage?: string;
   alt: string;
   caption?: string;
+  crop?: ImageCrop;
   sourceUrl: string;
   sourceLabel: string;
 
@@ -102,8 +119,11 @@ export function isAnswerImage(value: unknown): value is AnswerImage {
     typeof value.alt === "string" &&
     value.alt.length <= ARTIFACT_LIMITS.altLength &&
     isOptionalBoundedString(value.caption, ARTIFACT_LIMITS.captionLength) &&
+    (value.crop === undefined || isImageCrop(value.crop)) &&
+    (value.chatImage === undefined || isChatImageId(value.chatImage)) &&
     isBoundedString(value.sourceUrl, ARTIFACT_LIMITS.urlLength) &&
-    isSafeSourceUrl(value.sourceUrl, hasVaultSource) &&
+    (isSafeSourceUrl(value.sourceUrl, hasVaultSource) ||
+      (value.sourceUrl === ATTACHMENT_SOURCE_URL && value.chatImage !== undefined)) &&
     isBoundedString(value.sourceLabel, ARTIFACT_LIMITS.titleLength) &&
     isOptionalBoundedString(value.licenceName, ARTIFACT_LIMITS.labelLength) &&
     (value.licenceUrl === undefined || isPublicHttpsUrl(value.licenceUrl)) &&

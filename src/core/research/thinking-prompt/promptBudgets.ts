@@ -13,7 +13,7 @@ export const PROMPT_TOKEN_CEILINGS: Readonly<Record<PromptProfileId, number>> = 
   "index-only": 2_620,
   "vault-mutations": 2_520,
   "web-only": 2_570,
-  "index-web-mutations-workflows": 5_650,
+  "index-web-mutations-workflows": 5_870,
 });
 
 export interface PromptSizeMeasurement {

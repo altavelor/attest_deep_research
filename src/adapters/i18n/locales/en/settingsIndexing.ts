@@ -50,7 +50,7 @@ export const settingsIndexing = {
     "The index changed after the last metadata extraction — run Update with the metadata section enabled.",
   "settings.indexStatus.reindexRequired.label": "Reindex required",
   "settings.indexStatus.reindexRequired.title":
-    "This index was built before document-image metadata existed — run a full rebuild to enable index-based image discovery. Text search keeps working.",
+    "This index was built before image descriptions and positions were stored — run a full rebuild so images can be listed beside their text. Text search keeps working.",
   "settings.indexStatus.pausing.label": "Pausing",
   "settings.indexStatus.pausing.tooltip": "Pausing{detail}",
   "settings.indexStatus.indexing.label": "Indexing",

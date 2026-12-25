@@ -12,6 +12,8 @@ import type { ChatDiagnosticJournal } from "@core/diagnosticsJournal";
 import { parseDiagnosticJournal } from "./diagnosticJournal";
 import { parseSavedChatRunState, type SavedChatRunState } from "./chatSession";
 import { condenseTitleText } from "./titlePolicy";
+import { readContextPaths, withValidContextPaths } from "./savedChatPaths";
+import { withValidAttachments } from "./savedChatAttachments";
 import {
   toValidatedJson,
   validateSubAgentState,
@@ -190,7 +192,10 @@ export function parseSavedChat(value: unknown): SavedChat | null {
       "schemaVersion" | "sourceRegistry" | "unreadCompletion" | "lastRun"
     >),
     chatSettings: withValidThinkingLevel(withValidResearchDepth(chat.chatSettings!)),
-    messages: chat.messages!.map((message) => withValidClarification(withValidReply(message))),
+    messages: chat.messages!.map((message) =>
+      withValidClarification(withValidReply(withValidAttachments(withValidContextPaths(message)))),
+    ),
+    attachedContextPaths: readContextPaths(chat.attachedContextPaths),
     schemaVersion: CHAT_SCHEMA_VERSION,
     sourceRegistry:
       schemaVersion === 2

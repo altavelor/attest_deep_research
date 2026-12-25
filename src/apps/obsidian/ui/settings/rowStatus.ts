@@ -99,8 +99,10 @@ export function embeddingRowStatus(
   };
 }
 
-function profileListTagLabel(t: Translate, tag: "Agent" | "Tools" | "Instant"): string {
+function profileListTagLabel(t: Translate, tag: "Agent" | "Tools" | "Vision" | "Instant"): string {
   switch (tag) {
+    case "Vision":
+      return t("settings.profileList.tag.vision");
     case "Agent":
       return t("settings.profileList.tag.agent");
     case "Tools":

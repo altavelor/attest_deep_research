@@ -376,6 +376,7 @@ describe("ModelProfileModal", () => {
       .click();
 
     await eventually(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.lastCall?.[0]).not.toHaveProperty("imagesEnabled");
     expect(onSave.mock.lastCall?.[0].capabilities?.toolCalling?.formatDefault).toEqual({
       calls: true,
       choiceRequired: true,
@@ -426,8 +427,14 @@ describe("ModelProfileModal", () => {
       modal.contentEl.querySelectorAll(".attest-profile-modal__capability-status-line"),
       (line) => line.textContent,
     );
-    expect(lines).toEqual(["Tools support: Verified", "Agent mode support: Verified"]);
+    expect(lines).toEqual([
+      "Tools support: Verified",
+      "Agent mode support: Verified",
+      "Vision support: Not tested",
+    ]);
     expect(toggleFor(modal.contentEl, "Tools").checked).toBe(true);
+    expect(toggleFor(modal.contentEl, "Images").disabled).toBe(true);
+    expect(toggleFor(modal.contentEl, "Images").checked).toBe(false);
   });
 
   it("seeds metadata for the capability that has no probe result", () => {
@@ -468,7 +475,11 @@ describe("ModelProfileModal", () => {
       modal.contentEl.querySelectorAll(".attest-profile-modal__capability-status-line"),
       (line) => line.textContent,
     );
-    expect(lines).toEqual(["Tools support: Verified", "Agent mode support: Reported by provider"]);
+    expect(lines).toEqual([
+      "Tools support: Verified",
+      "Agent mode support: Reported by provider",
+      "Vision support: Not tested",
+    ]);
     const effortSelect = Array.from(modal.contentEl.querySelectorAll("select")).at(-1)!;
     expect(Array.from(effortSelect.options, (option) => option.value)).toEqual(["", "low", "high"]);
   });
@@ -490,7 +501,7 @@ describe("ModelProfileModal", () => {
       fetchModels: vi.fn(async () => [model, other]),
       onSave: vi.fn(async (_profile: ChatModelProfile) => {}),
       resolveProfile: (id) => (id === probed.id ? probed : undefined),
-      getCapabilityStatus: () => ({ tools: "verified", agent: "verified" }),
+      getCapabilityStatus: () => ({ tools: "verified", agent: "verified", vision: "verified" }),
     });
     modal.open();
 
@@ -499,7 +510,11 @@ describe("ModelProfileModal", () => {
         modal.contentEl.querySelectorAll(".attest-profile-modal__capability-status-line"),
         (line) => line.textContent,
       );
-    expect(statusLines()).toEqual(["Tools support: Verified", "Agent mode support: Verified"]);
+    expect(statusLines()).toEqual([
+      "Tools support: Verified",
+      "Agent mode support: Verified",
+      "Vision support: Verified",
+    ]);
 
     const modelInput = inputFor(modal.contentEl, "Model");
     modelInput.value = "";
@@ -514,7 +529,11 @@ describe("ModelProfileModal", () => {
       .find((option) => option.textContent === "other-model")!
       .click();
 
-    expect(statusLines()).toEqual(["Tools support: Not tested", "Agent mode support: Not tested"]);
+    expect(statusLines()).toEqual([
+      "Tools support: Not tested",
+      "Agent mode support: Not tested",
+      "Vision support: Not tested",
+    ]);
   });
 
   it("saves an embedding profile without chat-only settings", async () => {
@@ -690,7 +709,7 @@ describe("ModelProfileModal", () => {
     );
   });
 
-  it("shows each capability on its own line and reports provider-advertised support", () => {
+  it("shows each capability on its own line and saves the images switch of advertised vision", async () => {
     const advertised: DiscoveredModel = {
       id: "reasoner",
       name: "reasoner",
@@ -699,6 +718,7 @@ describe("ModelProfileModal", () => {
         protocols: { chatCompletions: "supported", responses: "unknown" },
         reasoning: { responseFormats: [], visibleOutput: "unknown", efforts: ["low"] },
         tools: "supported",
+        vision: "supported",
         continuation: "unknown",
         summary: "unknown",
         source: "metadata",
@@ -706,6 +726,7 @@ describe("ModelProfileModal", () => {
         contractVersion: 1,
       },
     };
+    const onSave = vi.fn(async (_profile: ChatModelProfile) => {});
     const modal = new ModelProfileModal<ChatModelProfile>(new App() as unknown as ObsidianApp, {
       t,
       kind: "chat",
@@ -713,10 +734,12 @@ describe("ModelProfileModal", () => {
       profiles: [],
       fetchedModelsByServerId: new Map([[server.id, [advertised]]]),
       fetchModels: vi.fn(async () => [advertised]),
-      onSave: vi.fn(async () => {}),
+      onSave,
     });
     modal.open();
 
+    inputFor(modal.contentEl, "Name").value = "Reasoner";
+    inputFor(modal.contentEl, "Name").dispatchEvent(new Event("input"));
     const modelInput = inputFor(modal.contentEl, "Model");
     modelInput.focus();
     modelInput.dispatchEvent(new Event("focus"));
@@ -731,7 +754,20 @@ describe("ModelProfileModal", () => {
     expect(lines).toEqual([
       "Tools support: Reported by provider",
       "Agent mode support: Reported by provider",
+      "Vision support: Reported by provider",
     ]);
+    const images = toggleFor(modal.contentEl, "Images");
+    expect([images.disabled, images.checked]).toEqual([false, true]);
+    images.click();
+    Array.from(modal.contentEl.querySelectorAll<HTMLButtonElement>("button"))
+      .find((button) => button.textContent === "Save")!
+      .click();
+
+    await eventually(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.lastCall?.[0]).toMatchObject({
+      imagesEnabled: false,
+      capabilities: { vision: { formatDefault: false, advertised: true } },
+    });
   });
 
   it("locks the capability test button while a test is running", () => {
@@ -747,7 +783,7 @@ describe("ModelProfileModal", () => {
       onSave: vi.fn(async () => {}),
       onTest: vi.fn(async () => {}),
       resolveProfile: (id) => (id === profile.id ? profile : undefined),
-      getCapabilityStatus: () => ({ tools: "testing", agent: "testing" }),
+      getCapabilityStatus: () => ({ tools: "testing", agent: "testing", vision: "testing" }),
     });
     modal.open();
 

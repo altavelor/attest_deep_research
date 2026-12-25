@@ -174,7 +174,7 @@ export const chat: EnChatMessages = {
   "chat.status.webSearchDisabled":
     "Включите веб-поиск в настройках Attest, чтобы использовать этот режим поиска.",
   "chat.status.legacyIndexImages":
-    "Текстовый поиск с этим индексом работает, но для поиска изображений в документах нужна полная пересборка.",
+    "Текстовый поиск с этим индексом работает, но чтобы показывать изображения документов с описаниями и местом в тексте, нужна полная пересборка.",
   "chat.status.state.thinking": "Размышление",
   "chat.status.state.searching": "Поиск в интернете",
   "chat.status.state.fetching": "Загрузка страниц",
@@ -326,7 +326,40 @@ export const chat: EnChatMessages = {
   "chat.citation.copy": "Копировать текст цитаты",
   "chat.citation.openSource": "Открыть источник {number}",
 
-  "chat.contextPicker.title": "Прикрепить документы контекста",
+  "chat.addToRequest.title": "Добавить к запросу",
+  "chat.addToRequest.tab.vault": "Хранилище",
+  "chat.addToRequest.tab.computer": "Этот компьютер",
+  "chat.files.choose": "Выбрать файлы…",
+  "chat.files.drop": "или перетащите их сюда",
+  "chat.files.rule":
+    "Файлы копируются в хранилище этого чата внутри папки вашего хранилища, поэтому служба синхронизации может загрузить их, и отправляются модели так же, как файлы хранилища. Оригинал не изменяется и не отслеживается.",
+  "chat.files.remove": "Удалить {name}",
+  "chat.files.empty": "Файлов с этого компьютера пока нет.",
+  "chat.files.notAdded": "Не добавлено: {reason}",
+  "chat.files.folderRefused": "Папки добавить нельзя. Выберите файлы.",
+  "chat.files.unsupported": "Этот тип файла не поддерживается.",
+  "chat.files.tooLarge": "Файл больше {size}.",
+  "chat.files.tooMany": "Запрос принимает не более {count} файлов с этого компьютера.",
+  "chat.files.quota":
+    "Файл не сохранён: хранилище файлов этого чата заполнено или недоступно для записи.",
+  "chat.files.readFailed": "Не удалось прочитать файл.",
+  "chat.files.sizeKilobytes": "{size} КБ",
+  "chat.files.sizeMegabytes": "{size} МБ",
+  "chat.attachments.copying": "Копирование прикреплённых файлов…",
+  "chat.files.moreRefused": "Ещё не добавлено файлов: {count}.",
+  "chat.attachments.moveFailed":
+    "Не удалось перенести прикреплённые файлы в этот чат, поэтому вопрос не отправлен. Повторите попытку.",
+  "chat.attachments.needVision":
+    "Выбранная модель не видит изображения. Чтобы прикрепить их, выберите модель с поддержкой изображений.",
+  "chat.attachments.deepResearch":
+    "В режиме «Глубокое исследование» нельзя прикреплять изображения.",
+  "chat.attachments.tooMany": "К вопросу можно прикрепить не более {count} изображений.",
+  "chat.attachments.notImage": "Этот файл не является поддерживаемым изображением.",
+  "chat.attachments.unusable":
+    "Не удалось подготовить изображение для модели: оно повреждено или слишком велико.",
+  "chat.attachments.quota":
+    "Изображение не сохранено: хранилище изображений этого чата заполнено или недоступно для записи. Удалите старые чаты, чтобы освободить место.",
+  "chat.attachments.attached": "Прикреплённое изображение",
   "chat.contextPicker.filter": "Фильтр документов",
   "chat.contextPicker.attach": "Прикрепить",
   "chat.contextPicker.collapse": "Свернуть {name}",

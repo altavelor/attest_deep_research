@@ -1,26 +1,35 @@
 import type { PageExtractor, WebPageFetchOptions } from "@application/ports";
 import { ToolExecution } from "@core/agent";
+import type { ImageMention } from "@core/media";
 import {
   PAGE_EVIDENCE_HEAD_CHARS,
+  PAGE_HEAD_CHARS,
   PAGE_INLINE_CHARS,
   type PageExtract,
   type PageOutlineEntry,
 } from "@core/web";
 import type { ConcurrencyLimiter } from "@shared";
+import type { PdfPageDeliveryDeps, PdfPageListing } from "../media/pdfPageListing";
 import { extractForTask } from "./extractForTask";
+import { pdfFetchOptions } from "./pdfFetchOptions";
+import { pdfListingOfText } from "./pagePdfListing";
 import { compactView } from "./pageViews";
 import {
   loadRegisteredWebPage,
   webPageCancelledFailure,
   type RegisteredPageDeps,
 } from "./loadRegisteredWebPage";
-import { registerPageImages, withRegisteredPage, type PageImageRegistrar } from "./registeredPage";
+import {
+  registerFetchedPageImages,
+  withRegisteredPage,
+  type PageImageRegistrar,
+} from "./registeredPage";
 
 export { webPageCancelledFailure };
 
 export type TaskReadOutcome = "extracts" | "fallback" | "whole";
 
-export interface FetchWebPageOutput {
+export interface FetchWebPageOutput extends PdfPageListing {
   resultId: string;
   evidenceId: string;
   url: string;
@@ -38,6 +47,7 @@ export interface FetchWebPageOutput {
   directFetchError?: string;
 
   imageIds?: string[];
+  images?: ImageMention[];
   untrustedEvidence: true;
 }
 
@@ -77,6 +87,7 @@ export function responseBytesForBatch(pageCount: number, cached = false): number
 export interface FetchRegisteredWebPageDeps extends RegisteredPageDeps {
   pageExtractor?: PageExtractor;
   artifacts?: PageImageRegistrar;
+  pdfPages?: PdfPageDeliveryDeps;
 }
 
 export interface PageTaskRead {
@@ -109,6 +120,7 @@ export async function fetchRegisteredWebPage(
         ...fetchTiming,
         maxContentChars: webPages?.maxPageChars ?? cap,
         maxResponseBytes: maxResponseBytes ?? responseBytesForBatch(1, webPages !== undefined),
+        ...pdfFetchOptions(deps.pdfFetch),
         ...(fetchSignal ? { signal: fetchSignal } : {}),
       });
       if (fetchSignal?.aborted) return webPageCancelledFailure();
@@ -194,21 +206,36 @@ export async function fetchRegisteredWebPage(
       });
       deps.onEvidenceVersion?.(version);
 
+      const pdfPage = {
+        url: registered.canonicalUrl,
+        title: registered.source.title,
+        pdf: result.pdf,
+      };
+      const listPdf = (start: number, end: number) =>
+        pdfListingOfText(deps, pdfPage, result.content, { start, end }, fetchSignal);
       if (extracts) {
+        const passages = deps.evidence.addWebPassages(resultId, extracts, callId).slice();
         return {
           ok: true,
           ...diagnostic,
           value: {
             ...base,
             truncated,
-            extracts: deps.evidence.addWebPassages(resultId, extracts, callId).slice(),
+            extracts: passages,
             hint: joinHints(EXTRACTS_HINT, providerHint),
             taskRead: "extracts",
+            ...(extracts.length > 0
+              ? await listPdf(
+                  Math.min(...extracts.map(({ offset }) => offset)),
+                  Math.max(...extracts.map(({ offset, text }) => offset + text.length)),
+                )
+              : {}),
           },
         };
       }
 
-      const media = registerPageImages(deps.artifacts, result.pageImages);
+      const media = registerFetchedPageImages(deps.artifacts, result.pageImages);
+      const listed = await listPdf(0, compact ? PAGE_HEAD_CHARS : content.length);
       const taskField = returnedWhole
         ? { taskRead: "whole" as const }
         : extraction?.kind === "fallback"
@@ -225,6 +252,7 @@ export async function fetchRegisteredWebPage(
             : { content, ...(noticeHint ? { hint: noticeHint } : {}) }),
           ...taskField,
           ...media,
+          ...listed,
         },
       };
     },

@@ -4,6 +4,7 @@ import {
   CREATE_NOTE_TOOL,
   DELETE_NOTE_TOOL,
   DOWNLOAD_DOCUMENT_TOOL,
+  FETCH_IMAGES_TOOL,
   FIND_CLAIMS_TOOL,
   FIND_IN_INDEX_TOOL,
   GET_ACTIVE_NOTE_TOOL,
@@ -397,6 +398,15 @@ export const TOOL_PRESENTATIONS: Readonly<Record<string, ToolPresentation>> = {
       return images > 0
         ? `Adding ${images} ${images === 1 ? "image" : "images"} to the answer`
         : "Adding images to the answer";
+    },
+  },
+  [FETCH_IMAGES_TOOL]: {
+    title: "View images",
+    intent: ({ args }) => {
+      const items = count(args, "imageIds") + count(args, "urls");
+      return items > 0
+        ? `Looking at ${items} ${items === 1 ? "image" : "images"}`
+        : "Looking at images";
     },
   },
   [PRESENT_CHART_TOOL]: {

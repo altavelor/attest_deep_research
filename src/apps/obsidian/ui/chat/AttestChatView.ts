@@ -1,4 +1,4 @@
-import { ItemView, Notice, WorkspaceLeaf } from "obsidian";
+import { ItemView, Notice, WorkspaceLeaf, Platform } from "obsidian";
 
 import {
   SavedChat,
@@ -53,11 +53,8 @@ import { CitationPopoverController } from "./citations/CitationPopover";
 import { ChatModelSelectOption } from "./ChatComposer";
 import { formatCitationForChunk } from "./citations/citationFormatting";
 import { DiagnosticReportModalController } from "@apps/obsidian/ui/diagnostics/modal";
-import {
-  ContextDocumentPickerModal,
-  isContextDocumentPath,
-} from "./context/ContextDocumentPickerModal";
-import { expandAttachedContextPaths } from "./context/attachmentPaths";
+import { RequestAttachments } from "./context/requestAttachments";
+import { expandAttachedContextPaths, isContextDocumentPath } from "./context/attachmentPaths";
 import {
   IndexSearchController,
   IndexSearchOptions,
@@ -81,6 +78,10 @@ import {
   resolveChatSettings,
 } from "./chatViewHelpers";
 import type { ChatWebPages, DocumentImageResolver } from "@application/ports";
+import type { AttachedFileStore, ChatImageStore, ImageNormalizer } from "@application/ports";
+import { RequestImages } from "./attachments/RequestImages";
+import { imageRefusal } from "./attachments/imageRefusal";
+import { isAttachedFilePath } from "@core/chat/attachedFile";
 import type { Translate, UiTranslator } from "@adapters/i18n";
 import { legacyIndexImageNotice, searchUnavailableMessage } from "./chatViewStatus";
 import { contextWindowUsage } from "./contextWindowUsage";
@@ -129,7 +130,15 @@ export interface AttestChatViewServices {
   openSetup(): void;
   openExternalUrl?(url: string): void | Promise<void>;
 
-  resolveDocumentImage?: DocumentImageResolver["resolve"];
+  resolveDocumentImage?(
+    documentPath: string,
+    locator: string,
+    contentHash?: string,
+    chatId?: string | null,
+  ): ReturnType<DocumentImageResolver["resolve"]>;
+  attachedFiles?: AttachedFileStore;
+  chatImages?: ChatImageStore;
+  imageNormalizer?: ImageNormalizer;
   searchIndex(options: IndexSearchOptions): Promise<IndexSearchResult>;
   sessions: ChatSessionManager;
   openChatWebPages?: (
@@ -192,6 +201,8 @@ export class AttestChatView extends ItemView {
   private readonly expandedResearchBranches = new Set<string>();
   private readonly researchExports: ResearchExportController | null;
   private readonly clarificationDrafts = new ClarificationDrafts();
+  private readonly attachments: RequestAttachments;
+  private readonly images?: RequestImages;
 
   private transcriptEl: HTMLElement | null = null;
   private stageClock: number | null = null;
@@ -220,6 +231,38 @@ export class AttestChatView extends ItemView {
       hostEl: this.contentEl,
       t: this.t,
       onOpenChunk: (chunk) => void this.openRetrievedChunk(chunk),
+    });
+    this.images =
+      services.chatImages && services.imageNormalizer
+        ? new RequestImages({
+            store: services.chatImages,
+            normalizer: services.imageNormalizer,
+            sessions: services.sessions,
+            t: this.t,
+            getRefusal: (sessionId) => {
+              const settings = services.sessions.getSession(sessionId)?.chatSettings;
+              return settings
+                ? this.imageRefusal(settings.chatModelProfileId, settings.researchMode)
+                : null;
+            },
+            onChanged: (sessionId) => {
+              if (this.isSessionDisplayed(sessionId)) this.composer.renderAttachments();
+            },
+          })
+        : undefined;
+    this.attachments = new RequestAttachments({
+      app: this.app,
+      t: this.t,
+      getDirection: () => this.services.getTranslator().direction,
+      isMobile: Platform.isMobile,
+      store: services.attachedFiles,
+      images: this.images,
+      sessions: services.sessions,
+      logError: (error) => services.logError?.(error),
+      onChanged: (sessionId) => {
+        if (this.isSessionDisplayed(sessionId)) this.composer.renderAttachedContext();
+        void this.saveCurrentChat(sessionId);
+      },
     });
     this.diagnosticModal = new DiagnosticReportModalController(
       this.app,
@@ -302,8 +345,23 @@ export class AttestChatView extends ItemView {
         this.researchController.stopRunningQuestion();
         this.composer.setStopping();
       },
-      onOpenContextPicker: () => this.openContextPicker(),
-      onRemoveContextPath: (path) => this.removeAttachedContextPath(path),
+      onOpenContextPicker: () => void this.attachments.open(this.session.sessionId),
+      onRemoveContextPath: (path) => this.attachments.remove(this.session.sessionId, path),
+      getAttachments: () => this.images?.list(this.session.sessionId) ?? [],
+      onAddImages: (files) => this.attachments.add(this.session.sessionId, files, []),
+      onAddFiles: (files) => this.attachments.add(this.session.sessionId, [], files),
+      onRemoveAttachment: (id) => void this.images?.remove(this.session.sessionId, id),
+      supportsImages: () =>
+        this.imageRefusal(
+          this.currentChatSettings.chatModelProfileId,
+          this.currentChatSettings.researchMode,
+        ) === null,
+      getThumbnailOptions: () => ({
+        app: this.app,
+        t: this.t,
+        getDirection: () => this.services.getTranslator().direction,
+        chatImages: { read: (id) => this.sessions.readChatImage(this.session.sessionId, id) },
+      }),
       onUpdateModel: (model) => void this.updateChatModel(model),
       onUpdateIndex: (indexProfileId) => void this.updateIndexProfile(indexProfileId),
       onUpdateContextMode: (contextMode) => void this.updateContextMode(contextMode),
@@ -373,8 +431,14 @@ export class AttestChatView extends ItemView {
           this.settingsOwner(sessionId).attachedContextPaths,
           this.app.vault.getFiles().map((file) => file.path),
         ),
-      clearContextPaths: (sessionId) => {
-        this.sessions.update(sessionId, { attachedContextPaths: [] });
+      getAttachedPaths: (sessionId) => this.settingsOwner(sessionId).attachedContextPaths,
+      settleContextPaths: (sessionId) => this.attachments.settled(sessionId),
+      getAttachments: (sessionId) => this.images?.list(sessionId) ?? [],
+      holdAttachments: (sessionId, taken) => this.images?.hold(sessionId, taken) ?? (() => {}),
+      clearAttachments: (sessionId, sent) => this.images?.clearSent(sessionId, sent),
+      getImageRefusal: (model, mode) => this.imageRefusal(model, mode),
+      clearContextPaths: (sessionId, sent) => {
+        this.attachments.clearSent(sessionId, sent);
         if (this.isSessionDisplayed(sessionId)) this.composer.renderAttachedContext();
       },
       getSearchUnavailableMessage: () => this.getSearchUnavailableMessage(),
@@ -559,6 +623,8 @@ export class AttestChatView extends ItemView {
       this.transcriptEl = null;
     }
     this.toolbarEl = null;
+    this.composer.dispose();
+    this.images?.dispose();
     this.contentEl.empty();
   }
 
@@ -776,30 +842,6 @@ export class AttestChatView extends ItemView {
     }, 1_500);
   }
 
-  private openContextPicker(): void {
-    const files = this.app.vault
-      .getFiles()
-      .filter((file) => isContextDocumentPath(file.path))
-      .sort((left, right) => left.path.localeCompare(right.path));
-    new ContextDocumentPickerModal(this.app, {
-      files,
-      selectedPaths: this.attachedContextPaths,
-      t: this.t,
-      getDirection: () => this.services.getTranslator().direction,
-      onSubmit: (paths) => {
-        this.attachedContextPaths = paths;
-        this.composer.renderAttachedContext();
-        void this.saveCurrentChat();
-      },
-    }).open();
-  }
-
-  private removeAttachedContextPath(path: string): void {
-    this.attachedContextPaths = this.attachedContextPaths.filter((candidate) => candidate !== path);
-    this.composer.renderAttachedContext();
-    void this.saveCurrentChat();
-  }
-
   private renderMessages(): void {
     if (!this.transcriptEl) {
       return;
@@ -960,8 +1002,14 @@ export class AttestChatView extends ItemView {
       onSaveAnswerToNewNote: (answer) => void this.saveAnswerToNewNote(answer),
       onAppendAnswerToActiveNote: (answer) => void this.appendAnswerToActiveNote(answer),
       ...(this.services.resolveDocumentImage
-        ? { documentImages: { resolve: this.services.resolveDocumentImage } }
+        ? {
+            documentImages: {
+              resolve: (path, locator, hash) =>
+                this.services.resolveDocumentImage!(path, locator, hash, this.session.chatId),
+            },
+          }
         : {}),
+      chatImages: { read: (id) => this.sessions.readChatImage(this.session.sessionId, id) },
     };
   }
 
@@ -1431,6 +1479,10 @@ export class AttestChatView extends ItemView {
     });
   }
 
+  private imageRefusal(model: string, mode: ResearchMode | undefined): string | null {
+    return imageRefusal(this.services.getChatModelProfiles(), model, mode, this.t);
+  }
+
   private getContextLimitTokens(sessionId?: string): number | undefined {
     return this.getCurrentChatModelProfile(sessionId)?.contextLength;
   }
@@ -1460,6 +1512,7 @@ export class AttestChatView extends ItemView {
 
   private async openCitation(citation: Citation): Promise<void> {
     const target = citationTarget(citation);
+    if (isAttachedFilePath(target.target)) return;
 
     if (target.kind === "web") {
       const url = normalizeExternalUrl(target.target);

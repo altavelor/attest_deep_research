@@ -8,12 +8,14 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
 
   "settings.profileList.tag.agent": "Agent",
   "settings.profileList.tag.tools": "工具",
+  "settings.profileList.tag.vision": "视觉",
   "settings.profileList.tag.instant": "即时",
 
-  "settings.capability.status": "{tools} · {agent}",
+  "settings.capability.status": "{tools} · {agent} · {vision}",
   "settings.capability.entry": "{subject}：{phase}",
   "settings.capability.subject.tools": "工具支持",
   "settings.capability.subject.agent": "智能体模式支持",
+  "settings.capability.subject.vision": "图像支持",
   "settings.capability.phase.testing": "测试中…",
   "settings.capability.phase.verified": "已验证",
   "settings.capability.phase.advertised": "服务商声明支持",
@@ -47,6 +49,7 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
 
   "settings.prober.capabilityDetectionFailed": "{profile} 的能力检测失败。",
   "settings.prober.toolCapabilityDetectionFailed": "{profile} 的工具能力检测失败。",
+  "settings.prober.visionCapabilityDetectionFailed": "{profile} 的图像支持检测失败。",
   "settings.prober.agentCapabilityDetectionFailed": "{profile} 的 Agent 模式能力检测失败。",
 
   "settings.profileModal.error.requiredFields": "请填写所有必填字段。",
@@ -109,6 +112,9 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.capabilityControls.tools.name": "工具",
   "settings.capabilityControls.tools.desc":
     "允许该模型调用笔记工具 — 读取、搜索，并在具备编辑权限时修改仓库笔记。深度思考模式下的索引与网络研究工具单独管理。",
+  "settings.capabilityControls.images.name": "图像",
+  "settings.capabilityControls.images.desc":
+    "允许该模型接收图像 — 附加的图片、页面和文档中的图片以及渲染的 PDF 页面。关闭后不会向该提供商发送图像。",
   "settings.capabilityControls.notVerified": "未通过能力测试验证。",
   "settings.capabilityControls.notTested": "尚未测试。",
 

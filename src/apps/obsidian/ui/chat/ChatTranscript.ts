@@ -1,3 +1,4 @@
+import { attachedDisplayPath, isAttachedFilePath } from "@core/chat/attachedFile";
 import { App, Component, setIcon } from "obsidian";
 
 import { ResearchAnswer } from "@core/answer";
@@ -27,7 +28,7 @@ import {
 import { citationEvidence } from "./citations/citationEvidence";
 import { messageDisplayContent } from "./conversationFormatting";
 import { renderMessageTotals } from "./messageTotals";
-import { disposeAnswerArtifacts } from "./artifacts";
+import { disposeAnswerArtifacts, type StoredChatImages } from "./artifacts";
 import { disposeWorkflowNodes } from "./workflowRenderer";
 import type { WorkflowUiStore } from "./workflow/index";
 import { renderSubAgentTimelineItem, subAgentEventOptions } from "./subAgentEvents";
@@ -41,6 +42,10 @@ import { disposePlanObservers } from "./deep-research/researchPlanObservers";
 import { disposePlanEditors } from "./deep-research/researchPlanEditor";
 import { isIntermediateResearchMessage } from "./deep-research/researchMessageActions";
 import type { ClarificationCardContext } from "./clarificationCard";
+import {
+  disposeAttachmentThumbnails,
+  renderAttachmentThumbnails,
+} from "./attachments/attachmentThumbnails";
 
 export interface ChatTranscriptOptions {
   app: App;
@@ -66,6 +71,7 @@ export interface ChatTranscriptOptions {
   onAppendAnswerToActiveNote: (answer: ResearchAnswer) => void;
 
   documentImages?: DocumentImageResolver;
+  chatImages?: StoredChatImages;
   subAgentDispatches?: readonly SubAgentDispatchEntry[];
   subAgentNotices?: readonly SubAgentNoticeEntry[];
   onOpenSubAgentSession?: (sessionId: string) => void;
@@ -141,7 +147,7 @@ function renderMessage(
   } else if (message.role === "assistant") {
     renderAssistantMessageContent(contentEl, message, options);
   } else {
-    renderUserMessageContent(contentEl, message, options.t);
+    renderUserMessageContent(contentEl, message, options);
   }
   renderMessageActions(messageEl, message, index, options);
   renderMessageCitationBlocks(messageEl, message, options);
@@ -193,8 +199,9 @@ function renderMessageCitationBlocks(
 function renderUserMessageContent(
   containerEl: HTMLElement,
   message: ChatDisplayMessage,
-  t: Translate,
+  options: ChatTranscriptOptions,
 ): void {
+  const { t } = options;
   const contextPaths = message.contextPaths ?? [];
   if (contextPaths.length > 0) {
     const contextEl = containerEl.createDiv({
@@ -204,14 +211,14 @@ function renderUserMessageContent(
     for (const path of contextPaths) {
       const itemEl = contextEl.createDiv({
         cls: "attest-chat__message-context-item",
-        attr: { role: "listitem", title: path },
+        attr: { role: "listitem", title: attachedDisplayPath(path) },
       });
       setIcon(
         itemEl.createSpan({
           cls: "attest-chat__message-context-icon",
           attr: { "aria-hidden": "true" },
         }),
-        path.endsWith("/") ? "folder" : "file-text",
+        path.endsWith("/") ? "folder" : isAttachedFilePath(path) ? "monitor" : "file-text",
       );
       itemEl.createSpan({
         cls: "attest-chat__message-context-name",
@@ -223,6 +230,9 @@ function renderUserMessageContent(
     cls: "attest-chat__message-text",
     text: userMessageText(message, t),
   });
+  if (message.attachments?.length) {
+    renderAttachmentThumbnails(containerEl.createDiv(), message.attachments, options);
+  }
 }
 
 function userMessageText(message: ChatDisplayMessage, t: Translate): string {
@@ -352,6 +362,7 @@ function lastVisibleMessageIndex(messages: ChatDisplayMessage[]): number {
 export function disposeChatTranscript(transcriptEl: HTMLElement): void {
   disposeWorkflowNodes(transcriptEl);
   disposeAnswerArtifacts(transcriptEl);
+  disposeAttachmentThumbnails(transcriptEl);
   disposePlanObservers(transcriptEl);
   disposePlanEditors(transcriptEl);
 }

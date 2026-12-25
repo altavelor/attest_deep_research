@@ -1,8 +1,25 @@
 import { createResearchToolRegistry } from "@adapters/research-tools";
 import { ResearchRetriever } from "@application/contracts";
+import type { ImageCandidate } from "@core/media";
 import { ChatWebPages, SearchProvider, VaultWriter } from "@application/ports";
 import { fakeParentRun, recordingDelegator } from "../support/subAgentSessions";
 import { mapSourcesContext } from "../support/mapSourcesFakes";
+import { ImageDeliveryQueue } from "@application/research";
+import { fakePictureServices } from "../support/pictureServices";
+
+function picturesFake() {
+  return {
+    queue: new ImageDeliveryQueue(4),
+    ...fakePictureServices({
+      "url:https://images.example.org/a.png": {
+        ok: false,
+        code: "image-download-failed",
+        message: "no",
+        retryable: false,
+      },
+    }),
+  };
+}
 
 describe("createResearchToolRegistry", () => {
   it("creates only explicitly permitted tools and a fresh answer-scoped registry", () => {
@@ -173,7 +190,8 @@ describe("createResearchToolRegistry", () => {
         retrieverAvailable: false,
         webProviderAvailable: true,
       },
-      documentImageCandidates: vi.fn(async () => []),
+      documentImages: vi.fn(async () => []),
+      images: picturesFake(),
       searchProvider: {
         search: vi.fn(),
         fetchPage: vi.fn().mockResolvedValue({
@@ -203,10 +221,162 @@ describe("createResearchToolRegistry", () => {
     });
 
     expect
-      .soft(created.tools.definitions(["search_images", "present_image_gallery", "present_chart"]))
+      .soft(
+        created.tools.definitions([
+          "search_images",
+          "present_image_gallery",
+          "present_chart",
+          "fetch_images",
+        ]),
+      )
       .toEqual([]);
     expect(result).toMatchObject({ ok: true, value: { content } });
     if (result.ok) expect(result.value).not.toHaveProperty("imageIds");
+  });
+
+  it("offers search_images only while an image resource is enabled", () => {
+    const names = (sources: unknown[]) =>
+      createResearchToolRegistry({
+        availability: {
+          searchMode: "none",
+          noteAccess: true,
+          activeFileAccess: false,
+          noteMutationAccess: false,
+          retrieverAvailable: false,
+          webProviderAvailable: false,
+        },
+        noteTools: {
+          setCitationProvider: vi.fn(),
+          definitions: () => [],
+          mutationEnabled: () => false,
+          execute: vi.fn(),
+        },
+        imageSearch: { enabledImageSources: () => sources as never },
+        documentImages: async () => [],
+      })
+        .tools.definitions()
+        .map((definition) => definition.function.name);
+
+    expect(names([])).not.toContain("search_images");
+    expect(names([{}])).toContain("search_images");
+  });
+
+  it("offers fetch_images only with picture services and takes addresses only where the web is open", async () => {
+    const build = (searchMode: "none" | "webOnly", images?: ReturnType<typeof picturesFake>) =>
+      createResearchToolRegistry({
+        availability: {
+          searchMode,
+          noteAccess: true,
+          activeFileAccess: false,
+          noteMutationAccess: false,
+          retrieverAvailable: false,
+          webProviderAvailable: searchMode === "webOnly",
+        },
+        noteTools: {
+          setCitationProvider: vi.fn(),
+          definitions: () => [],
+          mutationEnabled: () => false,
+          execute: vi.fn(),
+        },
+        ...(searchMode === "webOnly" ? { searchProvider: { search: vi.fn() } } : {}),
+        ...(images ? { images } : {}),
+      });
+    const call = (created: ReturnType<typeof build>) =>
+      created.tools.execute({
+        id: "view",
+        name: "fetch_images",
+        arguments: { urls: ["https://images.example.org/a.png"] },
+      });
+    const closed = picturesFake();
+    const open = picturesFake();
+
+    expect(build("none").tools.has("fetch_images")).toBe(false);
+    expect(await call(build("none", closed))).toMatchObject({
+      ok: true,
+      value: { failed: [{ code: "image-url-not-allowed" }] },
+    });
+    expect(await call(build("webOnly", open))).toMatchObject({
+      ok: true,
+      value: { failed: [{ code: "image-download-failed" }] },
+    });
+    expect([closed.loader.load.mock.calls.length, open.loader.load.mock.calls.length]).toEqual([
+      0, 1,
+    ]);
+  });
+
+  it("lists vault images in note and index results only while answer media is on", async () => {
+    const candidate: ImageCandidate = {
+      id: "vault:Notes/A.md#link:d.png",
+      origin: "document",
+      vaultSource: { documentPath: "d.png", locator: "file" },
+      alt: "d",
+      sourceUrl: "Notes/A.md",
+      sourceLabel: "A.md",
+      description: "A diagram",
+      descriptionSource: "alt",
+      position: { kind: "offset", at: 5 },
+    };
+    const outputs = async (answerMedia: boolean) => {
+      const created = createResearchToolRegistry({
+        answerMedia,
+        availability: {
+          searchMode: "indexOnly",
+          noteAccess: true,
+          activeFileAccess: false,
+          noteMutationAccess: false,
+          retrieverAvailable: true,
+          webProviderAvailable: false,
+        },
+        noteTools: {
+          setCitationProvider: vi.fn(),
+          definitions: () => [],
+          mutationEnabled: () => false,
+          execute: async () => ({
+            ok: true,
+            result: JSON.stringify({ ok: true }),
+            images: [candidate],
+          }),
+        },
+        retriever: {
+          search: async () => ({
+            chunks: [
+              {
+                id: "c1",
+                source: {
+                  id: "s1",
+                  kind: "markdown",
+                  title: "A",
+                  path: "Notes/A.md",
+                  headingPath: [],
+                  startOffset: 0,
+                  endOffset: 20,
+                },
+                text: "text",
+                score: 1,
+                contentHash: "h",
+              },
+            ],
+            citations: [],
+            usedFallback: false,
+          }),
+        } as never,
+        documentImages: async () => [candidate],
+      });
+      const call = async (name: string, args: Record<string, unknown>) => {
+        const result = await created.tools.execute({ id: name, name, arguments: args });
+        return result.ok ? (result.value as { images?: unknown[] }).images : undefined;
+      };
+      return [
+        await call("read_note", { path: "Notes/A.md" }),
+        await call("search_index", { query: "text" }),
+      ];
+    };
+
+    expect(await outputs(true)).toEqual([
+      [expect.objectContaining({ description: "A diagram" })],
+      [expect.objectContaining({ description: "A diagram" })],
+    ]);
+    expect(await outputs(false)).toEqual([undefined, undefined]);
   });
 
   it("does not expose or report index and web tools when dependencies are absent", () => {

@@ -179,7 +179,7 @@ export const chat: EnChatMessages = {
   "chat.status.webSearchDisabled":
     "Activer la recherche web dans les paramètres Attest pour utiliser ce mode de recherche.",
   "chat.status.legacyIndexImages":
-    "La recherche textuelle fonctionne avec cet index, mais la découverte d’images dans les documents exige une reconstruction complète.",
+    "La recherche textuelle fonctionne avec cet index, mais lister les images des documents avec leur description et leur position dans le texte exige une reconstruction complète.",
   "chat.status.state.thinking": "Réflexion",
   "chat.status.state.searching": "Recherche sur le Web",
   "chat.status.state.fetching": "Récupération des pages",
@@ -333,7 +333,39 @@ export const chat: EnChatMessages = {
   "chat.citation.copy": "Copier le texte de la citation",
   "chat.citation.openSource": "Ouvrir la source {number}",
 
-  "chat.contextPicker.title": "Joindre des documents de contexte",
+  "chat.addToRequest.title": "Ajouter à la demande",
+  "chat.addToRequest.tab.vault": "Coffre",
+  "chat.addToRequest.tab.computer": "Cet ordinateur",
+  "chat.files.choose": "Choisir des fichiers…",
+  "chat.files.drop": "ou déposez-les ici",
+  "chat.files.rule":
+    "Les fichiers sont copiés dans le stockage de ce chat, à l'intérieur du dossier de votre coffre, un service de synchronisation peut donc les envoyer, et sont transmis au modèle comme les fichiers du coffre. L'original n'est ni modifié ni surveillé.",
+  "chat.files.remove": "Retirer {name}",
+  "chat.files.empty": "Aucun fichier de cet ordinateur pour l'instant.",
+  "chat.files.notAdded": "Non ajouté : {reason}",
+  "chat.files.folderRefused": "Les dossiers ne peuvent pas être ajoutés. Choisissez des fichiers.",
+  "chat.files.unsupported": "Ce type de fichier n'est pas pris en charge.",
+  "chat.files.tooLarge": "Le fichier dépasse {size}.",
+  "chat.files.tooMany": "Une demande accepte au plus {count} fichiers de cet ordinateur.",
+  "chat.files.quota":
+    "Le fichier n'a pas été enregistré : le stockage de fichiers de ce chat est plein ou inaccessible en écriture.",
+  "chat.files.readFailed": "Impossible de lire le fichier.",
+  "chat.files.sizeKilobytes": "{size} Ko",
+  "chat.files.sizeMegabytes": "{size} Mo",
+  "chat.attachments.copying": "Copie des fichiers joints…",
+  "chat.files.moreRefused": "{count} autres fichiers n'ont pas été ajoutés.",
+  "chat.attachments.moveFailed":
+    "Les fichiers joints n'ont pas pu être déplacés dans ce chat, la question n'a donc pas été envoyée. Réessayez.",
+  "chat.attachments.needVision":
+    "Le modèle sélectionné ne voit pas les images. Choisissez un modèle doté de la vision pour les joindre.",
+  "chat.attachments.deepResearch": "Impossible de joindre des images en Recherche approfondie.",
+  "chat.attachments.tooMany": "Une question accepte au plus {count} images.",
+  "chat.attachments.notImage": "Ce fichier n'est pas une image prise en charge.",
+  "chat.attachments.unusable":
+    "L'image n'a pas pu être préparée pour le modèle : elle est endommagée ou trop grande.",
+  "chat.attachments.quota":
+    "L'image n'a pas été enregistrée : le stockage d'images de cette conversation est plein ou inaccessible en écriture. Supprimer d'anciennes conversations libère de la place.",
+  "chat.attachments.attached": "Image jointe",
   "chat.contextPicker.filter": "Filtrer les documents",
   "chat.contextPicker.attach": "Joindre",
   "chat.contextPicker.collapse": "Replier {name}",

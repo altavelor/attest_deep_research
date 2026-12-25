@@ -1,3 +1,5 @@
+import { FileChatFilesLifecycle } from "@adapters/filesystem/FileChatFilesLifecycle";
+import { AttachmentMoveError } from "@application/use-cases/chat";
 import { describe, expect, it, vi } from "vitest";
 
 import type { ChatRunRequest, ChatSessionState } from "@application/use-cases/chat";
@@ -9,7 +11,7 @@ import type { ResearchAnswer } from "@core/answer";
 import type { SaveChatInput, SavedChat, SavedChatSettings } from "@core/chat/savedChat";
 import { MAX_CONCURRENT_CHAT_SESSIONS } from "@core/chat/chatSession";
 import { settingsValues } from "@core/chat/diagnosticsSettings";
-import { createTestSessionManager } from "../support/chatSessions";
+import { createTestSessionManager, type TestSessionManagerOptions } from "../support/chatSessions";
 import { settle } from "../support/async";
 import { webEvidenceId } from "@application/sources";
 import { fakeChatWebPages } from "../support/chatWebPagesFake";
@@ -42,6 +44,30 @@ function request(question: string): ChatRunRequest {
     includeActiveFile: false,
     includeContextDiagnostics: false,
     modelLabel: "Model Label",
+  };
+}
+
+type TestChatImages = NonNullable<TestSessionManagerOptions["chatImages"]>;
+type TestChatFiles = NonNullable<TestSessionManagerOptions["chatFiles"]>;
+
+function chatFiles(overrides: Partial<TestChatFiles>): TestChatFiles {
+  return {
+    adopt: vi.fn(async () => undefined),
+    delete: vi.fn(async () => undefined),
+    sweepPending: vi.fn(async () => undefined),
+    ...overrides,
+  };
+}
+
+function chatImageStore(overrides: Partial<TestChatImages>): TestChatImages {
+  return {
+    save: vi.fn(async () => true),
+    read: vi.fn(async () => undefined),
+    remove: vi.fn(async () => undefined),
+    adopt: vi.fn(async () => undefined),
+    delete: vi.fn(async () => undefined),
+    size: vi.fn(async () => 0),
+    ...overrides,
   };
 }
 
@@ -582,6 +608,161 @@ describe("chat session manager deletion guard", () => {
     expect(await repository.loadChat(chatId)).toBeNull();
     expect(deletePages).toHaveBeenCalledExactlyOnceWith(chatId);
     expect(logError).toHaveBeenCalledWith(storageError);
+  });
+
+  it("deletes the pictures of a chat with it, keeps deleting when that fails and retries it with the next delete of all chats", async () => {
+    const logError = vi.fn();
+    const failure = new Error("Cannot delete the pictures.");
+    const remove = vi.fn(async (_owner: unknown) => {
+      if (remove.mock.calls.length === 1) throw failure;
+    });
+    const { manager, repository } = createTestSessionManager({
+      logError,
+      chatFiles: chatFiles({ delete: remove }),
+    });
+    await repository.saveChat({
+      id: "chat-a",
+      title: "chat-a",
+      createdAt: "2026-06-01T09:00:00.000Z",
+      updatedAt: "2026-06-01T10:00:00.000Z",
+      messages: [],
+      lastAnswer: null,
+      attachedContextPaths: [],
+      chatSettings: settings,
+      unreadCompletion: false,
+    });
+
+    await manager.deleteChat("chat-a");
+    expect(await repository.loadChat("chat-a")).toBeNull();
+    expect(remove).toHaveBeenLastCalledWith({ kind: "chat", id: "chat-a" });
+    expect(logError).toHaveBeenCalledWith(failure);
+
+    await manager.deleteAllChats();
+    expect(remove).toHaveBeenCalledTimes(2);
+    expect(remove).toHaveBeenLastCalledWith({ kind: "chat", id: "chat-a" });
+    await manager.deleteAllChats();
+    expect(remove).toHaveBeenCalledTimes(2);
+  });
+
+  it("moves the pictures of a new chat to it before its run begins, deletes those of a discarded session and reads a chat's pictures by its owner", async () => {
+    const order: string[] = [];
+    const gated = createGatedService();
+    let moved!: () => void;
+    const moving = new Promise<void>((resolve) => (moved = resolve));
+    const adopt = vi.fn(async () => {
+      order.push("adopt-images");
+      await moving;
+    });
+    const adoptFiles = vi.fn(async (_sessionId: string, _chatId: string) => {
+      order.push("adopt-files");
+    });
+    const remove = vi.fn(async () => undefined);
+    const removeFiles = vi.fn(async () => undefined);
+    const logError = vi.fn();
+    const read = vi.fn(async () => ({
+      bytes: new Uint8Array([1]),
+      mimeType: "image/png" as const,
+    }));
+    const { manager, repository } = createTestSessionManager({
+      logError,
+      createResearchService: () => {
+        order.push("run");
+        return gated.service();
+      },
+      chatImages: chatImageStore({ read }),
+      chatFiles: new FileChatFilesLifecycle({
+        images: chatFiles({ adopt, delete: remove }),
+        files: chatFiles({ adopt: adoptFiles, delete: removeFiles }),
+      }),
+    });
+
+    const discarded = newSession(manager);
+    manager.discardSession(discarded.sessionId);
+    await settle();
+    expect(remove).toHaveBeenCalledWith({ kind: "pending", sessionId: discarded.sessionId });
+    expect(removeFiles).toHaveBeenCalledWith({ kind: "pending", sessionId: discarded.sessionId });
+
+    const session = newSession(manager);
+    await manager.readChatImage(session.sessionId, "one");
+    expect(read).toHaveBeenLastCalledWith({ kind: "pending", sessionId: session.sessionId }, "one");
+    const starting = manager.start(session.sessionId, request("Question?"));
+    await settle();
+    expect(order).toEqual(["adopt-images"]);
+    moved();
+    await starting;
+    await settle();
+    await manager.readChatImage(session.sessionId, "one");
+
+    expect(adopt).toHaveBeenCalledExactlyOnceWith(session.sessionId, session.chatId);
+    expect(order).toEqual(["adopt-images", "adopt-files", "run"]);
+    expect(read).toHaveBeenLastCalledWith({ kind: "chat", id: session.chatId }, "one");
+    expect(await manager.readChatImage("missing", "one")).toBeUndefined();
+
+    const failure = new Error("disk full");
+    adopt.mockRejectedValueOnce(failure);
+    const second = newSession(manager);
+    expect(await manager.start(second.sessionId, request("Again?"))).toEqual({ started: true });
+    expect(logError).toHaveBeenCalledWith(failure);
+
+    adoptFiles.mockRejectedValueOnce(failure);
+    const picture = {
+      id: "one",
+      chatImage: "one",
+      mimeType: "image/png" as const,
+      width: 1,
+      height: 1,
+      bytes: 1,
+    };
+    const pictured = newSession(manager);
+    expect(
+      await manager.start(pictured.sessionId, {
+        ...request("And the picture?"),
+        attachments: [picture],
+      }),
+    ).toEqual({ started: false, error: new AttachmentMoveError() });
+    expect(pictured).toMatchObject({ chatId: null, messages: [] });
+
+    const withFile = { ...request("And the file?"), contextPaths: ["attest-file:one/a.md"] };
+    const saved = (await repository.listChats()).length;
+    adoptFiles.mockRejectedValueOnce(failure);
+    const third = newSession(manager);
+    expect(await manager.start(third.sessionId, withFile)).toEqual({
+      started: false,
+      error: new AttachmentMoveError(),
+    });
+    expect(third).toMatchObject({ chatId: null, status: "idle", messages: [] });
+    expect(await repository.listChats()).toHaveLength(saved);
+    const kept = adoptFiles.mock.lastCall![1];
+    expect(await manager.start(third.sessionId, withFile)).toEqual({ started: true });
+    expect(third.chatId).toBe(kept);
+    expect((await repository.loadChat(kept))?.messages[0]).toMatchObject({
+      content: "And the file?",
+    });
+
+    adoptFiles.mockRejectedValueOnce(failure);
+    const dropped = newSession(manager);
+    await manager.start(dropped.sessionId, withFile);
+    const reserved = adoptFiles.mock.lastCall![1];
+    manager.discardSession(dropped.sessionId);
+    await settle();
+    expect(removeFiles).toHaveBeenCalledWith({ kind: "chat", id: reserved });
+    expect(removeFiles).toHaveBeenLastCalledWith({
+      kind: "pending",
+      sessionId: dropped.sessionId,
+    });
+
+    let release!: () => void;
+    adoptFiles.mockImplementationOnce(() => new Promise<void>((resolve) => (release = resolve)));
+    const last = newSession(manager);
+    const late = manager.start(last.sessionId, request("Unloading?"));
+    await settle();
+    let disposed = false;
+    const disposal = manager.dispose().then(() => (disposed = true));
+    await settle();
+    expect(disposed).toBe(false);
+    release();
+    await disposal;
+    expect(await late).toEqual({ started: false });
   });
 
   it("deletes every saved chat except a running one and counts storage failures", async () => {

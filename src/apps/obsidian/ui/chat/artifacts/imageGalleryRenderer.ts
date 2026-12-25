@@ -1,18 +1,19 @@
 import { App } from "obsidian";
 
-import type { AnswerImage, ImageGalleryArtifact } from "@core/media";
+import type { AnswerImage, ImageCrop, ImageGalleryArtifact } from "@core/media";
 import type { DocumentImageResolver } from "@application/ports";
 import type { Translate } from "@adapters/i18n";
 import type { TextDirection } from "@core/i18n";
 import { attributionText } from "./imageAttribution";
 import { ImageLightboxModal, renderSourceLink, renderUnavailable } from "./ImageLightboxModal";
-import { resolveAnswerImageSource } from "./imageSourceResolver";
+import { resolveAnswerImageSource, type StoredChatImages } from "./imageSourceResolver";
 
 export interface GalleryRenderOptions {
   app: App;
   t: Translate;
   getDirection?: () => TextDirection;
   documentImages?: DocumentImageResolver;
+  chatImages?: StoredChatImages;
 }
 
 const revokersByGallery = new WeakMap<HTMLElement, Array<() => void>>();
@@ -73,6 +74,7 @@ function renderCard(
       t: options.t,
       getDirection: options.getDirection,
       ...(options.documentImages ? { documentImages: options.documentImages } : {}),
+      ...(options.chatImages ? { chatImages: options.chatImages } : {}),
       images: gallery.images,
       startIndex: index,
       returnFocusTo: trigger,
@@ -98,14 +100,35 @@ function renderCard(
       return;
     }
     if (resolved.revoke) revokers.push(resolved.revoke);
-    const img = trigger.createEl("img", {
-      cls: "attest-gallery__image",
+    const host = image.crop ? cropBox(trigger, image.crop) : trigger;
+    const img = host.createEl("img", {
+      ...(image.crop ? {} : { cls: "attest-gallery__image" }),
       attr: { src: resolved.src, alt: image.alt, loading: "lazy", referrerpolicy: "no-referrer" },
     });
+    if (image.crop) fitCropBox(host, img, image.crop);
     img.addEventListener("error", () => {
       img.remove();
+      if (host !== trigger) host.remove();
       trigger.disabled = true;
       renderUnavailable(trigger, image, options.t);
     });
+  });
+}
+
+function cropBox(trigger: HTMLElement, crop: ImageCrop): HTMLElement {
+  const box = trigger.createDiv({ cls: "attest-gallery__crop" });
+  box.style.setProperty("--attest-crop-x", String(crop.x));
+  box.style.setProperty("--attest-crop-y", String(crop.y));
+  box.style.setProperty("--attest-crop-w", String(crop.width));
+  box.style.setProperty("--attest-crop-h", String(crop.height));
+  return box;
+}
+
+/** Sizes the crop box to the proportions of the cropped region once the picture has loaded. */
+function fitCropBox(box: HTMLElement, img: HTMLImageElement, crop: ImageCrop): void {
+  img.addEventListener("load", () => {
+    if (img.naturalWidth === 0 || img.naturalHeight === 0) return;
+    const ratio = (img.naturalWidth * crop.width) / (img.naturalHeight * crop.height);
+    box.style.setProperty("--attest-crop-ratio", String(ratio));
   });
 }

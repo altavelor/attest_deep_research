@@ -1,5 +1,6 @@
 import type { ResearchArtifactReference } from "@core/research/deepResearch/types";
 import { ContextDiagnostics } from "@core/diagnostics";
+import type { ChatAttachment } from "@core/chat/chatAttachment";
 import { ClarificationReply, ResearchAnswer } from "@core/answer";
 import { RetrievedChunk } from "@core/model/source";
 import { createMessageId } from "./messageIds";
@@ -37,6 +38,7 @@ export function nextUserMessage(
   contextPaths: readonly string[] = [],
   clarificationReply?: ClarificationReply,
   researchTurn = false,
+  attachments: readonly ChatAttachment[] = [],
 ): ChatDisplayMessage[] {
   return [
     ...messages,
@@ -46,6 +48,7 @@ export function nextUserMessage(
       content,
       createdAt: new Date().toISOString(),
       ...(contextPaths.length > 0 ? { contextPaths: [...contextPaths] } : {}),
+      ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
       ...(clarificationReply ? { clarificationReply } : {}),
       ...(researchTurn ? { researchTurn: true as const } : {}),
     },

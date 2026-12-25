@@ -694,9 +694,32 @@ describe("IndexingService image manifest", () => {
         locator: "link:Research/assets/diagram.png",
         format: "png",
         alt: "Diagram",
+        description: "Diagram",
+        descriptionSource: "alt",
+        position: { kind: "offset", at: 0 },
       }),
     ]);
     expect(state.indexVersion).toBe(REQUIRED_INDEX_VERSION);
+  });
+
+  it("records no image rows for a pdf", async () => {
+    const indexStore = new ImageManifestIndexStore();
+    const pdf =
+      "%PDF-1.4\n1 0 obj\n<< /Type /Page /Resources << /XObject << /Im0 2 0 R >> >> >>\nendobj\n" +
+      "2 0 obj\n<< /Subtype /Image /Filter /DCTDecode /Width 800 /Height 600 >>\nstream\nx\nendstream\nendobj\n";
+    const service = new IndexingService({
+      files: new FakeVaultFileProvider([file("Research/scan.pdf", 1, pdf)]),
+      extractors: [new FakeExtractor(".pdf")],
+      embeddings: new FakeEmbeddingProvider(),
+      indexStore,
+      embeddingModel: "nomic",
+      includeFolders: ["Research"],
+      excludeGlobs: [],
+    });
+
+    await service.rebuild();
+
+    expect(indexStore.recordedImages ?? []).toEqual([]);
   });
 
   it("resolves wiki embeds through the host resolver while building the manifest", async () => {

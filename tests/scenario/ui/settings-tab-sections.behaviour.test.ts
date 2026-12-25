@@ -273,6 +273,19 @@ describe("settings tab sections", () => {
       summary: false,
       efforts: [],
     });
+    expect(tasks.probeVision).toBeDefined();
+    expect(testButton().disabled).toBe(true);
+    await tasks.onVision?.({
+      supported: false,
+      audit: {
+        ranAt: "now",
+        modelName: "model",
+        apiFormat: "openai-compatible",
+        outcome: "unsupported-ignored",
+        expected: [],
+        reply: "",
+      },
+    });
     await advanceTime(0);
     expect(testButton().disabled).toBe(false);
     takeNotices();

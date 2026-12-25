@@ -242,6 +242,7 @@ export class ChatSessionRuntime {
         searchMode: this.state.chatSettings.searchMode,
         contextMode: this.state.chatSettings.contextMode ?? "include",
         contextPaths: request.contextPaths.length > 0 ? request.contextPaths : undefined,
+        ...attachmentsOfRun(request),
         activeFilePath: request.activeFilePath,
         includeActiveFile: request.includeActiveFile,
         includeContextDiagnostics: request.includeContextDiagnostics,
@@ -540,6 +541,17 @@ export class ChatSessionRuntime {
     if (this.isFenced(runId)) return;
     this.host.emit(this.state.sessionId, kind);
   }
+}
+
+/** The pictures of the question being run and those of the questions before it. */
+function attachmentsOfRun(
+  request: ChatRunRequest,
+): Pick<ResearchRequest, "attachments" | "earlierAttachments"> {
+  const earlier = request.chatHistory.flatMap((message) => message.attachments ?? []);
+  return {
+    ...(request.attachments?.length ? { attachments: request.attachments } : {}),
+    ...(earlier.length > 0 ? { earlierAttachments: earlier } : {}),
+  };
 }
 
 export function isAbortError(error: unknown): boolean {

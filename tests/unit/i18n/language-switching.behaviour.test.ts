@@ -16,7 +16,7 @@ import {
 import { createTranslator } from "@adapters/i18n";
 import type { UiTranslator } from "@adapters/i18n";
 import { installObsidianDomHelpers, resetDom } from "../../support/domHarness";
-import { ContextDocumentPickerModal } from "@apps/obsidian/ui/chat/context/ContextDocumentPickerModal";
+import { AddToRequestModal } from "@apps/obsidian/ui/chat/context/AddToRequestModal";
 import { createTestSessionManager } from "../../support/chatSessions";
 
 const PROBE_KEY = "chat.composer.placeholder";
@@ -117,9 +117,11 @@ describe("interface language applied without restarting Obsidian", () => {
       t: (key: Parameters<UiTranslator["t"]>[0], params?: Parameters<UiTranslator["t"]>[1]) =>
         translator.t(key, params),
       getDirection: () => translator.direction,
+      diskFiles: [],
+      images: { allowed: false, reason: "" },
       onSubmit: () => {},
     };
-    const modal = new ContextDocumentPickerModal(new App() as unknown as ObsidianApp, options);
+    const modal = new AddToRequestModal(new App() as unknown as ObsidianApp, options);
 
     translator = createTranslator("ar");
     modal.open();

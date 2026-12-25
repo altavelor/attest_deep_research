@@ -1,4 +1,5 @@
 import { ContextFileProvider } from "@application/ports";
+import { attachedDisplayPath } from "@core/chat/attachedFile";
 import { Extractor } from "@application/ports/indexing";
 import { ContextDiagnosticSource, ContextSourceRole } from "@core/diagnostics";
 import { AttachedFileCoverage, estimateTextTokens } from "@core/research";
@@ -142,7 +143,7 @@ function combineMarkdownChunks(chunks: ExtractedChunk[], generateId: GenerateId)
       ? {
           ...first.source,
           id: generateId(`${first.source.path}:explicit-full:${contentHash}`),
-          title: first.source.path,
+          title: attachedDisplayPath(first.source.path),
           headingPath: [],
           startOffset: undefined,
           endOffset: undefined,

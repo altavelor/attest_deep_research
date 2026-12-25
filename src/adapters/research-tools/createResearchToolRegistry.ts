@@ -16,6 +16,8 @@ import { DownloadSource } from "./download/DownloadSource";
 import { DOWNLOAD_PERMISSIONS } from "./download/documentDownload";
 import { AnswerArtifactRegistry } from "./media/AnswerArtifactRegistry";
 import { MediaSource } from "./media/MediaSource";
+import type { PdfPageListingDeps } from "./media/pdfPageListing";
+import type { PdfFetchPolicy } from "./web/pdfFetchOptions";
 import { ScriptSource } from "./script/ScriptSource";
 import type { ScriptRunner } from "@application/ports";
 import { batchOutputCharsFor, PAGE_SET_LIMITS, searchCallCharsFor } from "@core/web";
@@ -68,12 +70,38 @@ export function createResearchToolRegistry(
       ? { maxOpenedWebPages: limits.openedPages, maxPageEvidenceChars: limits.evidenceChars }
       : {}),
   });
+  const pdfPages: PdfPageListingDeps | undefined =
+    answerMedia && options.pdfPages
+      ? {
+          ...options.pdfPages,
+          artifacts,
+          run: { registered: new Set<string>(), failed: new Set<string>() },
+          ...(options.images
+            ? { pictures: { normalizer: options.images.normalizer, queue: options.images.queue } }
+            : {}),
+        }
+      : undefined;
+  const pdfFetch: PdfFetchPolicy | undefined = options.pdfResponseBytes
+    ? {
+        maxBytes: options.pdfResponseBytes,
+        acceptNoText: answerMedia && options.images !== undefined,
+      }
+    : undefined;
   const sources = new SourceManager();
   const permissions = grantedPermissions(availability);
 
   if (options.noteTools) {
     options.noteTools.setCitationProvider(() => evidence.snapshot().citations);
-    sources.register(new AttachmentSource({ tools: createNoteTools(options.noteTools, evidence) }));
+    sources.register(
+      new AttachmentSource({
+        tools: createNoteTools(
+          options.noteTools,
+          evidence,
+          answerMedia ? artifacts : undefined,
+          pdfPages,
+        ),
+      }),
+    );
   }
 
   let retriever = vault;
@@ -89,6 +117,8 @@ export function createResearchToolRegistry(
     const ownsPage = (reference: string) => pageRetriever.ownsReference(reference);
     pages = {
       ...reads,
+      ...(answerMedia ? { artifacts } : {}),
+      ...(pdfPages ? { pdfPages } : {}),
       set: indexed.set,
       ...(vault ? { vault: { retriever: vault, ownsPage } } : {}),
     };
@@ -102,6 +132,10 @@ export function createResearchToolRegistry(
         indexSourcePaths: options.indexSourcePaths,
         evidence,
         ...(pages ? { pages } : {}),
+        ...(pdfPages ? { pdfPages } : {}),
+        ...(answerMedia && options.documentImages
+          ? { documentImages: options.documentImages, artifacts }
+          : {}),
       }),
     );
   }
@@ -117,6 +151,8 @@ export function createResearchToolRegistry(
         evidence,
         ...(answerMedia ? { artifacts } : {}),
         ...(options.webPages ? { webPages: options.webPages } : {}),
+        ...(pdfPages ? { pdfPages } : {}),
+        ...(pdfFetch ? { pdfFetch } : {}),
         ...(runtime?.pageChunking ? { pageChunking: runtime.pageChunking } : {}),
         ...(options.pageExtractor ? { pageExtractor: options.pageExtractor } : {}),
         ...(options.pageQuestion ? { pageQuestion: options.pageQuestion } : {}),
@@ -184,10 +220,9 @@ export function createResearchToolRegistry(
       new MediaSource({
         artifacts,
         ...(options.imageSearch ? { imageSearch: options.imageSearch } : {}),
-        ...(options.documentImageCandidates
-          ? { documentCandidates: options.documentImageCandidates }
+        ...(options.images
+          ? { pictures: { pictures: options.images, addresses: searchesWeb } }
           : {}),
-        readDocumentPaths: () => vaultEvidencePaths(evidence),
       }),
     );
   }
@@ -212,18 +247,4 @@ function grantedPermissions(availability: ResearchToolAvailability): ReadonlySet
     granted.add(DOWNLOAD_PERMISSIONS.write);
   }
   return granted;
-}
-
-/**
- * Vault documents the run already read or retrieved. Image discovery treats
- * their indexed images as eligible even when the query matches only the text.
- */
-function vaultEvidencePaths(evidence: ResearchEvidenceRegistry): string[] {
-  const paths: string[] = [];
-  for (const chunk of evidence.snapshot().evidence) {
-    const source = chunk.source as { path?: string };
-    const path = typeof source.path === "string" ? source.path : "";
-    if (path && !paths.includes(path)) paths.push(path);
-  }
-  return paths;
 }

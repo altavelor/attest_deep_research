@@ -84,7 +84,7 @@ export class IndexWriteCoordinator {
   recordDocumentImages(documentPath: string, entries: readonly DocumentImageManifestEntry[]): void {
     if (this.imageManifest === undefined) return;
     this.imageDocumentPaths.add(documentPath);
-    this.imageManifest.push(...entries);
+    for (const entry of entries) this.imageManifest.push(entry);
   }
 
   /**

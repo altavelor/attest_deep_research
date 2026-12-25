@@ -1,4 +1,4 @@
-import { ChatMessage } from "@core/agent/protocol";
+import { ChatImagePart, ChatMessage } from "@core/agent/protocol";
 import type { PageToolScope, PageToolSet } from "@core/agent/tool";
 import { joinPromptParts } from "@core/diagnosticsPrompt";
 import type { PromptSectionMark } from "@core/diagnosticsPromptTypes";
@@ -9,6 +9,7 @@ import {
   DELETE_NOTE_TOOL,
   DOWNLOAD_DOCUMENT_TOOL,
   FIND_CLAIMS_TOOL,
+  FETCH_IMAGES_TOOL,
   IMAGE_SEARCH_TOOL,
   INDEX_SEARCH_TOOL,
   LIST_INDEX_URLS_TOOL,
@@ -27,6 +28,7 @@ import {
 import { RetrievedChunk } from "@core/model/source";
 import type { ConversationRegistryPromptView } from "@core/chat/sourceRegistry";
 import { ANSWER_VOICE_RULES } from "./answerVoice";
+import { AttachedImageListing, buildAttachedImagesSection, userImagesNote } from "./userImages";
 import { AttachedFileManifestEntry, buildAttachmentManifestSection } from "./attachments";
 import { currentDateLine, ResearchChatHistoryMessage } from "./prompts";
 import {
@@ -105,6 +107,8 @@ export interface BuildThinkingResearchMessagesOptions {
   subAgentSessions?: readonly SubAgentPromptSession[];
 
   attachedFiles?: AttachedFileManifestEntry[];
+  userImages?: readonly ChatImagePart[];
+  attachedImages?: ReadonlyArray<AttachedImageListing>;
   toolContext: ThinkingToolContext;
 
   answersParent?: boolean;
@@ -286,6 +290,7 @@ function workflowSections(capabilities: PromptCapabilities, intent: PromptIntent
       registered(capabilities.tools, [
         IMAGE_SEARCH_TOOL,
         PRESENT_IMAGE_GALLERY_TOOL,
+        FETCH_IMAGES_TOOL,
         PRESENT_CHART_TOOL,
       ]),
     ),
@@ -319,6 +324,14 @@ function untrustedSections(
         buildAttachmentManifestSection(options.attachedFiles ?? [], {
           noteToolsAvailable: capabilities.noteRead,
         }),
+    ),
+    optionalSection(
+      "attached-images",
+      "untrusted-data",
+      options.attachedImages?.some((image) => image.turn === "earlier") === true &&
+        capabilities.tools.has(FETCH_IMAGES_TOOL),
+      () => buildAttachedImagesSection(options.attachedImages ?? []),
+      [FETCH_IMAGES_TOOL],
     ),
     optionalSection(
       "explicit-evidence",
@@ -357,12 +370,17 @@ export function buildThinkingResearchPrompt(options: BuildThinkingResearchMessag
   for (const issue of assembled.issues) {
     options.onAssemblyIssue?.(issue);
   }
+  const note = userImagesNote(options.userImages, options.attachedImages);
 
   return {
     messages: [
       { role: "system", content: assembled.text },
       ...(options.chatHistory ?? []).map((message) => ({ ...message })),
-      { role: "user", content: options.question },
+      {
+        role: "user",
+        content: note ? `${options.question}\n\n${note}` : options.question,
+        ...(options.userImages?.length ? { images: [...options.userImages] } : {}),
+      },
     ],
     systemSections: joinPromptParts(
       assembled.sections.map((kept) => ({ id: kept.id, text: kept.content.trim() })),

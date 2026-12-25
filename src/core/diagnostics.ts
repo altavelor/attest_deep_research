@@ -404,6 +404,8 @@ export interface PromptDeltaMessageDiagnostic {
 
   content?: string;
 
+  images?: number;
+
   truncatedChars?: number;
   toolCallId?: string;
 

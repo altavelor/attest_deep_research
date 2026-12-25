@@ -1,7 +1,16 @@
 import { ApiFormat, ChatModelProvider, ChatRequest, ModelRoundProvider } from "@core/agent";
 import { ToolCallingCapabilities } from "@core/agent";
 import { ResearchAnswer } from "@core/answer";
-import type { ChatWebPages, DocumentImageDiscovery, ImageSearchRegistry } from "@application/ports";
+import type {
+  ChatImageOwner,
+  ChatImageStore,
+  ChatWebPages,
+  DocumentImageLookup,
+  ImageSearchRegistry,
+  PageRenderer,
+  PdfPageServices,
+  PictureServices,
+} from "@application/ports";
 import {
   ContextDiagnostics,
   ContextIndexDiagnostics,
@@ -30,6 +39,7 @@ import { VaultResearchPipeline } from "../VaultResearchPipeline";
 import { WebResearchPipeline } from "../WebResearchPipeline";
 import { ThinkingResearchFailure } from "../ThinkingResearchRunner";
 import type { AnswerTranslate } from "../pseudoToolCallCleanup";
+import type { UserImage } from "./attachedImages";
 
 export interface ResearchStrategyDeps {
   chatModel: ChatModelProvider;
@@ -56,7 +66,17 @@ export interface ResearchStrategyDeps {
 
   imageSearch?: ImageSearchRegistry;
 
-  documentImageCandidates?: DocumentImageDiscovery;
+  documentImages?: DocumentImageLookup;
+
+  pictures?: PictureServices;
+
+  pdfPages?: PdfPageServices;
+
+  pdfResponseBytes?: number;
+
+  pageRenderer?: PageRenderer;
+
+  chatImages?: { store: ChatImageStore; owner: ChatImageOwner };
   noteTools?: NoteToolService;
   vaultWriter?: VaultWriter;
   downloadFolder?: string;
@@ -80,6 +100,8 @@ export interface ResearchExecutionContext {
   policy: ResearchExecutionPolicy;
   retrieval: ResearchModeRetrievalParameters;
   indexDescription?: IndexDescriptionPromptContext;
+
+  userImages?: readonly UserImage[];
 
   executionStrategy?: ResearchExecutionStrategy;
 

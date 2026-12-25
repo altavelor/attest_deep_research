@@ -1,4 +1,4 @@
-import type { ChatMessage, ModelOutputItem } from "@core/agent";
+import type { ChatImagePart, ChatMessage, ModelOutputItem } from "@core/agent";
 import { ChatCompletionsRoundAdapter } from "@adapters/model-provider";
 import { mapOpenAiMessage } from "@adapters/model-provider/chat/providers/messageMappers";
 
@@ -68,6 +68,48 @@ describe("OpenAI message mapping", () => {
       content: "{}",
       tool_call_id: undefined,
     });
+  });
+});
+
+describe("messages with images", () => {
+  const png: ChatImagePart = {
+    handle: "img_1",
+    mimeType: "image/png",
+    base64: "AAAA",
+    width: 4,
+    height: 3,
+  };
+  const jpeg: ChatImagePart = { ...png, handle: "img_2", mimeType: "image/jpeg", base64: "BBBB" };
+
+  it("maps a user message to a text part and one image_url part per image and ignores other roles", () => {
+    expect(
+      [
+        { role: "user", content: "Look", images: [png, jpeg] },
+        { role: "user", content: "", images: [png] },
+        { role: "user", content: "Plain", images: [] },
+        { role: "tool", content: "{}", toolCallId: "c1", images: [png] },
+        { role: "assistant", content: "Done", images: [png] },
+      ].map((message) => mapOpenAiMessage(message as ChatMessage)),
+    ).toEqual([
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "Look" },
+          { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } },
+          { type: "image_url", image_url: { url: "data:image/jpeg;base64,BBBB" } },
+        ],
+      },
+      {
+        role: "user",
+        content: [
+          { type: "text", text: " " },
+          { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } },
+        ],
+      },
+      { role: "user", content: "Plain" },
+      { role: "tool", content: "{}", tool_call_id: "c1" },
+      { role: "assistant", content: "Done" },
+    ]);
   });
 });
 

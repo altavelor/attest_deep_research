@@ -1,4 +1,5 @@
 import { createToolCapabilitySettings } from "./toolCapabilities";
+import { createVisionCapabilitySettings, visionVerified } from "./visionCapabilities";
 import { ChatModelProfile, ReasoningCapabilitySettings } from "../types";
 
 export type CapabilityVerificationPhase =
@@ -7,6 +8,7 @@ export type CapabilityVerificationPhase =
 export interface CapabilityVerificationState {
   tools: CapabilityVerificationPhase;
   agent: CapabilityVerificationPhase;
+  vision: CapabilityVerificationPhase;
 }
 
 export function capabilityVerificationIdentity(
@@ -63,6 +65,14 @@ export function deriveCapabilityVerificationState(
         : reasoningVerified(profile.reasoningCapabilities)
           ? "advertised"
           : "not-tested",
+    vision:
+      profile.capabilities?.vision?.probe !== undefined
+        ? profile.capabilities.vision.probe
+          ? "verified"
+          : "not-verified"
+        : visionVerified(profile)
+          ? "advertised"
+          : "not-tested",
   };
 }
 
@@ -73,10 +83,13 @@ export function applyCapabilityVerificationState(
   return { ...current, ...update };
 }
 
-export function capabilityTags(profile: ChatModelProfile): Array<"Agent" | "Tools" | "Instant"> {
-  const tags: Array<"Agent" | "Tools"> = [];
+export function capabilityTags(
+  profile: ChatModelProfile,
+): Array<"Agent" | "Tools" | "Vision" | "Instant"> {
+  const tags: Array<"Agent" | "Tools" | "Vision"> = [];
   if (reasoningVerified(profile.reasoningCapabilities)) tags.push("Agent");
   if (toolsVerified(profile)) tags.push("Tools");
+  if (visionVerified(profile)) tags.push("Vision");
   return tags.length > 0 ? tags : ["Instant"];
 }
 
@@ -101,7 +114,11 @@ export function formatCapabilityVerificationStatus(state: CapabilityVerification
     };
     return `${subject}: ${phase[value]}`;
   };
-  return `${label("tools support", state.tools)} · ${label("agent mode support", state.agent)}`;
+  return [
+    label("tools support", state.tools),
+    label("agent mode support", state.agent),
+    label("vision support", state.vision),
+  ].join(" · ");
 }
 
 export function mergeChatProfileSettingsPreservingProbe(
@@ -123,6 +140,11 @@ export function mergeChatProfileSettingsPreservingProbe(
                 ? current.capabilities.toolCalling
                 : (editableCapabilities.toolCalling ?? current.capabilities?.toolCalling)
               : createToolCapabilitySettings(false),
+            vision: sameModel
+              ? current.capabilities?.vision?.probe !== undefined
+                ? current.capabilities.vision
+                : (editableCapabilities.vision ?? current.capabilities?.vision)
+              : createVisionCapabilitySettings(),
           },
         }
       : {}),

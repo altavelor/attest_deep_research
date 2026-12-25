@@ -177,7 +177,10 @@ describe("index profile status in the Index column", () => {
     expect(
       resolveIndexStatusBadge({
         t,
-        profile: { lastIndexedAt: "2026-07-03T10:20:30.000Z", indexVersion: 1 },
+        profile: {
+          lastIndexedAt: "2026-07-03T10:20:30.000Z",
+          indexVersion: REQUIRED_INDEX_VERSION,
+        },
         indexing: indexingState({ isStale: true }),
         enrichment: enrichmentState({ status: "done" }),
       }),

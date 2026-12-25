@@ -7,6 +7,7 @@ import type {
   AttestSettings,
   ServerProfile,
   ToolCapabilityProbeResult,
+  VisionProbeResult,
 } from "@adapters/settings";
 import { PluginDebugLogger } from "@adapters/settings";
 import { createTranslator } from "@adapters/i18n";
@@ -24,6 +25,7 @@ import {
 const probeToolControlCapabilities =
   vi.fn<(options: unknown) => Promise<ToolCapabilityProbeResult>>();
 const probeReasoningVisibility = vi.fn<(options: unknown) => Promise<unknown>>();
+const probeVisionCapability = vi.fn<(options: unknown) => Promise<VisionProbeResult>>();
 const inFlightProbes = new Set<Promise<unknown>>();
 
 function trackProbe<T>(promise: Promise<T>): Promise<T> {
@@ -40,6 +42,7 @@ vi.mock("@adapters/settings", async (importOriginal) => {
     probeToolControlCapabilities: (options: unknown) =>
       trackProbe(probeToolControlCapabilities(options)),
     probeReasoningVisibility: (options: unknown) => trackProbe(probeReasoningVisibility(options)),
+    probeVisionCapability: (options: unknown) => trackProbe(probeVisionCapability(options)),
   };
 });
 
@@ -66,6 +69,20 @@ function toolProbeResult(calls: boolean): ToolCapabilityProbeResult {
     probeAuditData: {
       ranAt: "2026-01-01T00:00:00.000Z",
       results: { required: [], specific: [], auto: [] },
+    },
+  };
+}
+
+function visionProbeResult(supported: boolean): VisionProbeResult {
+  return {
+    supported,
+    audit: {
+      ranAt: "2026-01-01T00:00:00.000Z",
+      modelName: "model",
+      apiFormat: "openai-compatible",
+      outcome: supported ? "supported" : "unsupported-ignored",
+      expected: ["red", "green", "blue", "white"],
+      reply: "red, green, blue, white",
     },
   };
 }
@@ -159,6 +176,8 @@ describe("settings capability prober failure and race handling", () => {
     probeToolControlCapabilities.mockReset();
     probeReasoningVisibility.mockReset();
     probeReasoningVisibility.mockRejectedValue(new Error("reasoning probe unavailable"));
+    probeVisionCapability.mockReset();
+    probeVisionCapability.mockRejectedValue(new Error("vision probe unavailable"));
     takeNotices();
   });
 
@@ -176,11 +195,17 @@ describe("settings capability prober failure and race handling", () => {
     probeToolControlCapabilities.mockRejectedValue(new Error("probe exploded"));
 
     harness.prober.startChatProfileProbes("chat");
-    expect(harness.prober.statusFor(harness.settings.chatModelProfiles[0]).tools).toBe("testing");
+    expect(harness.prober.statusFor(harness.settings.chatModelProfiles[0])).toMatchObject({
+      tools: "testing",
+      vision: "testing",
+    });
 
     await settle();
 
-    expect(harness.prober.statusFor(harness.settings.chatModelProfiles[0]).tools).toBe("failed");
+    expect(harness.prober.statusFor(harness.settings.chatModelProfiles[0])).toMatchObject({
+      tools: "failed",
+      vision: "failed",
+    });
     expect(harness.settings.chatModelProfiles[0].capabilities).toBeUndefined();
     expect(harness.savedCount()).toBe(0);
     expect(
@@ -190,42 +215,83 @@ describe("settings capability prober failure and race handling", () => {
     ).toEqual([
       "Capability detection failed for Chat.",
       "Tool capability detection failed for Chat.",
+      "Vision capability detection failed for Chat.",
     ]);
     expectNoProbeInFlight();
     harness.release();
   });
 
-  it("discards a probe result superseded by a model change while it was in flight", async () => {
-    const harness = createHarness();
-    const pending = deferred<ToolCapabilityProbeResult>();
-    probeToolControlCapabilities.mockReturnValue(pending.promise);
+  it.each([
+    [
+      "result",
+      (pending: ReturnType<typeof deferred<VisionProbeResult>>) =>
+        pending.resolve(visionProbeResult(true)),
+    ],
+    [
+      "failure",
+      (pending: ReturnType<typeof deferred<VisionProbeResult>>) =>
+        pending.reject(new Error("late")),
+    ],
+  ])(
+    "discards a probe %s superseded by a model change while it was in flight",
+    async (_name, settleVision) => {
+      const harness = createHarness();
+      const pending = deferred<ToolCapabilityProbeResult>();
+      const pendingVision = deferred<VisionProbeResult>();
+      probeToolControlCapabilities.mockReturnValue(pending.promise);
+      probeVisionCapability.mockReturnValue(pendingVision.promise);
 
-    harness.prober.startChatProfileProbes("chat");
-    harness.settings.chatModelProfiles[0].modelName = "another-model";
+      harness.prober.startChatProfileProbes("chat");
+      harness.settings.chatModelProfiles[0].modelName = "another-model";
 
-    pending.resolve(toolProbeResult(true));
-    await settle();
+      pending.resolve(toolProbeResult(true));
+      settleVision(pendingVision);
+      await settle();
 
-    expect(harness.settings.chatModelProfiles[0].capabilities).toBeUndefined();
-    expect(harness.savedCount()).toBe(0);
-    expect(harness.redisplayCount()).toBe(0);
-    expect(harness.prober.statusFor(harness.settings.chatModelProfiles[0]).tools).toBe(
-      "not-tested",
-    );
-    expectNoProbeInFlight();
-    harness.release();
-  });
+      expect(harness.settings.chatModelProfiles[0].capabilities).toBeUndefined();
+      expect(harness.savedCount()).toBe(0);
+      expect(harness.redisplayCount()).toBe(0);
+      expect(harness.prober.statusFor(harness.settings.chatModelProfiles[0])).toMatchObject({
+        tools: "not-tested",
+        vision: "not-tested",
+      });
+      expect(takeNotices().map((notice) => notice.message)).not.toContain(
+        "Vision capability detection failed for Chat.",
+      );
+      expectNoProbeInFlight();
+      harness.release();
+    },
+  );
 
   it("applies the probe result when the profile is unchanged", async () => {
     const harness = createHarness();
+    const pendingVision = deferred<VisionProbeResult>();
     probeToolControlCapabilities.mockResolvedValue(toolProbeResult(true));
+    probeVisionCapability.mockReturnValue(pendingVision.promise);
 
     harness.prober.startChatProfileProbes("chat");
     await settle();
 
+    expect(harness.prober.isChatProfileTestRunning(harness.settings.chatModelProfiles[0])).toBe(
+      true,
+    );
+    pendingVision.resolve(visionProbeResult(false));
+    await settle();
+
+    expect(harness.prober.isChatProfileTestRunning(harness.settings.chatModelProfiles[0])).toBe(
+      false,
+    );
+
     expect(harness.settings.chatModelProfiles[0].capabilities?.tools).toBe(true);
-    expect(harness.savedCount()).toBe(1);
-    expect(harness.prober.statusFor(harness.settings.chatModelProfiles[0]).tools).toBe("verified");
+    expect(harness.settings.chatModelProfiles[0].capabilities?.vision).toMatchObject({
+      probe: false,
+      probeAudit: { outcome: "unsupported-ignored" },
+    });
+    expect(harness.savedCount()).toBe(2);
+    expect(harness.prober.statusFor(harness.settings.chatModelProfiles[0])).toMatchObject({
+      tools: "verified",
+      vision: "not-verified",
+    });
     expectNoProbeInFlight();
     harness.release();
   });

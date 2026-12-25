@@ -1,7 +1,13 @@
 import { citationTarget } from "./citationLinks";
 import { linkifyUrlCitations } from "./urlCitations";
+import { attachedDisplaySource, isAttachedFilePath } from "@core/chat/attachedFile";
 import { AnswerWebReference, ResearchAnswer } from "@core/answer";
-import { expandArtifactMarkers, sanitizeAnswerArtifacts, type AnswerImage } from "@core/media";
+import {
+  ATTACHMENT_SOURCE_URL,
+  expandArtifactMarkers,
+  sanitizeAnswerArtifacts,
+  type AnswerImage,
+} from "@core/media";
 import { Citation, SourceReference } from "@core/model";
 import { formatCitation } from "@core/retrieval";
 import {
@@ -91,7 +97,7 @@ function gallerySections(answer: ResearchAnswer): string[] {
           "",
           literalMarkdown(image.alt || image.sourceLabel),
           galleryImageLink(image),
-          literalMarkdown(image.licensed === true ? (image.licenceName ?? "—") : "Page reference"),
+          literalMarkdown(licenceCell(image)),
           "",
         ].join(" | "),
       ),
@@ -101,13 +107,20 @@ function gallerySections(answer: ResearchAnswer): string[] {
   return sections;
 }
 
+function licenceCell(image: AnswerImage): string {
+  if (image.licensed === true) return image.licenceName ?? "—";
+  return image.sourceUrl === ATTACHMENT_SOURCE_URL ? "—" : "Page reference";
+}
+
 /**
  * Attribution comes from fetched pages and providers, so it is untrusted text.
  * A label that cannot be escaped safely, or a destination that could terminate
  * the link, degrades to plain text rather than emitting extra Markdown.
  */
 function galleryImageLink(image: AnswerImage): string {
+  if (image.sourceUrl === ATTACHMENT_SOURCE_URL) return "Attached image";
   const label = literalMarkdown(image.sourceLabel);
+  if (isAttachedFilePath(image.sourceUrl)) return label;
   if (/^https?:\/\//i.test(image.sourceUrl)) {
     const destination = markdownLinkDestination(image.sourceUrl);
     return destination ? `[${label}](${destination})` : label;
@@ -162,6 +175,9 @@ function citationsMarkdown(
  * escaped and a destination that could terminate the link degrades to plain text.
  */
 function citationLink(source: SourceReference): string {
+  if (source.kind !== "web" && isAttachedFilePath(source.path)) {
+    return literalMarkdown(formatCitation(attachedDisplaySource(source)).label);
+  }
   const label = escapeLinkText(formatCitation(source).label);
   const target = citationTarget(source);
   const destination =

@@ -53,7 +53,7 @@ export const settingsIndexing: EnSettingsIndexingMessages = {
     "L’index a changé depuis la dernière extraction des métadonnées — lancer Mettre à jour avec la section métadonnées activée.",
   "settings.indexStatus.reindexRequired.label": "Réindexation requise",
   "settings.indexStatus.reindexRequired.title":
-    "Cet index a été construit avant l’apparition des métadonnées d’images de documents — le reconstruire entièrement pour activer la découverte d’images par l’index. La recherche textuelle continue de fonctionner.",
+    "Cet index a été construit avant l’enregistrement des descriptions et des positions des images — le reconstruire entièrement pour lister les images à côté de leur texte. La recherche textuelle continue de fonctionner.",
   "settings.indexStatus.pausing.label": "Suspension",
   "settings.indexStatus.pausing.tooltip": "Suspension{detail}",
   "settings.indexStatus.indexing.label": "Indexation",

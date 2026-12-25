@@ -1,7 +1,9 @@
 import { App, TFile } from "obsidian";
 
+import type { ImageWireType } from "@core/agent";
 import type { AnswerImage } from "@core/media";
 import {
+  isChatImageId,
   isSafeVaultImagePath,
   isVaultFileFingerprint,
   mimeTypeForFormat,
@@ -16,9 +18,31 @@ export interface ResolvedImageSource {
   revoke?: () => void;
 }
 
+export interface StoredChatImages {
+  read(id: string): Promise<{ bytes: Uint8Array; mimeType: ImageWireType } | undefined>;
+}
+
 export interface ImageSourceResolverOptions {
   app: App;
   documentImages?: DocumentImageResolver;
+  chatImages?: StoredChatImages;
+}
+
+function blobSource(bytes: Uint8Array, type: string): ResolvedImageSource {
+  const objectUrl = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
+  return { src: objectUrl, revoke: () => URL.revokeObjectURL(objectUrl) };
+}
+
+async function storedPicture(
+  chatImages: StoredChatImages | undefined,
+  id: string,
+): Promise<ResolvedImageSource | undefined> {
+  try {
+    const stored = await chatImages?.read(id);
+    return stored ? blobSource(stored.bytes, stored.mimeType) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -37,6 +61,12 @@ export async function resolveAnswerImageSource(
   if (remote) {
     const checked = validateImageUrl(remote);
     return checked.ok ? { src: checked.url } : undefined;
+  }
+
+  if (image.chatImage !== undefined) {
+    return isChatImageId(image.chatImage)
+      ? storedPicture(options.chatImages, image.chatImage)
+      : undefined;
   }
 
   const vaultSource = image.vaultSource;
@@ -62,7 +92,5 @@ export async function resolveAnswerImageSource(
   );
   if (!resolved) return undefined;
 
-  const blob = new Blob([resolved.data as BlobPart], { type: mimeTypeForFormat(resolved.format) });
-  const objectUrl = URL.createObjectURL(blob);
-  return { src: objectUrl, revoke: () => URL.revokeObjectURL(objectUrl) };
+  return blobSource(resolved.data, mimeTypeForFormat(resolved.format));
 }
