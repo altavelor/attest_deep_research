@@ -43,7 +43,6 @@ function chat(verified: boolean): ChatModelProfile {
     serverProfileId: "server",
     modelName: "model",
     toolsEnabled: true,
-    noteMutationAccess: false,
     reasoning: { mode: "off", summary: "off" },
     capabilities: verified
       ? { chat: true, embeddings: false, tools: true, detectionSource: "metadata" }

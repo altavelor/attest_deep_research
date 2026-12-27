@@ -113,9 +113,9 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
     "الوضع التلقائي يستخدم افتراضي المزوّد أو قيمة مُتحقَّقًا منها.",
   "settings.capabilityControls.effort.auto": "تلقائي",
   "settings.capabilityControls.effort.enableAgentic": "فعّل وضع الوكيل لاختيار مستوى الاستدلال.",
-  "settings.capabilityControls.tools.name": "الأدوات",
+  "settings.capabilityControls.tools.name": "أدوات تحرير الخزنة",
   "settings.capabilityControls.tools.desc":
-    "السماح لهذا النموذج باستدعاء أدوات الملاحظات — القراءة والبحث وتعديل ملاحظات الخزنة (عند منح صلاحية التحرير). تُدار أدوات بحث الفهرس والويب في وضع التفكير بشكل منفصل.",
+    "السماح لهذا النموذج بإنشاء الملاحظات وتحريرها وحذفها وحفظ المستندات المنزّلة في الخزنة. تتوفر قراءة الملاحظات والبحث فيها بشكل مستقل.",
   "settings.capabilityControls.images.name": "الصور",
   "settings.capabilityControls.images.desc":
     "السماح لهذا النموذج باستقبال الصور — الصور المرفقة والصور الموجودة في الصفحات والمستندات وصفحات PDF المعروضة. أوقفه لمنع إرسال الصور إلى هذا المزوّد.",

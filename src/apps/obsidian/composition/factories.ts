@@ -34,7 +34,6 @@ import {
   resolveEffectiveChatApiProtocol,
   resolveEffectiveImages,
   resolveEffectiveReasoning,
-  resolveEffectiveTools,
 } from "@adapters/settings";
 import { FetchUrlStatusChecker } from "@adapters/web";
 import { resolveIndexDescriptionForPrompt } from "@adapters/indexing";
@@ -121,8 +120,9 @@ export function createResearchService(
   const contextFiles = attachedFiles ?? vaultFiles;
   const contextExtractors = createContextExtractorsForProfile(ctx, reportedProfile);
   const toolResolution = resolveToolCapabilities(chatProfile.capabilities?.toolCalling);
-  const toolsEnabled = resolveEffectiveTools(chatProfile);
-  const vaultWriter = chatProfile.noteMutationAccess ? new ObsidianVaultWriter(ctx.app) : undefined;
+  const toolsEnabled = toolResolution.capabilities.calls;
+  const vaultWriter =
+    toolsEnabled && chatProfile.toolsEnabled ? new ObsidianVaultWriter(ctx.app) : undefined;
   const scriptRunner = settings.scriptCalculations ? new QuickJsScriptRunner() : undefined;
   let effectiveProtocol = resolveEffectiveChatApiProtocol(chatProfile);
   if (
@@ -271,7 +271,6 @@ export function createResearchService(
           extractors: contextExtractors,
           getActiveFilePath: () => ctx.app.workspace.getActiveFile()?.path,
           writer: vaultWriter,
-          noteMutationAccess: chatProfile.noteMutationAccess,
           documentImages: createNoteImageExtractor(ctx),
         })
       : undefined,

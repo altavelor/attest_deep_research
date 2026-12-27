@@ -332,7 +332,6 @@ function upsertChatModelProfile(
       serverProfileId,
       modelName: draft.modelName,
       toolsEnabled: true,
-      noteMutationAccess: true,
       reasoning: reasoningDefaults(reasoningCapabilities),
       ...(reasoningCapabilities ? { reasoningCapabilities } : {}),
       capabilities,

@@ -125,9 +125,9 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.capabilityControls.effort.auto": "Auto",
   "settings.capabilityControls.effort.enableAgentic":
     "Agentenmodus aktivieren, um einen Reasoning-Aufwand zu wählen.",
-  "settings.capabilityControls.tools.name": "Tools",
+  "settings.capabilityControls.tools.name": "Vault-Bearbeitungswerkzeuge",
   "settings.capabilityControls.tools.desc":
-    "Diesem Modell erlauben, Notiz-Tools aufzurufen — Vault-Notizen lesen, durchsuchen und (mit Schreibrechten) ändern. Index- und Web-Recherche-Tools im Modus Denken werden getrennt geregelt.",
+    "Diesem Modell erlauben, Notizen zu erstellen, zu bearbeiten und zu löschen sowie heruntergeladene Dokumente im Vault zu speichern. Notizen können unabhängig davon gelesen und durchsucht werden.",
   "settings.capabilityControls.images.name": "Bilder",
   "settings.capabilityControls.images.desc":
     "Diesem Modell erlauben, Bilder zu empfangen — angehängte Bilder, Bilder aus Seiten und Dokumenten sowie gerenderte PDF-Seiten. Ausschalten, damit keine Bilder an diesen Anbieter gesendet werden.",

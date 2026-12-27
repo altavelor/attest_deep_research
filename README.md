@@ -190,8 +190,8 @@ per-chat index so that later turns can search them without downloading them agai
 this index off, give it its own embedding model, and limit its size under **Settings → Retrieval**. Add or disable sources under **Settings →
 External sources**; see the [web source reference](docs/web-sources.md) for details.
 
-Note mutation is profile-scoped. A tool-enabled model may create, update, or delete notes, so use a
-read-only profile when needed.
+**Vault edit tools** lets a compatible model create, update, or delete notes and save downloaded
+documents. Turn it off in the model profile for read-only access to the vault.
 
 ## Compatibility and limitations
 

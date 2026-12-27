@@ -17,7 +17,6 @@ import {
   resolveChatModelProfile,
   resolveEffectiveChatApiProtocol,
   resolveEffectiveReasoning,
-  resolveEffectiveTools,
   resolvePageReaderModel,
   resolveWebIndexModel,
   updateActiveIndexProfile,
@@ -174,7 +173,6 @@ describe("Attest settings", () => {
             serverProfileId: "server-openrouter",
             modelName: "openai/gpt-4.1",
             toolsEnabled: true,
-            noteMutationAccess: true,
             reasoning: { mode: "off", summary: "off" },
             createdAt: "2026-06-01T00:00:00.000Z",
             updatedAt: "2026-06-01T00:00:00.000Z",
@@ -210,6 +208,36 @@ describe("Attest settings", () => {
     expect(settings).not.toHaveProperty("forceEagerResearch");
     expect(settings).not.toHaveProperty("showChatIndexControl");
     expect(settings).not.toHaveProperty("legacyIndexFolder");
+  });
+
+  it("migrates the old write permission into the single vault edit switch", () => {
+    const profile = {
+      id: "m",
+      name: "Model",
+      serverProfileId: "s",
+      modelName: "model",
+      toolsEnabled: true,
+      reasoning: { mode: "off" as const, summary: "off" as const },
+      createdAt: "2026-06-01T00:00:00.000Z",
+      updatedAt: "2026-06-01T00:00:00.000Z",
+    };
+    const profiles = [false, true].map((noteMutationAccess, index) => ({
+      ...profile,
+      id: `legacy-${index}`,
+      noteMutationAccess,
+    }));
+
+    const settings = readSettings(currentSettings({ chatModelProfiles: [...profiles, profile] }));
+
+    expect(settings.chatModelProfiles.map(({ toolsEnabled }) => toolsEnabled)).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    expect(settings.chatModelProfiles[0]).not.toHaveProperty("noteMutationAccess");
+
+    settings.chatModelProfiles[0].toolsEnabled = true;
+    expect(readSettings(settings).chatModelProfiles[0].toolsEnabled).toBe(true);
   });
 
   it("defaults query expansion on for settings saved before it became toggleable", () => {
@@ -267,7 +295,6 @@ describe("Attest settings", () => {
           serverProfileId: "s",
           modelName: "model",
           toolsEnabled: true,
-          noteMutationAccess: true,
           reasoning: { mode: "auto", summary: "off" },
           reasoningCapabilities: {
             source: "probe",
@@ -290,7 +317,6 @@ describe("Attest settings", () => {
       ],
     }).chatModelProfiles[0];
 
-    expect(resolveEffectiveTools(profile)).toBe(true);
     expect(resolveEffectiveChatApiProtocol(profile)).toBe("responses");
     expect(resolveEffectiveReasoning(profile, "responses")).toEqual({
       enabled: true,
@@ -304,7 +330,6 @@ describe("Attest settings", () => {
       serverProfileId: "s",
       modelName: "model",
       toolsEnabled: true,
-      noteMutationAccess: true,
       reasoning: { mode: "off" as const, summary: "off" as const },
       createdAt: "2026-06-01T00:00:00.000Z",
       updatedAt: "2026-06-01T00:00:00.000Z",
@@ -438,7 +463,6 @@ describe("Attest settings", () => {
             serverProfileId: "server-a",
             modelName: "model-a",
             toolsEnabled: true,
-            noteMutationAccess: true,
             reasoning: { mode: "off", summary: "off" },
             createdAt: "2026-06-01T00:00:00.000Z",
             updatedAt: "2026-06-01T00:00:00.000Z",
@@ -733,7 +757,6 @@ describe("legacy API format migration", () => {
             serverProfileId: "server-legacy",
             modelName: "model",
             toolsEnabled: true,
-            noteMutationAccess: false,
             reasoning: { mode: "on", summary: "off" },
             ...timestamps,
           },

@@ -47,7 +47,6 @@ export interface ChatModelProfile {
   modelName: string;
   toolsEnabled: boolean;
   imagesEnabled?: boolean;
-  noteMutationAccess: boolean;
   reasoning: ReasoningProfileSettings;
   reasoningCapabilities?: ReasoningCapabilitySettings;
   temperature?: number;

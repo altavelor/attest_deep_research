@@ -13,7 +13,6 @@ describe("chat model profile save", () => {
       serverProfileId: "server-1",
       modelName: "model-1",
       toolsEnabled: false,
-      noteMutationAccess: false,
       reasoning: { mode: "on" as const, summary: "off" as const },
       reasoningCapabilities: {
         source: "probe" as const,
@@ -62,7 +61,6 @@ describe("chat model profile save", () => {
       serverProfileId: "server-1",
       modelName: "model-1",
       toolsEnabled: false,
-      noteMutationAccess: false,
       reasoning: { mode: "auto" as const, summary: "off" as const },
       capabilities: {
         chat: true,
@@ -100,7 +98,6 @@ describe("chat model profile save", () => {
       serverProfileId: "server-1",
       modelName: "model-1",
       toolsEnabled: true,
-      noteMutationAccess: true,
       reasoning: { mode: "on" as const, summary: "off" as const },
       reasoningCapabilities: {
         source: "probe" as const,

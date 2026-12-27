@@ -36,7 +36,6 @@ function chat(id: string, overrides: Partial<ChatModelProfile> = {}): ChatModelP
     serverProfileId: "server",
     modelName: id,
     toolsEnabled: true,
-    noteMutationAccess: false,
     reasoning: { mode: "off", summary: "off" },
     createdAt: now,
     updatedAt: now,
