@@ -9,6 +9,7 @@ import {
   createConversationSourceRegistry,
   registerConversationEvidence,
 } from "@core/chat/sourceRegistry";
+import { attachedFilePath } from "@core/chat/attachedFile";
 import { DEEP_RESEARCH_SCHEMA } from "@core/research/deepResearch";
 import { chatInput, DOCUMENT_CHAT_SETTINGS, subAgentSection } from "../support/chatDocuments";
 import { createTestSessionManager, gatedResearch } from "../support/chatSessions";
@@ -68,9 +69,29 @@ it("copies a finished live chat and its pages, pictures and files into an indepe
     startedAt: firstMessage.createdAt,
     status: "completed",
   } as const;
+  const picture = pngBytes(1, 1);
+  const bytes = Uint8Array.of(42);
+  const path = attachedFilePath({ id: "notes", name: "notes.txt" });
   const saved = await repository.saveChat(
     chatInput({
       title: "Source",
+      messages: [
+        {
+          ...firstMessage,
+          contextPaths: [path],
+          attachments: [
+            {
+              id: "picture",
+              chatImage: "picture",
+              mimeType: "image/png",
+              name: "picture.png",
+              width: 1,
+              height: 1,
+              bytes: picture.byteLength,
+            },
+          ],
+        },
+      ],
       sourceRegistry,
       diagnosticJournal,
       researchSection,
@@ -88,8 +109,6 @@ it("copies a finished live chat and its pages, pictures and files into an indepe
     })
   ).chat;
   const owner = { kind: "chat", id: source.id } as const;
-  const picture = pngBytes(1, 1);
-  const bytes = Uint8Array.of(42);
   await images.save(owner, "picture", picture, "image/png");
   await attachments.save(owner, "notes", "notes.txt", bytes);
   const sourcePath = `chats/${source.id}.json`;
@@ -177,10 +196,7 @@ it("leaves no chat, pages or files behind a failed copy or commit, and only logs
   await sourcePages.save(webPage);
   const copyError = new Error("Copy failed");
   const copy = webPages.copy.bind(webPages);
-  const copyPages = vi.spyOn(webPages, "copy").mockImplementation(async (from, to) => {
-    await copy(from, to);
-    throw copyError;
-  });
+  const copyPages = vi.spyOn(webPages, "copy").mockRejectedValueOnce(copyError);
   const sourceKey = { chatId: source.id };
 
   await expect(manager.forkChat(sourceKey, title)).resolves.toEqual({
@@ -192,25 +208,31 @@ it("leaves no chat, pages or files behind a failed copy or commit, and only logs
   expect(await files.read({ kind: "chat", id: removed }, "notes")).toBeUndefined();
   expect(await webPages.open(removed).get(webPage.evidenceId)).toBeUndefined();
 
+  const saveError = new Error("Could not create stored chat");
+  const commit = vi.spyOn(repository, "commitChatDocument");
   const pageDeleteError = new Error("Could not delete pages");
   const deletePages = vi.spyOn(webPages, "delete").mockRejectedValueOnce(pageDeleteError);
+  commit.mockRejectedValueOnce(saveError);
   await expect(manager.forkChat(sourceKey, title)).resolves.toEqual({
     ok: false,
-    error: copyError,
+    error: saveError,
   });
   const orphan = copyPages.mock.calls[1]![1];
   expect(deletePages).toHaveBeenCalledWith(orphan);
   expect(logError.mock.calls).toEqual([[pageDeleteError]]);
 
-  const saveError = new Error("Could not create stored chat");
   copyPages.mockImplementation(copy);
-  vi.spyOn(repository, "commitChatDocument").mockRejectedValueOnce(saveError);
+  commit.mockImplementationOnce(async ({ chat }) => {
+    await files.save({ kind: "chat", id: chat!.id! }, "external", "external.txt", Uint8Array.of(1));
+    throw saveError;
+  });
   await expect(manager.forkChat(sourceKey, title)).resolves.toEqual({
     ok: false,
     error: saveError,
   });
   const uncommitted = copyPages.mock.calls[2]![1];
   expect(await files.read({ kind: "chat", id: uncommitted }, "notes")).toBeUndefined();
+  expect(await files.read({ kind: "chat", id: uncommitted }, "external")).toBeDefined();
   expect(await webPages.open(uncommitted).get(webPage.evidenceId)).toBeUndefined();
   expect((await repository.listChats()).map((row) => row.id)).toEqual([source.id]);
 
@@ -239,6 +261,12 @@ it("preserves an existing page folder if its ID collides with a newly saved fork
   expect((await repository.listChats()).map((row) => row.id)).toEqual([source.id]);
   expect(await store.open("page-owner").text(ownedPage.evidenceId)).toBe(ownedPage.text);
   expect(fileSystem.filePaths()).toEqual(before);
+  const sourceManifest = before.find((path) => path.endsWith("/chat-1/pages.json"))!;
+  await fileSystem.writeText(sourceManifest.replace("/pages.json", "/.pending/journal.json"), "{}");
+  await expect(manager.forkChat({ chatId: source.id }, title)).resolves.toMatchObject({
+    ok: false,
+  });
+  expect(await store.open("page-owner").text(ownedPage.evidenceId)).toBe(ownedPage.text);
 });
 
 it("copies the session that owns the chat, not a duplicate adopted during its first run", async () => {
@@ -341,7 +369,7 @@ it("publishes the fork only after its pages, fencing the source chat until then"
   vi.spyOn(webPages, "copy").mockImplementationOnce(async (from, to) => {
     copying.resolve();
     await finishCopy.promise;
-    await copy(from, to);
+    return copy(from, to);
   });
   const fork = manager.forkChat({ chatId: source.id }, title);
   await copying.promise;
@@ -382,4 +410,30 @@ it("publishes the fork only after its pages, fencing the source chat until then"
     [source.id, result.chatId].sort(),
   );
   expect(manager.canDeleteChat(source.id)).toBe(true);
+});
+
+it("refuses a fork if a captured disk attachment is detached while it is copying", async () => {
+  const webPages = fakeChatWebPagesStore();
+  const { manager, repository } = createTestSessionManager({ webPages });
+  const path = attachedFilePath({ id: "notes", name: "notes.txt" });
+  const saved = await repository.saveChat(chatInput({ attachedContextPaths: [path] }));
+  const { sessionId } = manager.adoptChat(saved, DOCUMENT_CHAT_SETTINGS);
+  const copying = deferred<void>();
+  const finish = deferred<void>();
+  vi.spyOn(webPages, "copy").mockImplementationOnce(async () => {
+    copying.resolve();
+    await finish.promise;
+    return { created: false };
+  });
+
+  const fork = manager.forkChat({ sessionId }, title);
+  await copying.promise;
+  manager.update(sessionId, { attachedContextPaths: [] });
+  finish.resolve();
+
+  await expect(fork).resolves.toMatchObject({
+    ok: false,
+    error: { message: "The attached files changed while the chat was being forked." },
+  });
+  expect((await repository.listChats()).map(({ id }) => id)).toEqual([saved.id]);
 });

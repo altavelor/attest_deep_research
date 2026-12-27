@@ -28,9 +28,10 @@ export function fakeChatWebPagesStore(maxPageChars = 4_000_000): ChatWebPagesSto
     copy: async (from, to) => {
       if (chats.has(to)) throw new ChatWebCopyDestinationExistsError();
       const source = chats.get(from);
-      if (!source) return;
+      if (!source) return { created: false };
       const entries = structuredClone(source.entries);
       chats.set(to, { entries, pages: buildFakeChatWebPages(entries, maxPageChars) });
+      return { created: true };
     },
     delete: async (id) => {
       chats.delete(id);

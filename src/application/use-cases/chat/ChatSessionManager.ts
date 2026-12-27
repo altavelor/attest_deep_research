@@ -334,7 +334,7 @@ export class ChatSessionManager {
           isBusy: (id) => this.sessionBusy(id, false),
           saveInput: (state) => this.saveInput(state),
           settle: (id) => this.awaitPendingWrites(id),
-          deleteWebPages: (id) => this.deleteWebPages(id),
+          deleteWebPages: (id) => this.deleteWebPages(id, false),
           logError: (error) => environment.logError?.(error),
         },
         source,
@@ -586,11 +586,10 @@ export class ChatSessionManager {
     return { pagesKept };
   }
 
-  private async deleteWebPages(chatId: string): Promise<boolean> {
-    const filesGone = await deleteOwnerFiles(this.options.environment, {
-      kind: "chat",
-      id: chatId,
-    });
+  private async deleteWebPages(chatId: string, deleteFiles = true): Promise<boolean> {
+    const filesGone =
+      !deleteFiles ||
+      (await deleteOwnerFiles(this.options.environment, { kind: "chat", id: chatId }));
     try {
       await this.options.environment.webPages?.delete(chatId);
       if (filesGone) this.orphanedPages.delete(chatId);

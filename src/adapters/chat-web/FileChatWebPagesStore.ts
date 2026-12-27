@@ -54,7 +54,11 @@ export class FileChatWebPagesStore implements ChatWebPagesStore {
     return this.chat(chatId);
   }
 
-  async copy(fromChatId: string, toChatId: string): Promise<void> {
+  async copy(
+    fromChatId: string,
+    toChatId: string,
+    options?: { deferQuota: boolean },
+  ): Promise<{ created: boolean; enforceQuota?: () => Promise<void> }> {
     if (!isSafeChatId(fromChatId) || !isSafeChatId(toChatId)) throw new Error("Invalid chat ID.");
     if (fromChatId === toChatId) {
       throw new ChatWebCopyDestinationExistsError("Cannot copy chat web pages to the same chat.");
@@ -65,20 +69,32 @@ export class FileChatWebPagesStore implements ChatWebPagesStore {
 
     const target = resolveInsideVaultFolder(this.options.root, toChatId);
     const path = this.path(key);
+    let created = false;
     const files = this.chat(fromChatId)
       .copyFilesTo(target, this.chat(toChatId), {
-        creating: () => this.copyingFolders.add(key),
+        creating: () => {
+          created = true;
+          this.copyingFolders.add(key);
+        },
         invalidate: () => this.invalidateHandles(path),
         signal: this.lifetime.signal,
       })
       .finally(() => this.copyingFolders.delete(key));
     const settled = files
       .then(async (bytes) => {
-        if (bytes > 0) await this.total.written(toChatId, bytes, fromChatId);
+        if (!options?.deferQuota && bytes > 0)
+          await this.total.written(toChatId, bytes, fromChatId);
       })
       .finally(() => this.copyTargets.delete(key));
     this.copyTargets.set(key, { files, settled });
     await settled;
+    const bytes = await files;
+    return {
+      created,
+      ...(options?.deferQuota && bytes > 0
+        ? { enforceQuota: () => this.total.written(toChatId, bytes, fromChatId) }
+        : {}),
+    };
   }
 
   async delete(chatId: string): Promise<void> {

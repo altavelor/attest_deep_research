@@ -121,7 +121,12 @@ export class ChatOwnerFolders {
       const copied = new Set<string>();
       let countedBytes = 0;
       let otherBytes = 0;
-      const clean = () => this.removeFolder(target);
+      const clean = async (): Promise<void> => {
+        for (const name of copied) await fileSystem.removeReplaceable(`${target}/${name}`);
+        if ((await fileSystem.exists(target)) && (await fileSystem.list(target)).length === 0) {
+          await fileSystem.removeFolder(target);
+        }
+      };
       try {
         for (const folder of this.readFolders(owner)) {
           if (!(await fileSystem.exists(folder))) continue;
@@ -145,8 +150,12 @@ export class ChatOwnerFolders {
             }
             const bytes = await fileSystem.readBinary(source);
             if (bytes.byteLength !== stat.size) throw new Error("Stored chat file size changed.");
+            const path = `${target}/${name}`;
+            if (await fileSystem.exists(path)) {
+              throw new Error("Chat file destination already exists.");
+            }
             copied.add(name);
-            await fileSystem.writeBinary(`${target}/${name}`, bytes);
+            await fileSystem.writeBinary(path, bytes);
           }
         }
       } catch (error) {

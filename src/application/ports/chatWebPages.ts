@@ -84,7 +84,12 @@ export class ChatWebCopyDestinationExistsError extends Error {
 
 export interface ChatWebPagesStore {
   open(chatId: string): ChatWebPages;
-  copy(fromChatId: string, toChatId: string): Promise<void>;
+  /** Copies the index, cleaning up owned partial output if it fails. */
+  copy(
+    fromChatId: string,
+    toChatId: string,
+    options?: { deferQuota: boolean },
+  ): Promise<{ created: boolean; enforceQuota?: () => Promise<void> }>;
   delete(chatId: string): Promise<void>;
   dispose(): void | Promise<void>;
 }

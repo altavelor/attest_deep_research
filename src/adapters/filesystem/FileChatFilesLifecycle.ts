@@ -32,7 +32,11 @@ export class FileChatFilesLifecycle implements ChatFilesLifecycle {
         await Promise.all([cleanImages(), cleanFiles()]);
       };
     } catch (error) {
-      await cleanImages();
+      try {
+        await cleanImages();
+      } catch (cleanupError) {
+        throw new AggregateError([error, cleanupError], "The chat file copy and cleanup failed.");
+      }
       throw error;
     }
   }

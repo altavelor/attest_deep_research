@@ -20,8 +20,10 @@ describe("total size limit over the chat indexes", () => {
     await other.save(page("uncited", text(3000)));
     capacity.totalBytes = await store.totalSize();
 
-    await store.copy(chatId, "fork");
+    const copy = await store.copy(chatId, "fork", { deferQuota: true });
 
+    expect(await ids(other)).toEqual(["uncited"]);
+    await copy.enforceQuota!();
     expect(await ids(other)).toEqual([]);
     expect(await ids(pages)).toEqual(["source"]);
     expect(await ids(store.open("fork"))).toEqual(["source"]);

@@ -1,10 +1,10 @@
 import {
-  ChatWebCopyDestinationExistsError,
   type ChatFilesLifecycle,
   type ChatImageOwner,
   type ChatRepository,
   type ChatWebPagesStore,
 } from "@application/ports";
+import { isAttachedFilePath } from "@core/chat/attachedFile";
 import { isNonTerminalChatSessionStatus } from "@core/chat/chatSession";
 import { forkSaveInput, saveInputOfChat } from "@core/chat/chatFork";
 import type { SaveChatInput, SavedChat } from "@core/chat/savedChat";
@@ -35,7 +35,8 @@ export interface ForkContext {
 }
 
 type ForkSnapshot =
-  { ok: true; owner: ChatImageOwner; input: SaveChatInput } | { ok: false; refusal: ForkRefusal };
+  | { ok: true; owner: ChatImageOwner; input: SaveChatInput; sessionId?: string }
+  | { ok: false; refusal: ForkRefusal };
 
 /** Copies the pages under a reserved ID first, so the new chat appears only once it is complete. */
 export async function forkChatSession(
@@ -50,24 +51,28 @@ export async function forkChatSession(
     const sourceId = snapshot.owner.kind === "chat" ? snapshot.owner.id : undefined;
     const pages = sourceId === undefined ? undefined : context.webPages;
     let cleanFiles: (() => Promise<void>) | undefined;
-    let copyingPages = false;
+    let copiedPages = false;
+    let enforceQuota: (() => Promise<void>) | undefined;
     try {
       cleanFiles = await context.chatFiles?.copy(snapshot.owner, chatId);
       if (pages && sourceId !== undefined) {
-        copyingPages = true;
-        await pages.copy(sourceId, chatId);
+        const copy = await pages.copy(sourceId, chatId, { deferQuota: true });
+        copiedPages = copy.created;
+        enforceQuota = copy.enforceQuota;
       }
+      ensureAttachedFilesStillPresent(context, snapshot);
       await context.repository.commitChatDocument({
         chatId: null,
         chat: { ...snapshot.input, id: chatId },
       });
     } catch (error) {
       await cleanFiles?.().catch((error: unknown) => context.logError(error));
-      if (copyingPages && !(error instanceof ChatWebCopyDestinationExistsError)) {
+      if (copiedPages) {
         await deleteForkPages(context, chatId);
       }
       return { ok: false, error };
     }
+    await enforceQuota?.().catch((error: unknown) => context.logError(error));
     return { ok: true, chatId };
   } catch (error) {
     return { ok: false, error };
@@ -117,7 +122,7 @@ async function snapshotOfSession(
   if (!state) return { ok: false, refusal: "missing" };
   if (context.isBusy(sessionId)) return { ok: false, refusal: "run-active" };
   if (!state.messages.length) return { ok: false, refusal: "empty" };
-  return snapshot(context, sessionImageOwner(state), context.saveInput(state), title);
+  return snapshot(context, sessionImageOwner(state), context.saveInput(state), title, sessionId);
 }
 
 function hasActiveRun(chat: SavedChat | null): boolean {
@@ -129,12 +134,27 @@ function snapshot(
   owner: ChatImageOwner,
   input: SaveChatInput,
   title: string,
+  sessionId?: string,
 ): ForkSnapshot {
   return {
     ok: true,
     owner,
+    sessionId,
     input: forkSaveInput(input, { title, at: context.now().toISOString() }),
   };
+}
+
+function ensureAttachedFilesStillPresent(
+  context: ForkContext,
+  snapshot: Extract<ForkSnapshot, { ok: true }>,
+): void {
+  if (!snapshot.sessionId) return;
+  const paths = snapshot.input.attachedContextPaths.filter(isAttachedFilePath);
+  if (!paths.length) return;
+  const current = context.sessionState(snapshot.sessionId)?.attachedContextPaths;
+  if (paths.some((path) => !current?.includes(path))) {
+    throw new Error("The attached files changed while the chat was being forked.");
+  }
 }
 
 async function deleteForkPages(context: ForkContext, chatId: string): Promise<void> {
