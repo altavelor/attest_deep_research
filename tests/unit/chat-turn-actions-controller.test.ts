@@ -29,6 +29,7 @@ it("reports refused actions and leaves alone a chat that is no longer on screen"
     refreshSavedChats,
     openChat: async () => {},
     closeSubAgents: () => {},
+    restoreAttachments: () => {},
     resetViewState,
     renderAll,
     focusComposer: () => {},

@@ -18,7 +18,7 @@ import {
   IMAGE_TOKEN_ESTIMATE,
   type ResearchMode,
 } from "@core/research";
-import type { ChatAttachment } from "@core/chat/chatAttachment";
+import { MAX_ATTACHMENTS_PER_MESSAGE, type ChatAttachment } from "@core/chat/chatAttachment";
 import { ChatDisplayMessage } from "@core/conversation";
 import type { Translate } from "@adapters/i18n";
 import type { ResearchSectionView, ResearchTurnInput } from "@core/research/deepResearch";
@@ -418,8 +418,10 @@ export class ResearchQuestionController {
       this.options.getResearchMode(sessionId),
     );
     const refusal =
-      this.options.getImageRefusal?.(model || this.options.getCurrentModel(sessionId), mode) ??
-      null;
+      attachments.length > MAX_ATTACHMENTS_PER_MESSAGE
+        ? this.options.t("chat.attachments.tooMany", { count: MAX_ATTACHMENTS_PER_MESSAGE })
+        : (this.options.getImageRefusal?.(model || this.options.getCurrentModel(sessionId), mode) ??
+          null);
     if (refusal === null) return null;
     this.setProgressStatus(sessionId, refusal);
     if (notify && this.options.isSessionDisplayed(sessionId)) new Notice(refusal);

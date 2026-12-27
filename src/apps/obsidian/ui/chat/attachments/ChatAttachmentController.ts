@@ -52,6 +52,13 @@ export class ChatAttachmentController {
     return run;
   }
 
+  restore(attachments: readonly ChatAttachment[]): void {
+    const merged = new Map([...attachments, ...this.items].map((item) => [item.id, item]));
+    if (merged.size === this.items.length) return;
+    this.items = [...merged.values()];
+    this.options.onChange();
+  }
+
   async remove(id: string): Promise<void> {
     const removed = this.items.find((item) => item.id === id);
     if (!removed) return;

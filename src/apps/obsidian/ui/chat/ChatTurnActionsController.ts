@@ -6,6 +6,7 @@ import type {
   RollbackOutcome,
   RollbackPreview,
 } from "@application/use-cases/chat";
+import type { ChatAttachment } from "@core/chat/chatAttachment";
 import { normalizeTitle } from "@core/chat/savedChat";
 import { toUserMessage } from "@core/errors";
 import { rollbackRefusalText } from "./rollbackRefusalText";
@@ -22,6 +23,7 @@ export interface ChatTurnActionsContext {
   refreshSavedChats: () => Promise<void>;
   openChat: (chatId: string) => Promise<void>;
   closeSubAgents: (sessionId: string) => void;
+  restoreAttachments: (sessionId: string, attachments: readonly ChatAttachment[]) => void;
   resetViewState: () => void;
   renderAll: () => void;
   focusComposer: () => void;
@@ -80,6 +82,7 @@ export class ChatTurnActionsController {
         if (this.context.isDisplayed(sessionId)) this.context.renderAll();
         return;
       }
+      if (outcome.attachments) this.context.restoreAttachments(sessionId, outcome.attachments);
       this.context.closeSubAgents(sessionId);
       if (this.context.isDisplayed(sessionId)) {
         this.context.resetViewState();

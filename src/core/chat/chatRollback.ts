@@ -7,6 +7,7 @@ import {
   type SubAgentNoticeEntry,
   type SubAgentStateSnapshot,
 } from "@core/research/subAgent";
+import type { ChatAttachment } from "./chatAttachment";
 import { lastTurnOf, lastTurnRefusal, type RollbackRefusal } from "./lastTurn";
 import type { ConversationSourceRegistry } from "./sourceRegistry";
 import { withoutMessageUsages } from "./sourceUsageRemoval";
@@ -35,6 +36,7 @@ export interface RolledBackChat {
   subAgents: SubAgentStateSnapshot | null;
   question: string;
   contextPaths: string[];
+  attachments: ChatAttachment[];
   startedAt: string;
   counts: RollbackCounts;
 }
@@ -91,6 +93,7 @@ export function rollbackLastTurn(source: RollbackSource): RollbackResult {
       subAgents,
       question: turn.question,
       contextPaths: turn.contextPaths,
+      attachments: turn.attachments,
       startedAt: turn.startedAt,
       counts: {
         messages: removed.length,

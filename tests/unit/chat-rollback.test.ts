@@ -57,7 +57,17 @@ const source: RollbackSource = {
   researchUpdatedAt: null,
 };
 
-it("restores the preceding chat and returns the latest question and context", () => {
+it("restores the preceding chat and returns the latest question, context and pictures", () => {
+  const attachments = [
+    {
+      id: "shot",
+      chatImage: "shot",
+      mimeType: "image/png" as const,
+      width: 40,
+      height: 30,
+      bytes: 24,
+    },
+  ];
   const keptNotice: SubAgentNoticeEntry = {
     eventKey: "notice-earlier",
     parentRunId: "parent-earlier",
@@ -103,7 +113,7 @@ it("restores the preceding chat and returns the latest question and context", ()
 
   const result = rollbackLastTurn({
     ...source,
-    messages: [...keptMessages, latestQuestion, latestMessage, trailingNotice],
+    messages: [...keptMessages, { ...latestQuestion, attachments }, latestMessage, trailingNotice],
     subAgentNotices: [
       keptNotice,
       { ...keptNotice, eventKey: "notice-last", parentRunId: "parent-last", sequence: 3 },
@@ -126,6 +136,7 @@ it("restores the preceding chat and returns the latest question and context", ()
       subAgents: retainedSection,
       question: latestQuestion.content,
       contextPaths: latestQuestion.contextPaths,
+      attachments,
       startedAt: latestQuestion.createdAt,
       counts: { messages: 3, subAgentSessions: 0 },
     },

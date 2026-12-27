@@ -1,9 +1,11 @@
 import { runIdOfAnswerMessage, type ChatDisplayMessage } from "@core/conversation";
+import type { ChatAttachment } from "./chatAttachment";
 
 export interface LastTurn {
   startIndex: number;
   question: string;
   contextPaths: string[];
+  attachments: ChatAttachment[];
   startedAt: string;
   runIds: string[];
   messageIds: string[];
@@ -41,6 +43,7 @@ export function lastTurnOf(messages: readonly ChatDisplayMessage[]): LastTurn | 
     startIndex,
     question: start.clarificationReply ? "" : start.content,
     contextPaths: [...(start.contextPaths ?? [])],
+    attachments: [...(start.attachments ?? [])],
     startedAt: start.createdAt,
     runIds: [...runIds],
     messageIds,

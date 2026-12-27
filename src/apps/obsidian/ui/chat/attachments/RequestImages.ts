@@ -59,6 +59,11 @@ export class RequestImages {
     controller.dispose();
   }
 
+  restore(sessionId: string, attachments: readonly ChatAttachment[]): void {
+    if (!this.context.sessions.getSession(sessionId)) return;
+    this.controller(sessionId).restore(attachments);
+  }
+
   async remove(sessionId: string, id: string): Promise<void> {
     await this.shared.controllers.get(sessionId)?.remove(id);
   }

@@ -312,6 +312,7 @@ export class AttestChatView extends ItemView {
       },
       openChat: (chatId) => this.loadSavedChat(chatId),
       closeSubAgents: (sessionId) => this.subAgents.closeForChat(sessionId),
+      restoreAttachments: (sessionId, attachments) => this.images?.restore(sessionId, attachments),
       resetViewState: () => {
         this.resetSessionViewState();
         this.editingMessageIndex = null;

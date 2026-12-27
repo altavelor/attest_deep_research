@@ -92,6 +92,63 @@ describe("sending pictures", () => {
     expect(urls.live()).toEqual([]);
   });
 
+  it("restores a rolled-back picture to its chat alongside the current draft and pictures", async () => {
+    const { chat, stored, paste, remove } = await openSentChat();
+    await paste("original.png");
+    await chat.send("Look at this again");
+    const [original] = chat.research.requests[1]!.attachments!;
+    chat.research.end(1);
+    await settle();
+
+    await chat.paste([imageFile("one.png"), imageFile("two.png"), imageFile("three.png")]);
+    chat.one<HTMLButtonElement>(".attest-chat__message-rollback").click();
+    await settle();
+
+    const entered = deferred<void>();
+    const released = deferred<void>();
+    const commit = chat.repository.commitChatDocument.bind(chat.repository);
+    vi.spyOn(chat.repository, "commitChatDocument").mockImplementationOnce(async (change) => {
+      entered.resolve();
+      await released.promise;
+      return commit(change);
+    });
+    chat.one<HTMLButtonElement>("button.mod-warning", document.body).click();
+    await entered.promise;
+    await paste("four.png");
+    chat.textarea().value = "Also check the labels";
+    chat.textarea().dispatchEvent(new Event("input"));
+    chat.one<HTMLButtonElement>('[aria-label="New chat"]').click();
+    released.resolve();
+    await settle();
+
+    expect([chat.pending(), chat.textarea().value, chat.sent()]).toEqual([[], "", []]);
+    chat.one<HTMLButtonElement>(".attest-chat__saved-open").click();
+    await settle();
+    expect(chat.sent()).toEqual([]);
+    expect(chat.textarea().value).toBe("Look at this again\n\nAlso check the labels");
+    expect(chat.pending()).toEqual(["original.png", "one.png", "two.png", "three.png", "four.png"]);
+    expect(chat.one('[aria-label="original.png"] img').getAttribute("src")).toMatch(/^blob:/);
+    expect(stored("original.png")).toBe(1);
+
+    takeNotices();
+    await chat.send(chat.textarea().value);
+    expect(chat.research.requests).toHaveLength(2);
+    expect(takeNotices().map((notice) => notice.message)).toEqual([
+      "A question takes at most 4 images.",
+    ]);
+    await remove("four.png");
+    expect(stored("four.png")).toBe(0);
+    await chat.send(chat.textarea().value);
+    expect(chat.research.requests[2]!.attachments).toEqual([
+      original,
+      expect.objectContaining({ name: "one.png" }),
+      expect.objectContaining({ name: "two.png" }),
+      expect.objectContaining({ name: "three.png" }),
+    ]);
+    expect(chat.pending()).toEqual([]);
+    await chat.view.onClose();
+  });
+
   it("keeps the file of a picture removed while its question is being sent", async () => {
     const { chat, stored, paste, remove, holdSave } = await openSentChat();
 

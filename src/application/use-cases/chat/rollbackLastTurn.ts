@@ -7,6 +7,7 @@ import {
 } from "@application/ports/chat";
 import type { ChatWebPages, ChatWebPagesStore } from "@application/ports";
 import { citedChatWebEvidenceIds } from "@application/sources";
+import type { ChatAttachment } from "@core/chat/chatAttachment";
 import { saveInputOfChat } from "@core/chat/chatFork";
 import {
   rollbackLastTurn as rollbackTurn,
@@ -29,7 +30,7 @@ export interface RollbackPreview {
 }
 
 export type RollbackOutcome =
-  | { ok: true; preview: RollbackPreview }
+  | { ok: true; preview: RollbackPreview; attachments?: readonly ChatAttachment[] }
   | { ok: false; refusal: RollbackRefusal }
   | { ok: false; error: unknown };
 
@@ -76,7 +77,10 @@ export async function previewRollback(
     });
     if (!result.ok) return result;
     const pages = state.chatId === null ? undefined : context.webPages?.open(state.chatId);
-    return rollbackPreview(result.chat, (await prunablePages(pages, result.chat)).length);
+    return {
+      ok: true,
+      preview: rollbackPreview(result.chat, (await prunablePages(pages, result.chat)).length),
+    };
   } catch (error) {
     return { ok: false, error };
   }
@@ -144,7 +148,13 @@ export async function rollbackLastTurnOf(
     return { ok: false, refusal: outcome.refusal === "unsaved" ? "no-turn" : "run-active" };
   }
   if (!turn) return { ok: false, error: new Error("The rollback did not load the saved chat.") };
-  return turn.ok ? rollbackPreview(turn.chat, removedPages) : turn;
+  if (!turn.ok) return turn;
+  const { attachments } = turn.chat;
+  return {
+    ok: true,
+    preview: rollbackPreview(turn.chat, removedPages),
+    ...(attachments.length ? { attachments } : {}),
+  };
 }
 
 function hasActiveRun(chat: SavedChat): boolean {
@@ -212,8 +222,8 @@ function missingChat(): { ok: false; error: ChatStorageError } {
   return { ok: false, error: new ChatStorageError("chat-missing", "The chat could not be found.") };
 }
 
-function rollbackPreview(turn: RolledBackChat, webPages: number): RollbackOutcome {
-  return { ok: true, preview: { question: turn.question, counts: { ...turn.counts, webPages } } };
+function rollbackPreview(turn: RolledBackChat, webPages: number): RollbackPreview {
+  return { question: turn.question, counts: { ...turn.counts, webPages } };
 }
 
 async function prunablePages(
