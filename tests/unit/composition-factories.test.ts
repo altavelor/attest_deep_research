@@ -17,6 +17,7 @@ vi.mock("@application/use-cases/research", async (importOriginal) => ({
 }));
 
 import { FileAttachedFileStore } from "@adapters/filesystem/FileAttachedFileStore";
+import type { NoteToolService } from "@adapters/research-tools";
 import type { ContextAssembler } from "@application/use-cases/chat";
 import { MemoryFileSystem } from "../support/memoryFileSystem";
 import { DEFAULT_SETTINGS, DEFAULT_INDEX_PROFILE } from "@adapters/settings";
@@ -28,6 +29,7 @@ import {
 } from "@apps/obsidian/composition/factories";
 import { createTranslator } from "@adapters/i18n";
 import { fakeChatWebPages } from "../support/chatWebPagesFake";
+import { fakePictureServices } from "../support/pictureServices";
 import type { ResearchToolsetFactory } from "@application/research";
 import { webEvidenceId } from "@application/sources";
 
@@ -67,7 +69,6 @@ describe("research service composition", () => {
     serverProfileId: "server",
     modelName: "chat-model",
     toolsEnabled: false,
-    noteMutationAccess: false,
     reasoning: { mode: "off" as const, summary: "off" as const },
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
@@ -94,7 +95,7 @@ describe("research service composition", () => {
     const settings = {
       ...DEFAULT_SETTINGS,
       serverProfiles: [serverProfile],
-      chatModelProfiles: [chatProfile],
+      chatModelProfiles: [{ ...chatProfile }],
       embeddingModelProfiles: indexed ? [embeddingProfile] : [],
       expandSearchQuery: true,
       indexProfiles: [DEFAULT_INDEX_PROFILE].map((profile) => ({
@@ -138,6 +139,42 @@ describe("research service composition", () => {
     createResearchService(ctx, "chat", undefined, searchMode, chatId);
     return researchServiceOptions.at(-1)!;
   }
+
+  it("keeps vault reads available while the profile switch controls vault edits", () => {
+    const ctx = createContext();
+    ctx.pictures = fakePictureServices();
+    const profile = ctx.getSettings().chatModelProfiles[0];
+    profile.imagesEnabled = false;
+    profile.capabilities = {
+      chat: true,
+      embeddings: false,
+      detectionSource: "format-default",
+      toolCalling: {
+        formatDefault: {
+          calls: true,
+          choiceRequired: false,
+          choiceSpecific: false,
+          parallelCalls: false,
+        },
+      },
+    };
+
+    const readOnly = composedOptions(ctx, "none");
+    const notes = readOnly.noteTools as NoteToolService;
+    expect(notes?.supports("read_note")).toBe(true);
+    expect(notes.supports("create_note")).toBe(false);
+    expect(readOnly.vaultWriter).toBeUndefined();
+
+    profile.toolsEnabled = true;
+    const enabled = composedOptions(ctx, "none");
+    const editable = enabled.noteTools as NoteToolService;
+    expect(
+      ["create_note", "update_note", "delete_note"].map((name) => editable.supports(name)),
+    ).toEqual([true, true, true]);
+    expect(enabled.vaultWriter).toBeDefined();
+    expect(enabled.pictureServices).toMatchObject({ loader: { load: expect.any(Function) } });
+    expect(enabled.picturesAvailable).toBeUndefined();
+  });
 
   it("opens the store for a web-only turn with a chat ID and allows a turn without one", () => {
     const webPages = fakeChatWebPages();

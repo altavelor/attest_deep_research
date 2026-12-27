@@ -4,7 +4,7 @@ import { MAX_PROFILE_NAME_LENGTH } from "../state";
 import { cloneIndexProfile, DEFAULT_INDEX_PROFILE } from "../state";
 import { isProfileActive, isProfileSuspended, normalizeSettingsState } from "../state";
 import { normalizeIndexProfileNumbers, normalizeProfileName } from "../state";
-import { resolveToolCapabilities, visionVerified } from "../capabilities";
+import { visionVerified } from "../capabilities";
 import { ChatModelProfile, EmbeddingModelProfile, AttestSettings, ServerProfile } from "../types";
 
 const INDEX_PROFILE_NAME_PATTERN = /^[\p{L}\p{N} _.\-()[\]]+$/u;
@@ -150,15 +150,6 @@ export function resolveEffectiveChatApiProtocol(
     profile.reasoningCapabilities.continuation === true
     ? "responses"
     : "chat-completions";
-}
-
-export function resolveEffectiveTools(
-  profile: Pick<ChatModelProfile, "toolsEnabled" | "capabilities">,
-): boolean {
-  return (
-    profile.toolsEnabled &&
-    resolveToolCapabilities(profile.capabilities?.toolCalling).capabilities.calls
-  );
 }
 
 export function resolveEffectiveImages(

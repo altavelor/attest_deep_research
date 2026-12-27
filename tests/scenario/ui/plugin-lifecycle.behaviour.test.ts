@@ -538,7 +538,6 @@ describe("Attest chat session ownership", () => {
         serverProfileId: "server",
         modelName: "chat-model",
         toolsEnabled: false,
-        noteMutationAccess: false,
         reasoning: { mode: "off" as const, summary: "off" as const },
         createdAt: at,
         updatedAt: at,

@@ -116,9 +116,9 @@ export const settingsProfiles = {
   "settings.capabilityControls.effort.auto": "Auto",
   "settings.capabilityControls.effort.enableAgentic":
     "Enable agentic mode to choose a reasoning effort.",
-  "settings.capabilityControls.tools.name": "Tools",
+  "settings.capabilityControls.tools.name": "Vault edit tools",
   "settings.capabilityControls.tools.desc":
-    "Let this model call note tools — read, search, and (with edit access) modify vault notes. Index and web research tools in Thinking mode are governed separately.",
+    "Allow this model to create, edit, and delete notes and save downloaded documents to the vault. Reading and searching notes are available independently.",
   "settings.capabilityControls.images.name": "Images",
   "settings.capabilityControls.images.desc":
     "Let this model receive images — attached pictures, pictures found in pages and documents, and rendered PDF pages. Turn off to keep images from being sent to this provider.",

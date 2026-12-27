@@ -68,7 +68,6 @@ function verifiedChatProfile(overrides: Partial<ChatModelProfile> = {}): ChatMod
     serverProfileId: server.id,
     modelName: model.name,
     toolsEnabled: true,
-    noteMutationAccess: true,
     reasoning: { mode: "on", summary: "off" },
     reasoningCapabilities: {
       source: "probe",
@@ -109,7 +108,7 @@ describe("ModelProfileModal", () => {
     vi.restoreAllMocks();
   });
 
-  it("saves a discovered chat model with its detected context length", async () => {
+  it("saves a discovered chat model with tools on by default and its detected context length", async () => {
     const onSave = vi.fn(async () => {});
     const modal = new ModelProfileModal<ChatModelProfile>(new App() as unknown as ObsidianApp, {
       t,
@@ -134,6 +133,7 @@ describe("ModelProfileModal", () => {
     option!.click();
     await eventually(() => expect(inputFor(modal.contentEl, "Context size").value).toBe("32000"));
 
+    expect(toggleFor(modal.contentEl, "Vault edit tools").checked).toBe(true);
     const buttons = Array.from(modal.contentEl.querySelectorAll<HTMLButtonElement>("button"));
     buttons.find((button) => button.textContent === "Save")!.click();
 
@@ -144,7 +144,7 @@ describe("ModelProfileModal", () => {
         serverProfileId: "server",
         modelName: "chat-model",
         capabilities: expect.objectContaining({ chat: true, contextLength: 32_000 }),
-        toolsEnabled: false,
+        toolsEnabled: true,
       }),
     );
   });
@@ -221,7 +221,6 @@ describe("ModelProfileModal", () => {
       serverProfileId: server.id,
       modelName: advertised.name,
       toolsEnabled: false,
-      noteMutationAccess: false,
       reasoning: { mode: "auto", summary: "off" },
       capabilities: { chat: true, embeddings: false, detectionSource: "format-default" },
       createdAt: "2026-01-01T00:00:00.000Z",
@@ -248,8 +247,7 @@ describe("ModelProfileModal", () => {
     await eventually(() => expect(onSave).toHaveBeenCalledTimes(1));
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({
-        toolsEnabled: true,
-        noteMutationAccess: false,
+        toolsEnabled: false,
         reasoningCapabilities: expect.objectContaining({
           source: "metadata",
           efforts: ["low", "high"],
@@ -432,7 +430,7 @@ describe("ModelProfileModal", () => {
       "Agent mode support: Verified",
       "Vision support: Not tested",
     ]);
-    expect(toggleFor(modal.contentEl, "Tools").checked).toBe(true);
+    expect(toggleFor(modal.contentEl, "Vault edit tools").checked).toBe(true);
     expect(toggleFor(modal.contentEl, "Images").disabled).toBe(true);
     expect(toggleFor(modal.contentEl, "Images").checked).toBe(false);
   });
@@ -635,7 +633,6 @@ describe("ModelProfileModal", () => {
       serverProfileId: server.id,
       modelName: model.name,
       toolsEnabled: true,
-      noteMutationAccess: true,
       temperature: 0.3,
       maxTokens: 2048,
       reasoning: { mode: "on", effort: "low", summary: "auto" },
@@ -696,7 +693,6 @@ describe("ModelProfileModal", () => {
       expect.objectContaining({
         id: profile.id,
         toolsEnabled: true,
-        noteMutationAccess: true,
         temperature: 0.7,
         maxTokens: 4096,
         reasoning: { mode: "on", effort: "low", summary: "auto" },
@@ -756,7 +752,13 @@ describe("ModelProfileModal", () => {
       "Agent mode support: Reported by provider",
       "Vision support: Reported by provider",
     ]);
+    const advanced = modal.contentEl.querySelector<HTMLDetailsElement>("details")!;
     const images = toggleFor(modal.contentEl, "Images");
+    expect([
+      advanced.open,
+      advanced.contains(images),
+      advanced.contains(toggleFor(modal.contentEl, "Vault edit tools")),
+    ]).toEqual([false, false, false]);
     expect([images.disabled, images.checked]).toEqual([false, true]);
     images.click();
     Array.from(modal.contentEl.querySelectorAll<HTMLButtonElement>("button"))
@@ -826,10 +828,9 @@ describe("ModelProfileModal", () => {
     ).toBe(true);
   });
 
-  it("enables tools by default once tools and agent mode become verified", () => {
+  it("preserves the saved tools preference when capabilities become verified", () => {
     const unverified = verifiedChatProfile({
       toolsEnabled: false,
-      noteMutationAccess: false,
       reasoningCapabilities: undefined,
       capabilities: { chat: true, embeddings: false, detectionSource: "format-default" },
     });
@@ -852,12 +853,13 @@ describe("ModelProfileModal", () => {
     });
     modal.open();
 
-    expect(toggleFor(modal.contentEl, "Tools").checked).toBe(false);
+    expect(toggleFor(modal.contentEl, "Vault edit tools").checked).toBe(false);
 
     current = verifiedChatProfile({ id: unverified.id, toolsEnabled: false });
     notify!();
 
-    expect(toggleFor(modal.contentEl, "Tools").checked).toBe(true);
+    const tools = toggleFor(modal.contentEl, "Vault edit tools");
+    expect([tools.disabled, tools.checked]).toEqual([false, false]);
   });
 
   it("edits a legacy chat profile with unset optional model controls", async () => {
@@ -867,7 +869,6 @@ describe("ModelProfileModal", () => {
       serverProfileId: server.id,
       modelName: model.name,
       toolsEnabled: false,
-      noteMutationAccess: false,
       reasoning: { mode: "off", summary: "off" },
       capabilities: { chat: true, embeddings: false, detectionSource: "format-default" },
       createdAt: "2026-01-01T00:00:00.000Z",

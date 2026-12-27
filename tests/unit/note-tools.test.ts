@@ -247,7 +247,6 @@ describe("create_note tool", () => {
       extractors: [],
       writer,
       confirmation,
-      noteMutationAccess: true,
     });
   }
 
@@ -384,7 +383,6 @@ describe("create_note tool", () => {
     const svc = new NoteToolService({
       files: new MemoryContextFiles({}),
       extractors: [],
-      noteMutationAccess: true,
     });
     expect(svc.supports("create_note")).toBe(false);
     const result = await svc.execute({ id: "c", name: "create_note", arguments: {} });
@@ -408,7 +406,6 @@ describe("update_note tool", () => {
       extractors: [],
       writer,
       confirmation,
-      noteMutationAccess: true,
     });
   }
 
@@ -485,7 +482,6 @@ describe("delete_note tool", () => {
       extractors: [],
       writer,
       confirmation,
-      noteMutationAccess: true,
     });
   }
 

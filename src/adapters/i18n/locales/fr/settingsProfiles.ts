@@ -124,9 +124,9 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.capabilityControls.effort.auto": "Auto",
   "settings.capabilityControls.effort.enableAgentic":
     "Activer le mode agentique pour choisir un effort de raisonnement.",
-  "settings.capabilityControls.tools.name": "Outils",
+  "settings.capabilityControls.tools.name": "Outils de modification du coffre",
   "settings.capabilityControls.tools.desc":
-    "Autoriser ce modèle à appeler les outils de notes — lire, rechercher et, avec un accès en écriture, modifier les notes du coffre. Les outils de recherche index et web du mode Réflexion sont régis séparément.",
+    "Autoriser ce modèle à créer, modifier et supprimer des notes et à enregistrer des documents téléchargés dans le coffre. La lecture et la recherche de notes sont disponibles indépendamment.",
   "settings.capabilityControls.images.name": "Images",
   "settings.capabilityControls.images.desc":
     "Autoriser ce modèle à recevoir des images : images jointes, images de pages et de documents, et pages PDF rendues. Désactivez pour qu'aucune image ne soit envoyée à ce fournisseur.",

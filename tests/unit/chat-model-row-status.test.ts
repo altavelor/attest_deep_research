@@ -10,7 +10,6 @@ const profile: ChatModelProfile = {
   serverProfileId: "server",
   modelName: "model",
   toolsEnabled: false,
-  noteMutationAccess: false,
   reasoning: { mode: "off", summary: "off" },
   createdAt: "now",
   updatedAt: "now",

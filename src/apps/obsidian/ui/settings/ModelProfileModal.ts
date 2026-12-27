@@ -13,7 +13,7 @@ import {
 import { MAX_PROFILE_NAME_LENGTH } from "@adapters/settings";
 import { ChatModelProfile, EmbeddingModelProfile, ServerProfile } from "@adapters/settings";
 import { createProfileId, hasDuplicateProfileName, isValidProfileName } from "@adapters/settings";
-import { CapabilityVerificationState, reasoningVerified, toolsVerified } from "@adapters/settings";
+import { CapabilityVerificationState, reasoningVerified } from "@adapters/settings";
 import { reasoningCapabilitiesFromSnapshot } from "@adapters/settings";
 import { parsePositiveInteger } from "@shared";
 import type { MessageKey, Translate } from "@adapters/i18n";
@@ -73,13 +73,7 @@ export class ModelProfileModal<TProfile extends ModelProfile> extends Modal {
       : "";
   private toolsEnabled =
     this.options.kind === "chat" && this.options.profile && "toolsEnabled" in this.options.profile
-      ? this.options.profile.toolsEnabled
-      : true;
-  private noteMutationAccess =
-    this.options.kind === "chat" &&
-    this.options.profile &&
-    "noteMutationAccess" in this.options.profile
-      ? this.options.profile.noteMutationAccess
+      ? (this.options.profile.toolsEnabled ?? true)
       : true;
   private reasoningMode: "off" | "on" | "auto" =
     this.options.kind === "chat" && this.options.profile && "reasoning" in this.options.profile
@@ -115,7 +109,6 @@ export class ModelProfileModal<TProfile extends ModelProfile> extends Modal {
   private modelInputEl: HTMLInputElement | null = null;
   private modelMenuEl: HTMLElement | null = null;
   private agentVerifiedSeen = reasoningVerified(this.reasoningCapabilities);
-  private toolsVerifiedSeen = this.options.profile ? toolsVerified(this.options.profile) : false;
   private advancedOpen = false;
   private testing = false;
   private savedProfileId = this.options.profile?.id;
@@ -246,6 +239,7 @@ export class ModelProfileModal<TProfile extends ModelProfile> extends Modal {
 
     if (this.options.kind === "chat") {
       this.seedCapabilitiesFromDiscovery();
+      this.renderToolsControl(contentEl);
       this.renderCapabilityControls(contentEl);
       const advanced = contentEl.createEl("details", { cls: "attest-profile-modal__advanced" });
       advanced.open = this.advancedOpen;
@@ -279,7 +273,6 @@ export class ModelProfileModal<TProfile extends ModelProfile> extends Modal {
             this.contextLength = value.trim();
           });
         });
-      this.renderToolsControl(advancedContent);
     }
 
     renderModalActions(contentEl, {
@@ -572,7 +565,6 @@ export class ModelProfileModal<TProfile extends ModelProfile> extends Modal {
             ...baseProfile,
             toolsEnabled: this.toolsEnabled,
             ...(this.imagesEnabled ? {} : { imagesEnabled: false }),
-            noteMutationAccess: this.toolsEnabled && this.noteMutationAccess,
             reasoning: {
               mode: this.reasoningMode,
               ...(this.reasoningEffort ? { effort: this.reasoningEffort } : {}),
@@ -649,7 +641,6 @@ export class ModelProfileModal<TProfile extends ModelProfile> extends Modal {
       reasoningEffort: this.reasoningEffort,
       toolsEnabled: this.toolsEnabled,
       imagesEnabled: this.imagesEnabled,
-      toolsVerifiedSeen: this.toolsVerifiedSeen,
       agentVerifiedSeen: this.agentVerifiedSeen,
       onCapabilityTest: () => void this.test(),
       onReasoningModeChange: (mode) => {
@@ -666,9 +657,6 @@ export class ModelProfileModal<TProfile extends ModelProfile> extends Modal {
       },
       onAgentVerifiedSeenChange: (verified) => {
         this.agentVerifiedSeen = verified;
-      },
-      onToolsVerifiedSeenChange: (verified) => {
-        this.toolsVerifiedSeen = verified;
       },
       onRequestRerender: () => this.render(),
     };

@@ -29,14 +29,12 @@ export interface ModelProfileCapabilityControlsOptions {
   toolsEnabled: boolean;
   imagesEnabled: boolean;
   agentVerifiedSeen: boolean;
-  toolsVerifiedSeen: boolean;
   onCapabilityTest: () => void;
   onReasoningModeChange: (mode: "off" | "on" | "auto") => void;
   onReasoningEffortChange: (effort: string) => void;
   onToolsEnabledChange: (enabled: boolean) => void;
   onImagesEnabledChange: (enabled: boolean) => void;
   onAgentVerifiedSeenChange: (verified: boolean) => void;
-  onToolsVerifiedSeenChange: (verified: boolean) => void;
   onRequestRerender: () => void;
 }
 
@@ -94,6 +92,7 @@ function renderReasoningControls(options: ModelProfileCapabilityControlsOptions)
 
   const reason = blockReason(t, verified, options.reasoningCapabilities?.source === "probe");
   const agenticSetting = new Setting(options.containerEl)
+    .setClass("attest-profile-modal__toggle-row")
     .setName(t("settings.capabilityControls.agentic.name"))
     .setDesc(t("settings.capabilityControls.agentic.desc"))
     .addToggle((toggle) => {
@@ -138,19 +137,13 @@ export function renderModelProfileToolsControl(
       toolCalling: options.toolCapabilities,
     },
   });
-  const newlyVerified =
-    verified && !options.toolsVerifiedSeen && reasoningVerified(options.reasoningCapabilities);
-  const toolsEnabled = !verified ? false : newlyVerified ? true : options.toolsEnabled;
-  if (toolsEnabled !== options.toolsEnabled) {
-    options.onToolsEnabledChange(toolsEnabled);
-  }
-  options.onToolsVerifiedSeenChange(verified);
   const reason = blockReason(t, verified, Boolean(options.toolCapabilities.probe));
   const toolsSetting = new Setting(options.containerEl)
+    .setClass("attest-profile-modal__toggle-row")
     .setName(t("settings.capabilityControls.tools.name"))
     .setDesc(t("settings.capabilityControls.tools.desc"))
     .addToggle((toggle) => {
-      toggle.setValue(toolsEnabled);
+      toggle.setValue(options.toolsEnabled);
       toggle.setDisabled(!verified);
       toggle.onChange(options.onToolsEnabledChange);
     });

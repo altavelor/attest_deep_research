@@ -267,6 +267,9 @@ export class ResearchService implements ConversationEngine {
       ...(options.picturesAvailable && options.pictureServices
         ? { pictures: options.pictureServices }
         : {}),
+      ...(options.vaultWriter && options.pictureServices
+        ? { imageCopyLoader: options.pictureServices.loader }
+        : {}),
       ...(options.pdfPages ? { pdfPages: options.pdfPages } : {}),
       ...(options.pdfResponseBytes ? { pdfResponseBytes: options.pdfResponseBytes } : {}),
       ...(options.pageRenderer ? { pageRenderer: options.pageRenderer } : {}),

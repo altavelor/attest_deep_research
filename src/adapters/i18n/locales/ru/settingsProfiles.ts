@@ -122,9 +122,9 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.capabilityControls.effort.auto": "Авто",
   "settings.capabilityControls.effort.enableAgentic":
     "Включите режим агента, чтобы выбрать глубину рассуждения.",
-  "settings.capabilityControls.tools.name": "Инструменты",
+  "settings.capabilityControls.tools.name": "Инструменты редактирования хранилища",
   "settings.capabilityControls.tools.desc":
-    "Разрешить этой модели вызывать инструменты заметок — читать, искать и (при доступе на запись) изменять заметки хранилища. Инструменты индекса и веб-исследования в режиме «Размышление» управляются отдельно.",
+    "Разрешить модели создавать, изменять и удалять заметки, а также сохранять загруженные документы в хранилище. Чтение и поиск заметок доступны независимо от этой настройки.",
   "settings.capabilityControls.images.name": "Изображения",
   "settings.capabilityControls.images.desc":
     "Разрешить этой модели получать изображения — вложенные картинки, картинки со страниц и из документов, а также страницы PDF. Выключите, чтобы изображения не отправлялись этому провайдеру.",

@@ -125,9 +125,9 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.capabilityControls.effort.auto": "Automático",
   "settings.capabilityControls.effort.enableAgentic":
     "Activar el modo agente para elegir un esfuerzo de razonamiento.",
-  "settings.capabilityControls.tools.name": "Herramientas",
+  "settings.capabilityControls.tools.name": "Herramientas de edición de la bóveda",
   "settings.capabilityControls.tools.desc":
-    "Permitir que este modelo llame a las herramientas de notas: leer, buscar y, con permiso de edición, modificar notas de la bóveda. Las herramientas de investigación de índice y web del modo Reflexivo se controlan aparte.",
+    "Permitir que este modelo cree, edite y elimine notas y guarde documentos descargados en la bóveda. La lectura y la búsqueda de notas están disponibles de forma independiente.",
   "settings.capabilityControls.images.name": "Imágenes",
   "settings.capabilityControls.images.desc":
     "Permitir que este modelo reciba imágenes: imágenes adjuntas, imágenes de páginas y documentos y páginas de PDF renderizadas. Desactívalo para que no se envíen imágenes a este proveedor.",

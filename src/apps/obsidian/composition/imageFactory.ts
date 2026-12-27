@@ -104,6 +104,7 @@ export function createRunPictureOptions(
   ctx: CompositionContext,
   imagesAvailable: boolean,
   attached?: AttachedDocuments,
+  copyImages = false,
 ): RunPictureOptions {
   const pdfResponseBytes = ctx.isMobile === true ? MOBILE_PDF_RESPONSE_BYTES : PDF_RESPONSE_BYTES;
   const shared = ctx.pictures;
@@ -117,9 +118,9 @@ export function createRunPictureOptions(
   return {
     pdfResponseBytes,
     ...(pages ? { pdfPages: pages, pageRenderer: renderer } : {}),
-    ...(imagesAvailable
+    ...(imagesAvailable ? { picturesAvailable: true as const } : {}),
+    ...(imagesAvailable || copyImages
       ? {
-          picturesAvailable: true as const,
           pictureServices: {
             ...shared,
             loader: createPictureLoader(ctx, shared.downloader, renderer, attached),

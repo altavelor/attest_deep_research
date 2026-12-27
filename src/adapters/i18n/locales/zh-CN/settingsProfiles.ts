@@ -109,9 +109,9 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.capabilityControls.effort.desc": "自动表示使用服务商默认值或已验证的取值。",
   "settings.capabilityControls.effort.auto": "自动",
   "settings.capabilityControls.effort.enableAgentic": "启用 Agent 模式后才能选择推理强度。",
-  "settings.capabilityControls.tools.name": "工具",
+  "settings.capabilityControls.tools.name": "仓库编辑工具",
   "settings.capabilityControls.tools.desc":
-    "允许该模型调用笔记工具 — 读取、搜索，并在具备编辑权限时修改仓库笔记。深度思考模式下的索引与网络研究工具单独管理。",
+    "允许此模型创建、编辑和删除笔记，并将下载的文档保存到仓库。笔记读取和搜索不受此设置影响。",
   "settings.capabilityControls.images.name": "图像",
   "settings.capabilityControls.images.desc":
     "允许该模型接收图像 — 附加的图片、页面和文档中的图片以及渲染的 PDF 页面。关闭后不会向该提供商发送图像。",

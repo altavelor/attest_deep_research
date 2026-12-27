@@ -9,6 +9,7 @@ import type {
   ImageSearchRegistry,
   PageRenderer,
   PdfPageServices,
+  PictureLoader,
   PictureServices,
 } from "@application/ports";
 import {
@@ -69,6 +70,8 @@ export interface ResearchStrategyDeps {
   documentImages?: DocumentImageLookup;
 
   pictures?: PictureServices;
+
+  imageCopyLoader?: PictureLoader;
 
   pdfPages?: PdfPageServices;
 

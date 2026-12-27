@@ -50,7 +50,6 @@ export interface NoteToolServiceOptions {
   listLimit?: number;
   writer?: VaultWriter;
   confirmation?: NoteActionConfirmation;
-  noteMutationAccess?: boolean;
 
   citationProvider?: () => readonly Citation[];
   documentImages?: (path: string, data: ArrayBuffer | string) => ImageCandidate[];
@@ -91,7 +90,6 @@ export class NoteToolService {
   private readonly listLimit: number;
   private readonly writer?: VaultWriter;
   private readonly confirmation: NoteActionConfirmation;
-  private readonly noteMutationAccess: boolean;
   private citationProvider?: () => readonly Citation[];
   private readonly documentImages?: NoteToolServiceOptions["documentImages"];
 
@@ -104,7 +102,6 @@ export class NoteToolService {
     this.listLimit = options.listLimit ?? DEFAULT_LIST_LIMIT;
     this.writer = options.writer;
     this.confirmation = options.confirmation ?? AUTO_CONFIRM;
-    this.noteMutationAccess = options.noteMutationAccess ?? false;
     this.citationProvider = options.citationProvider;
     this.documentImages = options.documentImages;
   }
@@ -124,20 +121,20 @@ export class NoteToolService {
 
   definitions(): ChatToolDefinition[] {
     const defs: ChatToolDefinition[] = [...NOTE_TOOL_DEFINITIONS];
-    if (this.noteMutationAccess && this.writer) {
+    if (this.mutationEnabled()) {
       defs.push(...NOTE_MUTATION_TOOL_DEFINITIONS);
     }
     return defs;
   }
 
   mutationEnabled(): boolean {
-    return this.noteMutationAccess && this.writer !== undefined;
+    return this.writer !== undefined;
   }
 
   supports(name: string): name is AnyNoteToolName {
     if (SUPPORTED_TOOL_NAMES.has(name as NoteToolName)) return true;
     if (MUTATION_TOOL_NAMES.has(name as NoteMutationToolName)) {
-      return this.noteMutationAccess && this.writer !== undefined;
+      return this.mutationEnabled();
     }
     return false;
   }

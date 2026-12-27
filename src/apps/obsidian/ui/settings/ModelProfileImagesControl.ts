@@ -21,6 +21,7 @@ export function renderModelProfileImagesControl(
   });
   const reason = blockReason(t, verified, options.visionCapabilities.probe !== undefined);
   const imagesSetting = new Setting(options.containerEl)
+    .setClass("attest-profile-modal__toggle-row")
     .setName(t("settings.capabilityControls.images.name"))
     .setDesc(t("settings.capabilityControls.images.desc"))
     .addToggle((toggle) => {

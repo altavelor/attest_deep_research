@@ -18,7 +18,6 @@ describe("capability presentation helpers", () => {
     serverProfileId: "server",
     modelName: "model",
     toolsEnabled: true,
-    noteMutationAccess: true,
     reasoning: { mode: "auto" as const, summary: "off" as const },
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",

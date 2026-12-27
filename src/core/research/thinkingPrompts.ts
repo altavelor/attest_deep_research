@@ -19,6 +19,7 @@ import {
   PRESENT_IMAGE_GALLERY_TOOL,
   PROBE_DOCUMENT_URL_TOOL,
   RUN_JS_TOOL,
+  SAVE_VAULT_IMAGE_TOOL,
   SUB_AGENT_TOOL,
   UPDATE_NOTE_TOOL,
   WEB_FETCH_TOOL,
@@ -253,6 +254,16 @@ function workflowSections(capabilities: PromptCapabilities, intent: PromptIntent
       capabilities.download,
       () => buildDownloadSection(capabilities, intent.download),
       registered(capabilities.tools, [DOWNLOAD_DOCUMENT_TOOL, PROBE_DOCUMENT_URL_TOOL]),
+    ),
+    optionalSection(
+      "vault-images",
+      "workflow",
+      capabilities.tools.has(SAVE_VAULT_IMAGE_TOOL),
+      () =>
+        `For a requested local image copy or original drawing, call ${SAVE_VAULT_IMAGE_TOOL} first. ` +
+        "When asked to put the image in a note, use the returned embed exactly as written in the note content. " +
+        "Keep source attribution alongside the embed when it is available. Report a save only after the tool succeeds.",
+      [SAVE_VAULT_IMAGE_TOOL],
     ),
     optionalSection(
       "sub-agent",

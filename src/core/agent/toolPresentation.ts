@@ -5,6 +5,7 @@ import {
   DELETE_NOTE_TOOL,
   DOWNLOAD_DOCUMENT_TOOL,
   FETCH_IMAGES_TOOL,
+  SAVE_VAULT_IMAGE_TOOL,
   FIND_CLAIMS_TOOL,
   FIND_IN_INDEX_TOOL,
   GET_ACTIVE_NOTE_TOOL,
@@ -417,6 +418,10 @@ export const TOOL_PRESENTATIONS: Readonly<Record<string, ToolPresentation>> = {
       const shape = kind ? `${kind} chart` : "chart";
       return title ? `Drawing the ${shape} ${quoted(title)}` : `Drawing a ${shape}`;
     },
+  },
+  [SAVE_VAULT_IMAGE_TOOL]: {
+    title: "Save image to vault",
+    intent: ({ args }) => (args.drawing ? "Drawing a local image" : "Saving a local image copy"),
   },
   [ASK_CLARIFICATION_TOOL]: {
     title: "Ask clarifying questions",
