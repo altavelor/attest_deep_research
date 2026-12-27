@@ -173,6 +173,47 @@ describe("sending pictures", () => {
     expect(urls.live()).toEqual([]);
   });
 
+  it("deletes a restored source picture while its independent fork is sending it", async () => {
+    const { chat, paste, remove, holdSave } = await openSentChat();
+    await paste("shared-id.png");
+    await chat.send("A picture copied into both chats");
+    chat.research.end(1);
+    await settle();
+    const source = (await chat.repository.listChats())[0]!;
+    chat.one<HTMLButtonElement>(".attest-chat__message-fork").click();
+    await settle();
+    const fork = (await chat.repository.listChats()).find(({ id }) => id !== source.id)!;
+    const rollback = async () => {
+      chat.one<HTMLButtonElement>(".attest-chat__message-rollback").click();
+      await settle();
+      chat.one<HTMLButtonElement>("button.mod-warning", document.body).click();
+      await settle();
+    };
+    const open = async (title: string) => {
+      chat.one<HTMLButtonElement>('[aria-label^="Chats history"]').click();
+      await settle();
+      const row = Array.from(
+        document.body.querySelectorAll<HTMLButtonElement>(".attest-chat__saved-open"),
+      ).find((button) => button.querySelector(".attest-chat__saved-title")?.textContent === title);
+      row!.click();
+      await settle();
+    };
+    await rollback();
+    await open(source.title);
+    await rollback();
+    await open(fork.title);
+    const saving = holdSave();
+    await chat.send("Resending only in the fork");
+    await open(source.title);
+    await remove("shared-id.png");
+    expect(chat.storedImages()).toEqual([expect.stringContaining(`/${fork.id}/`)]);
+    saving.resolve();
+    await settle();
+    chat.research.end(2);
+    await settle();
+    await chat.view.onClose();
+  });
+
   it("deletes a picture removed during a send that did not start, and keeps the others", async () => {
     const { chat, stored, paste, remove, holdSave } = await openSentChat();
     await paste("later.png");
