@@ -5,6 +5,7 @@ import type {
 } from "@application/use-cases/research/strategies/ResearchStrategy";
 import { createResearchToolRegistry } from "@adapters/research-tools/createResearchToolRegistry";
 import { NoteToolService } from "@adapters/research-tools";
+import type { VaultWriter } from "@application/ports";
 import { createDocumentImageResolver } from "@apps/obsidian/composition/mediaFactory";
 import type { CompositionContext } from "@apps/obsidian/composition/CompositionContext";
 import type { ModelRoundResult } from "@core/agent";
@@ -22,9 +23,9 @@ import { MemoryFileSystem } from "../support/memoryFileSystem";
 const URL = "https://images.example.org/bridge.png";
 const FENCE = '```attest-figure\n{"imageId": "img_1", "crop": [0.1, 0.2, 0.5, 0.4]}\n```';
 
-function toolCall(name: string, args: Record<string, unknown>): ModelRoundResult {
+function toolCall(name: string, args: Record<string, unknown>, id = "c1"): ModelRoundResult {
   return {
-    items: [{ type: "toolCall", call: { id: "c1", name, arguments: args } }],
+    items: [{ type: "toolCall", call: { id, name, arguments: args } }],
     stopReason: "tool_calls",
   };
 }
@@ -78,6 +79,61 @@ function setup(modelRound: ReturnType<typeof scriptedModelRounds>, extra: object
 }
 
 describe("Thinking run with pictures", () => {
+  it("draws an image offline and embeds the saved file in a new note", async () => {
+    const vaultWriter: VaultWriter = {
+      exists: vi.fn(async () => false),
+      ensureFolder: vi.fn(async () => {}),
+      createBinaryFile: vi.fn(async () => {}),
+      createFile: vi.fn(async () => {}),
+      modifyFile: vi.fn(),
+      appendFile: vi.fn(),
+      readFile: vi.fn(),
+      trashFile: vi.fn(),
+    };
+    const noteTools = new NoteToolService({
+      files: new MemoryContextFiles({}),
+      extractors: [],
+      writer: vaultWriter,
+    });
+    const path = "Illustrations/Bridge.svg";
+    const modelRound = scriptedModelRounds((request, round) => {
+      if (round === 1) {
+        expect(request.tools?.some((tool) => tool.function.name === "save_vault_image")).toBe(true);
+        return toolCall("save_vault_image", {
+          path,
+          drawing: { width: 120, height: 80, paths: [{ d: "M5 70 Q60 0 115 70" }] },
+        });
+      }
+      if (round === 2) {
+        const reply = request.messages.filter((message) => message.role === "tool").at(-1);
+        const { embed } = JSON.parse(String(reply?.content));
+        return toolCall(
+          "create_note",
+          { path: "Bridge.md", content: `# Bridge\n\n${embed}` },
+          "c2",
+        );
+      }
+      return text("Saved the drawing and embedded it in Bridge.md.");
+    });
+    const { deps, ctx } = setup(modelRound, { noteTools, vaultWriter, pictures: undefined });
+    ctx.searchMode = "none";
+    ctx.request.searchMode = "none";
+    ctx.question = "Draw a bridge and put it in a new note.";
+    ctx.request.question = ctx.question;
+
+    await collectAsync(new ThinkingResearchStrategy(deps).execute(ctx));
+
+    expect(vaultWriter.createBinaryFile).toHaveBeenCalledExactlyOnceWith(
+      path,
+      expect.any(Uint8Array),
+      { overwrite: false },
+    );
+    expect(vaultWriter.createFile).toHaveBeenCalledExactlyOnceWith(
+      "Bridge.md",
+      "# Bridge\n\n![[Illustrations/Bridge.svg]]",
+    );
+  });
+
   it("delivers a viewed picture in the next message and places the figure with its crop", async () => {
     const modelRound = scriptedModelRounds((_request, index) =>
       index === 1

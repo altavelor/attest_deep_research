@@ -5,11 +5,13 @@ import { AnswerArtifactRegistry } from "./AnswerArtifactRegistry";
 import { PresentChartTool } from "./ChartTool";
 import { FetchImagesTool, type FetchImagesDeps } from "./FetchImagesTool";
 import { ImageSearchTool, PresentImageGalleryTool } from "./MediaTools";
+import { SaveVaultImageTool, type SaveVaultImageDeps } from "./SaveVaultImageTool";
 
 export interface MediaSourceOptions {
   artifacts: AnswerArtifactRegistry;
   imageSearch?: ImageSearchRegistry;
   pictures?: Omit<FetchImagesDeps, "artifacts">;
+  saveImage?: Omit<SaveVaultImageDeps, "artifacts">;
   available?: boolean;
 }
 
@@ -37,6 +39,8 @@ export class MediaSource implements DataSource {
     }
     if (this.options.pictures)
       tools.push(new FetchImagesTool({ artifacts, ...this.options.pictures }));
+    if (this.options.saveImage)
+      tools.push(new SaveVaultImageTool({ artifacts, ...this.options.saveImage }));
     return tools;
   }
 }

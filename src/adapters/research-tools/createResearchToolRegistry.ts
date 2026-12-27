@@ -223,6 +223,15 @@ export function createResearchToolRegistry(
         ...(options.images
           ? { pictures: { pictures: options.images, addresses: searchesWeb } }
           : {}),
+        ...(options.vaultWriter && availability.noteMutationAccess
+          ? {
+              saveImage: {
+                writer: options.vaultWriter,
+                loader: options.imageCopyLoader ?? options.images?.loader,
+                web: searchesWeb,
+              },
+            }
+          : {}),
       }),
     );
   }

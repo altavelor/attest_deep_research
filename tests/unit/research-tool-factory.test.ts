@@ -414,7 +414,7 @@ describe("createResearchToolRegistry", () => {
     ]);
   });
 
-  it("does not expose document downloads until note mutation access is explicitly enabled", () => {
+  it("offers document and image saving only with vault edit permission", () => {
     const searchProvider: SearchProvider = {
       search: vi.fn().mockResolvedValue([]),
       fetchDocument: vi.fn(),
@@ -449,12 +449,14 @@ describe("createResearchToolRegistry", () => {
       availability: { ...availability, noteMutationAccess: true },
     });
 
-    expect(withoutPermission.tools.definitions().map((tool) => tool.function.name)).not.toContain(
-      "download_document",
+    expect(withoutPermission.tools.definitions(["download_document", "save_vault_image"])).toEqual(
+      [],
     );
-    expect(withPermission.tools.definitions().map((tool) => tool.function.name)).toContain(
-      "download_document",
-    );
+    expect(
+      withPermission.tools
+        .definitions(["download_document", "save_vault_image"])
+        .map((tool) => tool.function.name),
+    ).toEqual(["download_document", "save_vault_image"]);
   });
 
   it("uses the application-provided transport for document probes", async () => {

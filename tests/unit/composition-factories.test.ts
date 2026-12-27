@@ -29,6 +29,7 @@ import {
 } from "@apps/obsidian/composition/factories";
 import { createTranslator } from "@adapters/i18n";
 import { fakeChatWebPages } from "../support/chatWebPagesFake";
+import { fakePictureServices } from "../support/pictureServices";
 import type { ResearchToolsetFactory } from "@application/research";
 import { webEvidenceId } from "@application/sources";
 
@@ -94,7 +95,7 @@ describe("research service composition", () => {
     const settings = {
       ...DEFAULT_SETTINGS,
       serverProfiles: [serverProfile],
-      chatModelProfiles: [chatProfile],
+      chatModelProfiles: [{ ...chatProfile }],
       embeddingModelProfiles: indexed ? [embeddingProfile] : [],
       expandSearchQuery: true,
       indexProfiles: [DEFAULT_INDEX_PROFILE].map((profile) => ({
@@ -141,7 +142,9 @@ describe("research service composition", () => {
 
   it("keeps vault reads available while the profile switch controls vault edits", () => {
     const ctx = createContext();
+    ctx.pictures = fakePictureServices();
     const profile = ctx.getSettings().chatModelProfiles[0];
+    profile.imagesEnabled = false;
     profile.capabilities = {
       chat: true,
       embeddings: false,
@@ -169,6 +172,8 @@ describe("research service composition", () => {
       ["create_note", "update_note", "delete_note"].map((name) => editable.supports(name)),
     ).toEqual([true, true, true]);
     expect(enabled.vaultWriter).toBeDefined();
+    expect(enabled.pictureServices).toMatchObject({ loader: { load: expect.any(Function) } });
+    expect(enabled.picturesAvailable).toBeUndefined();
   });
 
   it("opens the store for a web-only turn with a chat ID and allows a turn without one", () => {

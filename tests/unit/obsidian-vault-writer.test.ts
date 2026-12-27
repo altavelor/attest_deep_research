@@ -69,6 +69,20 @@ describe("ObsidianVaultWriter", () => {
     );
   });
 
+  it("uses the create-only host operation for image saves without overwrite", async () => {
+    const existing = file("Notes/image.png");
+    const fakeApp = app(existing);
+    const writer = new ObsidianVaultWriter(fakeApp);
+
+    await writer.createBinaryFile(existing.path, Uint8Array.of(1), { overwrite: false });
+
+    expect(fakeApp.vault.createBinary).toHaveBeenCalledExactlyOnceWith(
+      existing.path,
+      expect.any(ArrayBuffer),
+    );
+    expect(fakeApp.vault.modifyBinary).not.toHaveBeenCalled();
+  });
+
   it("reads, modifies, appends, and trashes an existing file", async () => {
     const existing = file("Notes/existing.md");
     const fakeApp = app(existing);

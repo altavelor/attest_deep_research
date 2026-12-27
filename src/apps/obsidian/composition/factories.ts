@@ -235,7 +235,12 @@ export function createResearchService(
         model: chatProfile.modelName,
       }),
     ),
-    ...createRunPictureOptions(ctx, resolveEffectiveImages(chatProfile), attachedFiles),
+    ...createRunPictureOptions(
+      ctx,
+      resolveEffectiveImages(chatProfile),
+      attachedFiles,
+      !!vaultWriter,
+    ),
     ...(ctx.chatImages && chatId
       ? { chatImages: { store: ctx.chatImages, owner: { kind: "chat" as const, id: chatId } } }
       : {}),

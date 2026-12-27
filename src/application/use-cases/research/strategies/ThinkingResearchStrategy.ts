@@ -61,7 +61,7 @@ import { verifyCitations } from "./citationVerification";
 import { answerFromCleanContext } from "./thinkingCleanAnswer";
 import { buildAnswerDiagnostics } from "./answerDiagnostics";
 import { createRunPictures, figureResolver, settleAnswerFigures } from "./thinkingImages";
-import { registerAttachedImages } from "./attachedImages";
+import { attachmentPictureLoader, registerAttachedImages } from "./attachedImages";
 
 import {
   thinkingBudgets,
@@ -199,6 +199,14 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         : {}),
       ...(this.deps.documentImages ? { documentImages: this.deps.documentImages } : {}),
       ...(pictures ? { images: pictures.images } : {}),
+      ...(this.deps.imageCopyLoader
+        ? {
+            imageCopyLoader: attachmentPictureLoader(
+              this.deps.imageCopyLoader,
+              this.deps.chatImages,
+            ),
+          }
+        : {}),
       ...(this.deps.pdfPages ? { pdfPages: this.deps.pdfPages } : {}),
       ...(this.deps.pdfResponseBytes ? { pdfResponseBytes: this.deps.pdfResponseBytes } : {}),
       ...(request.subAgentDelegator && request.subAgentParent
