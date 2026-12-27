@@ -48,6 +48,7 @@ it("finds the latest question and includes all of its subsequent messages", () =
   ]);
   expect(turn).toEqual({
     startIndex: 2,
+    attachments: [],
     question: "Latest question",
     contextPaths: ["Notes.md"],
     startedAt: question.createdAt,
