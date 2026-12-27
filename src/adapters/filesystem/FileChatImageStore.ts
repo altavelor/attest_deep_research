@@ -42,6 +42,7 @@ export class FileChatImageStore implements ChatImageStore {
       quotaBytes: this.quotaBytes,
       fileName: FILE_NAME,
       countsToQuota: () => true,
+      maxCopyFileBytes: () => this.quotaBytes,
       invalidOwner: "Invalid chat image owner.",
       ...(options.onWarning ? { onWarning: options.onWarning } : {}),
     });
@@ -100,6 +101,10 @@ export class FileChatImageStore implements ChatImageStore {
   /** Moves the pictures of a pending session to the chat it was bound to. */
   adopt(sessionId: string, chatId: string): Promise<void> {
     return this.folders.adopt(sessionId, chatId);
+  }
+
+  copy(owner: ChatImageOwner, chatId: string): Promise<() => Promise<void>> {
+    return this.folders.copy(owner, chatId);
   }
 
   delete(owner: ChatImageOwner): Promise<void> {

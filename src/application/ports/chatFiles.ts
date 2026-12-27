@@ -17,6 +17,8 @@ export interface AttachedFileStore {
 export interface ChatFilesLifecycle {
   /** Moves what a pending session stored to the chat it was bound to; calling it again is harmless. */
   adopt(sessionId: string, chatId: string): Promise<void>;
+  /** Copies an owner’s stored files to a new chat. Returns cleanup for the files it created. */
+  copy(source: ChatImageOwner, chatId: string): Promise<() => Promise<void>>;
   delete(owner: ChatImageOwner): Promise<void>;
   /** Removes every pending folder; it must run before the first save of a plugin load. */
   sweepPending(): Promise<void>;

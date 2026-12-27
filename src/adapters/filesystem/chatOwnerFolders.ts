@@ -13,6 +13,7 @@ export interface ChatOwnerFoldersOptions {
   /** The names a store writes; anything else in a folder is never moved. */
   fileName: RegExp;
   countsToQuota(name: string): boolean;
+  maxCopyFileBytes(name: string): number;
   invalidOwner: string;
   onWarning?: (error: unknown) => void;
 }
@@ -107,6 +108,52 @@ export class ChatOwnerFolders {
       await fileSystem.createFolder(to);
       for (const entry of entries) await fileSystem.rename(entry.path, `${to}/${entry.name}`);
       await fileSystem.removeFolder(from, { recursive: true });
+    });
+  }
+
+  /** Copies only files owned by the store and releases partial copies on failure. */
+  copy(owner: ChatImageOwner, chatId: string): Promise<() => Promise<void>> {
+    return this.serial(async () => {
+      const target = this.folderOf({ kind: "chat", id: chatId });
+      if (!target || !this.folderOf(owner)) throw new Error(this.options.invalidOwner);
+      const { fileSystem, fileName, quotaBytes, countsToQuota, maxCopyFileBytes } = this.options;
+      if (await fileSystem.exists(target)) throw new Error("Chat file destination already exists.");
+      const copied = new Set<string>();
+      let countedBytes = 0;
+      let otherBytes = 0;
+      const clean = () => this.removeFolder(target);
+      try {
+        for (const folder of this.readFolders(owner)) {
+          if (!(await fileSystem.exists(folder))) continue;
+          for (const entry of await fileSystem.list(folder)) {
+            const { name, kind } = entry;
+            if (kind !== "file" || !fileName.test(name) || copied.has(name)) continue;
+            const source = `${folder}/${name}`;
+            const stat = await fileSystem.stat(source);
+            if (
+              stat?.kind !== "file" ||
+              !Number.isSafeInteger(stat.size) ||
+              stat.size < 0 ||
+              stat.size > maxCopyFileBytes(name)
+            ) {
+              throw new Error("Invalid stored chat file size.");
+            }
+            if (countsToQuota(name)) countedBytes += stat.size;
+            else otherBytes += stat.size;
+            if (countedBytes > quotaBytes || otherBytes > quotaBytes) {
+              throw new Error("Stored files exceed the chat quota.");
+            }
+            const bytes = await fileSystem.readBinary(source);
+            if (bytes.byteLength !== stat.size) throw new Error("Stored chat file size changed.");
+            copied.add(name);
+            await fileSystem.writeBinary(`${target}/${name}`, bytes);
+          }
+        }
+      } catch (error) {
+        if (copied.size) await clean().catch(this.options.onWarning ?? (() => undefined));
+        throw error;
+      }
+      return () => (copied.size ? this.serial(clean) : Promise.resolve());
     });
   }
 

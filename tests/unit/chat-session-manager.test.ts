@@ -55,6 +55,7 @@ function chatFiles(overrides: Partial<TestChatFiles>): TestChatFiles {
     adopt: vi.fn(async () => undefined),
     delete: vi.fn(async () => undefined),
     sweepPending: vi.fn(async () => undefined),
+    copy: vi.fn(async () => async () => undefined),
     ...overrides,
   };
 }

@@ -1,4 +1,7 @@
 import { expect, it, vi } from "vitest";
+import { FileAttachedFileStore } from "@adapters/filesystem/FileAttachedFileStore";
+import { FileChatFilesLifecycle } from "@adapters/filesystem/FileChatFilesLifecycle";
+import { FileChatImageStore } from "@adapters/filesystem/FileChatImageStore";
 import { FileChatRepository } from "@adapters/filesystem/FileChatRepository";
 import { webEvidenceId } from "@application/sources";
 import type { ChatRunRequest } from "@application/use-cases/chat";
@@ -14,6 +17,7 @@ import { fakeChatWebPagesStore } from "../support/chatWebPagesFake";
 import { pendingResearch } from "../support/deepResearch";
 import { retrieved, webSource } from "../support/factories";
 import { settle } from "../support/async";
+import { pngBytes } from "../support/imageBytes";
 import { MemoryFileSystem } from "../support/memoryFileSystem";
 import { deferred } from "../support/subAgentSessions";
 
@@ -31,15 +35,18 @@ const request: ChatRunRequest = {
   modelLabel: "Model",
 };
 
-it("copies a finished live chat and its pages into an independent stored chat", async () => {
+it("copies a finished live chat and its pages, pictures and files into an independent stored chat", async () => {
   const files = new MemoryFileSystem();
   const repository = new FileChatRepository({ fileSystem: files, folder: "chats" });
   const webPages = fakeChatWebPagesStore();
+  const images = new FileChatImageStore({ fileSystem: files });
+  const attachments = new FileAttachedFileStore({ fileSystem: files });
   const { manager } = createTestSessionManager({
     repository,
     webPages,
     now: () => new Date(forkTime),
     persistDiagnostics: true,
+    chatFiles: new FileChatFilesLifecycle({ images, files: attachments }),
   });
   const webUrl = "https://example.org/one";
   const evidenceId = webEvidenceId(webUrl);
@@ -80,6 +87,11 @@ it("copies a finished live chat and its pages into an independent stored chat", 
       subAgents: subAgentSection(),
     })
   ).chat;
+  const owner = { kind: "chat", id: source.id } as const;
+  const picture = pngBytes(1, 1);
+  const bytes = Uint8Array.of(42);
+  await images.save(owner, "picture", picture, "image/png");
+  await attachments.save(owner, "notes", "notes.txt", bytes);
   const sourcePath = `chats/${source.id}.json`;
   const sourceFile = await files.readText(sourcePath);
   const { sessionId } = manager.adoptChat(source, DOCUMENT_CHAT_SETTINGS);
@@ -89,6 +101,9 @@ it("copies a finished live chat and its pages into an independent stored chat", 
   expect(fork.ok).toBe(true);
   if (!fork.ok) throw fork;
   const { chatId } = fork;
+  const forkOwner = { kind: "chat", id: chatId } as const;
+  expect(await images.read(forkOwner, "picture")).toMatchObject({ bytes: picture });
+  expect(await attachments.read(forkOwner, "notes")).toMatchObject({ bytes, name: "notes.txt" });
   expect(chatId).not.toBe(source.id);
   expect(manager.getSessionByChatId(chatId)).toBeUndefined();
   const forked = (await repository.loadChat(chatId))!;
@@ -119,6 +134,10 @@ it("copies a finished live chat and its pages into an independent stored chat", 
   });
 
   await manager.deleteChat(chatId);
+  expect(await images.read(forkOwner, "picture")).toBeUndefined();
+  expect(await attachments.read(forkOwner, "notes")).toBeUndefined();
+  expect(await images.read(owner, "picture")).toMatchObject({ bytes: picture });
+  expect(await attachments.read(owner, "notes")).toMatchObject({ bytes });
   expect(await webPages.open(chatId).get(evidenceId)).toBeUndefined();
   expect(await webPages.open(source.id).text(evidenceId)).toBe(webPage.text);
   expect(await files.readText(sourcePath)).toBe(sourceFile);
@@ -140,11 +159,19 @@ it("prefers the current live session by chat ID and loads disk when there is no 
   expect((await repository.loadChat(source.id))?.messages).toEqual([firstMessage]);
 });
 
-it("leaves no chat and no pages behind a failed copy or commit, and only logs a failed cleanup", async () => {
+it("leaves no chat, pages or files behind a failed copy or commit, and only logs a failed cleanup", async () => {
   const webPages = fakeChatWebPagesStore();
   const logError = vi.fn();
-  const { manager, repository } = createTestSessionManager({ webPages, logError });
+  const fileSystem = new MemoryFileSystem();
+  const images = new FileChatImageStore({ fileSystem });
+  const files = new FileAttachedFileStore({ fileSystem });
+  const { manager, repository } = createTestSessionManager({
+    webPages,
+    logError,
+    chatFiles: new FileChatFilesLifecycle({ images, files }),
+  });
   const source = await repository.saveChat(chatInput());
+  await files.save({ kind: "chat", id: source.id }, "notes", "notes.txt", Uint8Array.of(42));
   const sourcePages = webPages.open(source.id);
   const webPage = page("one");
   await sourcePages.save(webPage);
@@ -162,6 +189,7 @@ it("leaves no chat and no pages behind a failed copy or commit, and only logs a 
   });
   const removed = copyPages.mock.calls[0]![1];
   expect(await repository.loadChat(removed)).toBeNull();
+  expect(await files.read({ kind: "chat", id: removed }, "notes")).toBeUndefined();
   expect(await webPages.open(removed).get(webPage.evidenceId)).toBeUndefined();
 
   const pageDeleteError = new Error("Could not delete pages");
@@ -182,6 +210,7 @@ it("leaves no chat and no pages behind a failed copy or commit, and only logs a 
     error: saveError,
   });
   const uncommitted = copyPages.mock.calls[2]![1];
+  expect(await files.read({ kind: "chat", id: uncommitted }, "notes")).toBeUndefined();
   expect(await webPages.open(uncommitted).get(webPage.evidenceId)).toBeUndefined();
   expect((await repository.listChats()).map((row) => row.id)).toEqual([source.id]);
 

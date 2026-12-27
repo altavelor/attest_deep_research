@@ -118,6 +118,8 @@ it("copies stored chat content into an independent input for a new chat", () => 
   const fork = forkSaveInput(source, { title, at });
   expect(fork).toStrictEqual({
     ...content,
+    subAgentDispatches: [],
+    subAgentNotices: [],
     title,
     createdAt: at,
     updatedAt: at,
@@ -131,8 +133,6 @@ it("copies stored chat content into an independent input for a new chat", () => 
   );
   expect(fork.chatSettings).not.toBe(source.chatSettings);
   expect(fork.attachedContextPaths).not.toBe(source.attachedContextPaths);
-  expect(fork.subAgentDispatches?.[0]).not.toBe(source.subAgentDispatches?.[0]);
-  expect(fork.subAgentNotices?.[0]).not.toBe(source.subAgentNotices?.[0]);
   expect(fork.diagnosticJournal?.entries[0]).not.toBe(source.diagnosticJournal?.entries[0]);
   expect(fork.researchSection?.history).not.toBe(source.researchSection?.history);
 });

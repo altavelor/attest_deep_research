@@ -327,6 +327,7 @@ export class ChatSessionManager {
         {
           repository,
           webPages: environment.webPages,
+          chatFiles: environment.chatFiles,
           now: () => environment.now(),
           sessionIdOf: (id) => this.getSessionByChatId(id)?.sessionId,
           sessionState: (id) => this.getSession(id),

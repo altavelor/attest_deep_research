@@ -27,6 +27,8 @@ export function forkSaveInput(
   const { id: _id, lastRun: _lastRun, ...content } = source;
   return {
     ...structuredClone(content),
+    subAgentDispatches: [],
+    subAgentNotices: [],
     title: options.title,
     createdAt: options.at,
     updatedAt: options.at,
