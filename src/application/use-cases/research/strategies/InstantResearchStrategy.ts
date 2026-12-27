@@ -1,7 +1,7 @@
 import { formatCitation } from "@core/retrieval";
 import { shareAccessMarks } from "@core/model";
 import { ContextDiagnostics, ResearchExecutionStrategy } from "@core/diagnostics";
-import { estimateTextTokens, thinkingWorkLimits } from "@core/research";
+import { estimateTextTokens, IMAGE_TOKEN_ESTIMATE, thinkingWorkLimits } from "@core/research";
 import { DEFAULT_RESEARCH_PRESET, type ResearchPreset } from "@core/research/deepResearch";
 import { ResearchStreamEvent } from "@application/contracts/research";
 import { RetrievalResult } from "@application/contracts";
@@ -61,8 +61,11 @@ export class InstantResearchStrategy implements ResearchStrategy {
     const evidenceLimit = ctx.retrieval.evidenceLimit;
 
     const totalReservedTokens = this.deps.reservedOutputTokens ?? 0;
+    const userImages = ctx.userImages?.map((image) => image.part) ?? [];
     const totalReservedWithIndexTokens =
-      totalReservedTokens + (indexDescription ? estimateTextTokens(indexDescription.text) : 0);
+      totalReservedTokens +
+      (indexDescription ? estimateTextTokens(indexDescription.text) : 0) +
+      userImages.length * IMAGE_TOKEN_ESTIMATE;
     const assembled =
       searchMode === "webOnly" || !this.deps.contextAssembler
         ? undefined
@@ -152,6 +155,7 @@ export class InstantResearchStrategy implements ResearchStrategy {
     const { request, question, searchMode, policy, indexDescription } = ctx;
     const { assembled, branches, vaultBranch, webBranch, webAbort, evidenceLimit } = run;
     const { executionStrategy, totalReservedWithIndexTokens } = run;
+    const userImages = ctx.userImages?.map((image) => image.part) ?? [];
     const failedThinkingAttempt = ctx.failedThinkingAttempt;
     const found = yield* branches.until(vaultBranch);
     const retrieval = { ...found, chunks: found.chunks.map(asVaultIndexRead) };
@@ -249,6 +253,7 @@ export class InstantResearchStrategy implements ResearchStrategy {
     yield* this.deps.answerSynthesis.synthesize({
       question,
       chatHistory: request.chatHistory,
+      ...(userImages.length > 0 ? { userImages } : {}),
       evidence: planned.finalEvidence,
       explicitEvidence: planned.explicitEvidence,
       attachedFiles: assembled?.attachments,

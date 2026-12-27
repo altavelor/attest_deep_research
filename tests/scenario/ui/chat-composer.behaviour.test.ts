@@ -15,6 +15,7 @@ import { RunStatusController } from "@apps/obsidian/ui/chat/RunStatusController"
 import { createIdleSessionState } from "@application/use-cases/chat/chatSessionSnapshots";
 import type { ContextWindowUsage } from "@apps/obsidian/ui/chat/contextWindowUsage";
 import { createContainer, resetDom } from "../../support/domHarness";
+import { App } from "../../support/obsidian";
 
 interface ComposerHarness {
   controller: ChatComposerController;
@@ -84,6 +85,12 @@ function createComposer(overrides: Partial<ChatComposerControllerOptions> = {}):
     onStop: () => {},
     onOpenContextPicker: () => {},
     onRemoveContextPath: () => {},
+    getAttachments: () => [],
+    onAddImages: () => {},
+    onAddFiles: () => {},
+    onRemoveAttachment: () => {},
+    supportsImages: () => false,
+    getThumbnailOptions: () => ({ app: new App() as never, t }),
     onUpdateModel: () => {},
     onUpdateIndex: () => {},
     onUpdateContextMode: () => {},

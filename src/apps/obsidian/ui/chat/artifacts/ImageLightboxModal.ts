@@ -1,6 +1,7 @@
+import { isAttachedFilePath } from "@core/chat/attachedFile";
 import { App, Modal, setIcon } from "obsidian";
 
-import type { AnswerImage } from "@core/media";
+import { ATTACHMENT_SOURCE_URL, type AnswerImage } from "@core/media";
 import type { Translate } from "@adapters/i18n";
 import type { TextDirection } from "@core/i18n";
 import { attributionText, isPageReference } from "./imageAttribution";
@@ -154,6 +155,11 @@ export function renderSourceLink(containerEl: HTMLElement, image: AnswerImage, t
   const label = isPageReference(image)
     ? t("chat.artifact.image.openSource")
     : t("chat.artifact.image.openSourcePage");
+  if (image.sourceUrl === ATTACHMENT_SOURCE_URL) return;
+  if (isAttachedFilePath(image.sourceUrl)) {
+    containerEl.createSpan({ cls: "attest-artifact__source", text: image.sourceLabel });
+    return;
+  }
   if (image.vaultSource && !/^https?:/i.test(image.sourceUrl)) {
     containerEl.createEl("a", {
       cls: "attest-artifact__source internal-link",

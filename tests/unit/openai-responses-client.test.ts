@@ -24,6 +24,15 @@ function streamResponse(events: unknown[]): Response {
   );
 }
 
+const png = {
+  handle: "img_1",
+  mimeType: "image/png" as const,
+  base64: "AAAA",
+  width: 4,
+  height: 3,
+};
+const pngPart = { type: "input_image", image_url: "data:image/png;base64,AAAA" };
+
 const tool = {
   type: "function" as const,
   function: {
@@ -313,7 +322,7 @@ describe("OpenAiResponsesClient", () => {
     });
     const first = await client.runRound({
       model: "gpt-5",
-      messages: [{ role: "user", content: "Research" }],
+      messages: [{ role: "user", content: "Research", images: [png] }],
       tools: [tool],
       toolChoice: { type: "required" },
       parallelToolCalls: true,
@@ -328,7 +337,7 @@ describe("OpenAiResponsesClient", () => {
         { callId: "call-2", output: "second" },
         { callId: "call-1", output: "first" },
       ],
-      continuationMessages: [{ role: "user", content: "child results" }],
+      continuationMessages: [{ role: "user", content: "child results", images: [png, png] }],
       reasoning: { enabled: true, effort: "high", summary: "auto" },
     });
 
@@ -355,7 +364,12 @@ describe("OpenAiResponsesClient", () => {
       { type: "function_call_output", id: "fco_call-1", call_id: "call-1", output: "first" },
       { type: "function_call_output", id: "fco_call-2", call_id: "call-2", output: "second" },
     ]);
-    expect(JSON.stringify(secondBody.input.at(-1))).toContain("child results");
+    expect(firstBody.input[0].content).toEqual([{ type: "input_text", text: "Research" }, pngPart]);
+    expect(secondBody.input.at(-1).content).toEqual([
+      { type: "input_text", text: "child results" },
+      pngPart,
+      pngPart,
+    ]);
     expect(JSON.stringify(secondBody.input)).toContain("encrypted-sentinel");
     first.continuation?.dispose();
     second.continuation?.dispose();

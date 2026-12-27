@@ -1,5 +1,6 @@
 import { setIcon } from "obsidian";
 
+import { isAttachedFilePath } from "@core/chat/attachedFile";
 import { RetrievedChunk } from "@core/model";
 import type { Translate } from "@adapters/i18n";
 import { copyToClipboard } from "@apps/obsidian/ui/shared/clipboard";
@@ -181,19 +182,9 @@ export function renderCitationBlocks(
   for (const ref of refs) {
     const block = details.createDiv({
       cls: "attest-chat__citation-block",
-      attr: { role: "link", tabindex: "0", "data-citation-key": ref.key },
+      attr: { tabindex: "0", "data-citation-key": ref.key },
     });
-    block.addEventListener("click", () => {
-      options.onOpenChunk(ref.chunk);
-    });
-    block.addEventListener("keydown", (event) => {
-      if (event.key !== "Enter" && event.key !== " ") {
-        return;
-      }
-
-      event.preventDefault();
-      options.onOpenChunk(ref.chunk);
-    });
+    bindOpenChunk(block, ref.chunk, (chunk) => options.onOpenChunk(chunk));
     block.addEventListener("mouseenter", () => options.onHighlight(ref.key, true));
     block.addEventListener("mouseleave", () => options.onHighlight(ref.key, false));
     block.addEventListener("focus", () => options.onHighlight(ref.key, true));
@@ -210,20 +201,29 @@ function renderCitationPopoverContent(
 ): void {
   const block = containerEl.createDiv({
     cls: "attest-chat__citation-popover-card",
-    attr: { role: "link", tabindex: "0" },
+    attr: { tabindex: "0" },
   });
-  block.addEventListener("click", () => {
-    onOpenChunk(ref.chunk);
-  });
+  bindOpenChunk(block, ref.chunk, onOpenChunk);
+  renderCitationCard(block, ref, t);
+}
+
+/** Makes a card open its source; a file from disk has nothing to open. */
+function bindOpenChunk(
+  block: HTMLElement,
+  chunk: RetrievedChunk,
+  onOpenChunk: (chunk: RetrievedChunk) => void,
+): void {
+  if (chunk.source.kind !== "web" && isAttachedFilePath(chunk.source.path)) return;
+  block.setAttr("role", "link");
+  block.addEventListener("click", () => onOpenChunk(chunk));
   block.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" && event.key !== " ") {
       return;
     }
 
     event.preventDefault();
-    onOpenChunk(ref.chunk);
+    onOpenChunk(chunk);
   });
-  renderCitationCard(block, ref, t);
 }
 
 function renderCitationCard(block: HTMLElement, ref: ChatCitationRef, t: Translate): void {

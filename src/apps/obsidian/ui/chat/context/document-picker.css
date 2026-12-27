@@ -94,3 +94,117 @@
   gap: 0.5rem;
   justify-content: flex-end;
 }
+
+.attest-add-to-request__tabs {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.attest-add-to-request__tab.is-active {
+  background: var(--background-modifier-hover);
+  font-weight: 600;
+}
+
+.attest-add-to-request__panel {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.attest-add-to-request__panel.is-hidden,
+.attest-add-to-request__input.is-hidden {
+  display: none;
+}
+
+.attest-add-to-request__drop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  border: 1px dashed var(--background-modifier-border);
+  border-radius: 8px;
+}
+
+.attest-add-to-request__drop.is-dragging {
+  border-color: var(--interactive-accent);
+}
+
+.attest-add-to-request__hint,
+.attest-add-to-request__size,
+.attest-add-to-request__rule,
+.attest-add-to-request__empty {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.attest-add-to-request__status:empty {
+  display: none;
+}
+
+.attest-add-to-request__status,
+.attest-add-to-request__reason {
+  color: var(--text-error);
+  font-size: var(--font-ui-smaller);
+}
+
+.attest-add-to-request__list {
+  display: grid;
+  max-height: 14rem;
+  overflow-y: auto;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+}
+
+.attest-add-to-request__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.375rem 0.5rem;
+  border-bottom: 1px solid var(--background-modifier-border);
+  font-size: var(--font-ui-small);
+}
+
+.attest-add-to-request__row:last-child {
+  border-bottom: 0;
+}
+
+.attest-add-to-request__row--refused .attest-add-to-request__name {
+  color: var(--text-muted);
+}
+
+.attest-add-to-request__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attest-add-to-request__reason {
+  order: 1;
+  width: 100%;
+}
+
+.attest-add-to-request__remove {
+  padding: 0 0.375rem;
+}
+
+.attest-add-to-request__empty {
+  padding: 0.5rem;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .attest-add-to-request__tab,
+  .attest-add-to-request__drop button,
+  .attest-add-to-request__row,
+  .attest-add-to-request__remove {
+    min-height: 44px;
+  }
+
+  .attest-add-to-request__remove {
+    min-width: 44px;
+  }
+}

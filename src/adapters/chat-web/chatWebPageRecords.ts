@@ -1,5 +1,6 @@
 import type { ChatWebPages } from "@application/ports";
 import type { ChatWebPageInput, ChatWebPageRecord } from "@core/chat/chatWebPage";
+import { MAX_STORED_PAGE_IMAGES } from "@core/media";
 import { sha256Hex } from "@shared";
 
 const encoder = new TextEncoder();
@@ -30,7 +31,11 @@ export function prepareChatWebPage(
     previous !== undefined && previous >= time ? previous + 1 : time,
   ).toISOString();
   const page: ChatWebPageRecord = {
-    ...structuredClone(fields),
+    ...structuredClone(
+      fields.images
+        ? { ...fields, images: fields.images.slice(0, MAX_STORED_PAGE_IMAGES) }
+        : fields,
+    ),
     status: existing?.status === "read" ? "read" : input.status,
     truncated: input.truncated || text.length < fullText.length,
     state: sameVersion && existing.state === "indexed" ? "indexed" : "words-only",

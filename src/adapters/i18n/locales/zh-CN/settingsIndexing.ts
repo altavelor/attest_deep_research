@@ -49,7 +49,7 @@ export const settingsIndexing: EnSettingsIndexingMessages = {
     "上次元数据提取之后索引发生了变化 — 请在启用元数据部分的情况下运行更新。",
   "settings.indexStatus.reindexRequired.label": "需要重建索引",
   "settings.indexStatus.reindexRequired.title":
-    "该索引建立于文档图片元数据引入之前 — 请执行完整重建以启用基于索引的图片发现。文本搜索仍可正常使用。",
+    "该索引建立于保存图片描述和位置之前 — 请执行完整重建，以便在相应文本旁列出图片。文本搜索仍可正常使用。",
   "settings.indexStatus.pausing.label": "正在暂停",
   "settings.indexStatus.pausing.tooltip": "正在暂停{detail}",
   "settings.indexStatus.indexing.label": "建立索引中",

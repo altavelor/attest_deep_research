@@ -3,6 +3,9 @@ import { AttestError } from "@core/errors";
 import { positiveIntegerOrDefault } from "@shared";
 import { Extractor, ExtractorInput } from "@application/ports";
 import { ExtractedChunk, PdfSourceReference } from "@core/model";
+import type { PageFacts } from "@core/media";
+import { extractPdfImageRefs } from "./images/pdfImages";
+import { pageFactsFrom } from "./pdfPageFacts";
 import { PdfTextCache } from "./PdfTextCache";
 import {
   headingPathAt,
@@ -126,6 +129,19 @@ export class PdfExtractor implements Extractor {
     }
 
     return chunks;
+  }
+
+  /** Returns a fact for every page the parser yields, from the cached texts and an image header scan. */
+  async inspectPages(input: ExtractorInput): Promise<PageFacts[]> {
+    if (!this.supports(input.path)) return [];
+    const data =
+      typeof input.data === "string" ? new TextEncoder().encode(input.data).buffer : input.data;
+    const key = { mtime: input.modifiedTime, size: input.size ?? data.byteLength };
+    const cached = this.cache?.get(input.path, key);
+    const pages = cached
+      ? cached.content
+      : (await this.parseAndCachePages(input.path, data, key)).pages;
+    return pageFactsFrom(pages, extractPdfImageRefs(new Uint8Array(data), true));
   }
 
   private async parseAndCachePages(

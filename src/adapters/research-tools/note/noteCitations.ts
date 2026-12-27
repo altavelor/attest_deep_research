@@ -1,3 +1,5 @@
+import { attachedDisplayPath, isAttachedFilePath } from "@core/chat/attachedFile";
+import { literalMarkdown } from "@core/research/deepResearch";
 import { Citation } from "@core/model";
 import { SourceReference } from "@core/model";
 import { validatePublicWebUrl } from "@application/sources/WebUrlPolicy";
@@ -88,6 +90,9 @@ export function maxFootnoteNumber(text: string): number {
 }
 
 function footnoteLink(source: SourceReference): string {
+  if (source.kind !== "web" && isAttachedFilePath(source.path)) {
+    return literalMarkdown(attachedDisplayPath(source.path));
+  }
   switch (source.kind) {
     case "web":
       return `[${cleanLabel(source.title || source.url)}](${source.url})`;

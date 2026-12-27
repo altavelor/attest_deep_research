@@ -89,7 +89,6 @@ function composedContext(parallelCalls: boolean): CompositionContext {
         serverProfileId: "server",
         modelName: "chat-model",
         toolsEnabled: true,
-        noteMutationAccess: false,
         reasoning: { mode: "off" as const, summary: "off" as const },
         capabilities: {
           toolCalling: {

@@ -53,7 +53,7 @@ export const settingsIndexing: EnSettingsIndexingMessages = {
     "Der Index hat sich nach der letzten Metadaten-Extraktion geändert — Aktualisieren mit aktiviertem Metadaten-Abschnitt ausführen.",
   "settings.indexStatus.reindexRequired.label": "Neuindizierung nötig",
   "settings.indexStatus.reindexRequired.title":
-    "Dieser Index entstand, bevor es Metadaten zu Dokumentbildern gab — einen vollständigen Neuaufbau ausführen, um die indexbasierte Bildsuche zu aktivieren. Die Textsuche funktioniert weiterhin.",
+    "Dieser Index entstand, bevor Bildbeschreibungen und -positionen gespeichert wurden — einen vollständigen Neuaufbau ausführen, damit Bilder neben ihrem Text aufgelistet werden. Die Textsuche funktioniert weiterhin.",
   "settings.indexStatus.pausing.label": "Wird pausiert",
   "settings.indexStatus.pausing.tooltip": "Wird pausiert{detail}",
   "settings.indexStatus.indexing.label": "Indizierung",

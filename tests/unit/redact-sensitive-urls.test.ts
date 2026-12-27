@@ -33,6 +33,16 @@ describe("redactSensitiveData URL boundaries", () => {
   });
 });
 
+describe("redactSensitiveData with data URLs", () => {
+  it("drops the base64 payload of a data URL and keeps its media type", () => {
+    const line = '{"url":"data:image/png;base64,iVBORw0KGgo+/=","next":"keep"}';
+
+    expect(redactSensitiveData(line)).toBe(
+      '{"url":"data:image/png;base64,[redacted]","next":"keep"}',
+    );
+  });
+});
+
 describe("redactSensitiveData with apostrophes in URLs", () => {
   it("runs the URL redactor over the whole URL when it contains an apostrophe", () => {
     const line = "https://api.example.com/search?q=o'brien&api_key=SECRET";

@@ -178,7 +178,6 @@ function chatProfile(): ChatModelProfile {
     serverProfileId: "server",
     modelName: "model",
     toolsEnabled: true,
-    noteMutationAccess: false,
     reasoning: { mode: "off", summary: "off" },
     createdAt: "2026-06-01T00:00:00.000Z",
     updatedAt: "2026-06-01T00:00:00.000Z",

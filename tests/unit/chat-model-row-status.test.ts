@@ -10,7 +10,6 @@ const profile: ChatModelProfile = {
   serverProfileId: "server",
   modelName: "model",
   toolsEnabled: false,
-  noteMutationAccess: false,
   reasoning: { mode: "off", summary: "off" },
   createdAt: "now",
   updatedAt: "now",
@@ -21,11 +20,21 @@ describe("chatModelRowStatus", () => {
     const input = {
       profile: {
         ...profile,
-        capabilities: { chat: true, embeddings: false, tools: true, detectionSource: "metadata" },
+        capabilities: {
+          chat: true,
+          embeddings: false,
+          tools: true,
+          vision: { formatDefault: false, probe: true },
+          detectionSource: "metadata",
+        },
       },
       serverName: "Local server",
     } satisfies { profile: ChatModelProfile; serverName: string };
-    const testing: CapabilityVerificationState = { tools: "testing", agent: "not-tested" };
+    const testing: CapabilityVerificationState = {
+      tools: "testing",
+      agent: "not-tested",
+      vision: "verified",
+    };
 
     expect(
       chatModelRowStatus(t, {
@@ -36,13 +45,18 @@ describe("chatModelRowStatus", () => {
     ).toEqual({ kind: "warn", text: "Server unavailable" });
     expect(chatModelRowStatus(t, { ...input, capability: testing })).toEqual({
       kind: "off",
-      text: "Testing capabilities… · Tools · Local server",
+      text: "Testing capabilities… · Tools · Vision · Local server",
       animated: true,
     });
     for (const tools of ["verified", "advertised"] as const) {
-      expect(chatModelRowStatus(t, { ...input, capability: { tools, agent: "failed" } })).toEqual({
+      expect(
+        chatModelRowStatus(t, {
+          ...input,
+          capability: { tools, agent: "failed", vision: "verified" },
+        }),
+      ).toEqual({
         kind: "ok",
-        text: "Tools · Local server",
+        text: "Tools · Vision · Local server",
       });
     }
   });
@@ -53,16 +67,24 @@ describe("chatModelRowStatus", () => {
       ["not-tested", "warn", "Not tested"],
       ["failed", "error", "Failed"],
     ] as const) {
-      const line = `Tools support: ${phase} · Agent mode support: Verified`;
-      expect(chatModelRowStatus(t, { ...input, capability: { tools, agent: "verified" } })).toEqual(
-        { kind, text: `Instant · ${line}`, title: line },
-      );
+      const line = `Tools support: ${phase} · Agent mode support: Verified · Vision support: Not tested`;
+      expect(
+        chatModelRowStatus(t, {
+          ...input,
+          capability: { tools, agent: "verified", vision: "not-tested" },
+        }),
+      ).toEqual({ kind, text: `Instant · ${line}`, title: line });
     }
   });
 
   it("shows completed probes without tools as off independently of the saved tools toggle", () => {
-    const capability: CapabilityVerificationState = { tools: "not-verified", agent: "not-tested" };
-    const line = "Tools support: Not verified · Agent mode support: Not tested";
+    const capability: CapabilityVerificationState = {
+      tools: "not-verified",
+      agent: "not-tested",
+      vision: "not-tested",
+    };
+    const line =
+      "Tools support: Not verified · Agent mode support: Not tested · Vision support: Not tested";
     for (const toolsEnabled of [false, true]) {
       expect(
         chatModelRowStatus(t, {

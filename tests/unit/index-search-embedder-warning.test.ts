@@ -89,7 +89,6 @@ describe("index-search debug panel", () => {
       serverProfileId: "server",
       modelName: "chat-model",
       toolsEnabled: true,
-      noteMutationAccess: false,
       reasoning: { mode: "off" as const, summary: "off" as const },
       createdAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",

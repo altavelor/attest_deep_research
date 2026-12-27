@@ -8,12 +8,14 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
 
   "settings.profileList.tag.agent": "Agent",
   "settings.profileList.tag.tools": "Tools",
+  "settings.profileList.tag.vision": "Bilder",
   "settings.profileList.tag.instant": "Sofort",
 
-  "settings.capability.status": "{tools} · {agent}",
+  "settings.capability.status": "{tools} · {agent} · {vision}",
   "settings.capability.entry": "{subject}: {phase}",
   "settings.capability.subject.tools": "Werkzeug-Unterstützung",
   "settings.capability.subject.agent": "Agentenmodus-Unterstützung",
+  "settings.capability.subject.vision": "Bildunterstützung",
   "settings.capability.phase.testing": "Test läuft…",
   "settings.capability.phase.verified": "Bestätigt",
   "settings.capability.phase.advertised": "Vom Anbieter angegeben",
@@ -51,6 +53,8 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
     "Erkennung der Fähigkeiten für {profile} fehlgeschlagen.",
   "settings.prober.toolCapabilityDetectionFailed":
     "Erkennung der Tool-Fähigkeiten für {profile} fehlgeschlagen.",
+  "settings.prober.visionCapabilityDetectionFailed":
+    "Erkennung der Bildunterstützung für {profile} fehlgeschlagen.",
   "settings.prober.agentCapabilityDetectionFailed":
     "Erkennung der Agent-Modus-Fähigkeit für {profile} fehlgeschlagen.",
 
@@ -121,9 +125,12 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.capabilityControls.effort.auto": "Auto",
   "settings.capabilityControls.effort.enableAgentic":
     "Agentenmodus aktivieren, um einen Reasoning-Aufwand zu wählen.",
-  "settings.capabilityControls.tools.name": "Tools",
+  "settings.capabilityControls.tools.name": "Vault-Bearbeitungswerkzeuge",
   "settings.capabilityControls.tools.desc":
-    "Diesem Modell erlauben, Notiz-Tools aufzurufen — Vault-Notizen lesen, durchsuchen und (mit Schreibrechten) ändern. Index- und Web-Recherche-Tools im Modus Denken werden getrennt geregelt.",
+    "Diesem Modell erlauben, Notizen zu erstellen, zu bearbeiten und zu löschen sowie heruntergeladene Dokumente im Vault zu speichern. Notizen können unabhängig davon gelesen und durchsucht werden.",
+  "settings.capabilityControls.images.name": "Bilder",
+  "settings.capabilityControls.images.desc":
+    "Diesem Modell erlauben, Bilder zu empfangen — angehängte Bilder, Bilder aus Seiten und Dokumenten sowie gerenderte PDF-Seiten. Ausschalten, damit keine Bilder an diesen Anbieter gesendet werden.",
   "settings.capabilityControls.notVerified": "Vom Fähigkeitstest nicht bestätigt.",
   "settings.capabilityControls.notTested": "Noch nicht getestet.",
 

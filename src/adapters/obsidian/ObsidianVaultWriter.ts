@@ -17,8 +17,16 @@ export class ObsidianVaultWriter implements VaultWriter {
     }
   }
 
-  async createBinaryFile(path: string, data: Uint8Array): Promise<void> {
+  async createBinaryFile(
+    path: string,
+    data: Uint8Array,
+    options?: { overwrite: boolean },
+  ): Promise<void> {
     const buffer = new Uint8Array(data).buffer;
+    if (options?.overwrite === false) {
+      await this.app.vault.createBinary(path, buffer);
+      return;
+    }
     const existing = this.app.vault.getAbstractFileByPath(path);
     if (existing instanceof TFile) {
       await this.app.vault.modifyBinary(existing, buffer);

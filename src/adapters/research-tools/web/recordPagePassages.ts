@@ -2,6 +2,8 @@ import { isVisibleStoredPage } from "@adapters/chat-web";
 import type { ChatWebPages } from "@application/ports";
 import { isWebResultCapacityError, type EvidenceRegistry } from "@application/sources";
 import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
+import type { AnswerArtifactRegistry } from "../media/AnswerArtifactRegistry";
+import type { PdfPageDeliveryDeps } from "../media/pdfPageListing";
 import {
   PAGE_EVIDENCE_HEAD_CHARS,
   PAGE_INLINE_CHARS,
@@ -13,6 +15,8 @@ export interface PageSearchDeps {
   evidence: EvidenceRegistry;
   webPages: ChatWebPages;
   hosts?: readonly string[];
+  artifacts?: AnswerArtifactRegistry;
+  pdfPages?: PdfPageDeliveryDeps;
 }
 
 export interface RecordedPage {

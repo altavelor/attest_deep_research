@@ -12,6 +12,11 @@ export function isSupportedContextDocumentPath(path: string): boolean {
   return /\.(md|pdf|txt|docx|epub|fb2)$/i.test(path);
 }
 
+/** A file from disk is taken in the same formats as a vault document. */
+export function isSupportedDiskFileName(name: string): boolean {
+  return isSupportedContextDocumentPath(name);
+}
+
 export function isPathIncluded(path: string, includeFolders: string[]): boolean {
   return includeFolders.some((folder) => {
     const normalizedFolder = normalizeVaultFolder(folder);

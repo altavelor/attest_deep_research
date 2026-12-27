@@ -1,6 +1,6 @@
 import { ChatModelClient } from "@adapters/model-provider";
 import type { ChatRequest } from "@core/agent";
-import { AttestError } from "@core/errors";
+import { AttestError, toUserMessage } from "@core/errors";
 import { USAGE_GRACE_MS } from "@adapters/model-provider/chat/streaming/openAiChatStream";
 import { chunkedStream } from "../support/streams";
 import { DEFAULT_PROVIDER_TIMEOUT_MS } from "@adapters/model-provider/common/http";
@@ -343,13 +343,27 @@ describe("ChatModelClient", () => {
     await expect(async () => {
       for await (const _chunk of client.streamChat({
         model: "gpt-4o",
-        messages: [{ role: "user", content: "classify" }],
+        messages: [
+          {
+            role: "user",
+            content: "classify",
+            images: [
+              { handle: "img_1", mimeType: "image/png", base64: "AAAA", width: 1, height: 1 },
+            ],
+          },
+        ],
         reasoningEnabled: false,
       })) {
         void _chunk;
       }
-    }).rejects.toBeInstanceOf(AttestError);
+    }).rejects.toSatisfy(
+      (error) => error instanceof AttestError && toUserMessage(error).includes("bad request"),
+    );
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).messages[0].content[1]).toEqual({
+      type: "image_url",
+      image_url: { url: "data:image/png;base64,AAAA" },
+    });
   });
 
   it("leaves the Chat Completions body free of reasoning fields when the caller states no preference", async () => {

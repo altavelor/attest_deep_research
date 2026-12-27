@@ -52,7 +52,7 @@ export const settingsIndexing: EnSettingsIndexingMessages = {
     "El índice cambió después de la última extracción de metadatos: ejecutar Actualizar con la sección de metadatos activada.",
   "settings.indexStatus.reindexRequired.label": "Reindexación necesaria",
   "settings.indexStatus.reindexRequired.title":
-    "Este índice se creó antes de que existieran los metadatos de imágenes de documentos: reconstruirlo por completo para activar el descubrimiento de imágenes desde el índice. La búsqueda de texto sigue funcionando.",
+    "Este índice se creó antes de guardar las descripciones y posiciones de las imágenes: reconstruirlo por completo para que las imágenes se muestren junto a su texto. La búsqueda de texto sigue funcionando.",
   "settings.indexStatus.pausing.label": "Pausando",
   "settings.indexStatus.pausing.tooltip": "Pausando{detail}",
   "settings.indexStatus.indexing.label": "Indexando",

@@ -24,9 +24,18 @@ const entry = {
 };
 
 describe("image manifest format", () => {
-  it("round-trips entries through JSONL", () => {
-    const serialized = serializeImageManifest([entry]);
-    expect(parseImageManifest(serialized)).toEqual([entry]);
+  it("round-trips entries with their description and position through JSONL", () => {
+    const described = {
+      ...entry,
+      locator: "zip:word/media/image2.png",
+      description: "Sales chart above the table",
+      descriptionSource: "context" as const,
+      position: { kind: "offset" as const, at: 120 },
+    };
+    expect(parseImageManifest(serializeImageManifest([entry, described]))).toEqual([
+      entry,
+      described,
+    ]);
   });
 
   it("skips corrupt or invalid lines instead of failing the read", () => {
@@ -83,6 +92,7 @@ describe("index version migration state", () => {
 
   it("warns in chat for a legacy profile only", () => {
     expect(legacyIndexImageNotice({}, t)).toContain("full rebuild");
+    expect(legacyIndexImageNotice({ indexVersion: 1 }, t)).toContain("positions");
     expect(legacyIndexImageNotice({ indexVersion: REQUIRED_INDEX_VERSION }, t)).toBeNull();
     expect(legacyIndexImageNotice(undefined, t)).toBeNull();
   });

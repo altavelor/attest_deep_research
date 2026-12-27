@@ -1,5 +1,35 @@
 import { CHAT_SCHEMA_VERSION, parseSavedChat } from "@core/chat/savedChat";
 
+it("keeps vault paths and well-formed stored-file paths of a saved chat and drops the others", () => {
+  const stored = [
+    "Notes/a.md",
+    "Folder/",
+    "attest-file:one/a.pdf",
+    "attest-file:../a.pdf",
+    "attest-file:one/dir/a.pdf",
+    7,
+  ];
+  const chat = parseSavedChat({
+    schemaVersion: CHAT_SCHEMA_VERSION,
+    id: "chat-1",
+    title: "Tides",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    messages: [
+      { role: "user", content: "Q", contextPaths: stored },
+      { role: "user", content: "R", contextPaths: ["attest-file:x"] },
+    ],
+    lastAnswer: null,
+    attachedContextPaths: stored,
+    chatSettings: { chatModelProfileId: "profile", searchMode: "indexOnly" },
+  })!;
+
+  const kept = ["Notes/a.md", "Folder/", "attest-file:one/a.pdf"];
+  expect(chat.attachedContextPaths).toEqual(kept);
+  expect(chat.messages[0].contextPaths).toEqual(kept);
+  expect(chat.messages[1]).not.toHaveProperty("contextPaths");
+});
+
 it("retains valid optional research depth settings and drops invalid fields independently", () => {
   const parseSettings = (researchDepth: unknown, researchDepthBinding: unknown) =>
     parseSavedChat({

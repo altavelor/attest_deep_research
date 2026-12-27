@@ -4,6 +4,7 @@ export { pageFingerprint } from "./pageFingerprint";
 export { MAX_PAGE_LINKS, type PageLink } from "./pageLink";
 export {
   escapePdfPageMarkers,
+  firstPdfPageMarkerOffset,
   MAX_PDF_PAGES,
   pagePositions,
   pdfPageMarker,

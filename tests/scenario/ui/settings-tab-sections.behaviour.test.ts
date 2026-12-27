@@ -53,7 +53,6 @@ function chatProfile(): ChatModelProfile {
     serverProfileId: "server",
     modelName: "model",
     toolsEnabled: true,
-    noteMutationAccess: false,
     reasoning: { mode: "on", effort: "medium", summary: "off" },
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
@@ -272,6 +271,19 @@ describe("settings tab sections", () => {
       continuation: false,
       summary: false,
       efforts: [],
+    });
+    expect(tasks.probeVision).toBeDefined();
+    expect(testButton().disabled).toBe(true);
+    await tasks.onVision?.({
+      supported: false,
+      audit: {
+        ranAt: "now",
+        modelName: "model",
+        apiFormat: "openai-compatible",
+        outcome: "unsupported-ignored",
+        expected: [],
+        reply: "",
+      },
     });
     await advanceTime(0);
     expect(testButton().disabled).toBe(false);

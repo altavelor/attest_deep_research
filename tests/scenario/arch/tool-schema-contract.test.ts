@@ -4,8 +4,10 @@ import { describe, expect, it } from "vitest";
 
 import { createResearchToolRegistry } from "@adapters/research-tools";
 import type { ChatToolDefinition } from "@core/agent";
+import { ImageDeliveryQueue } from "@application/research";
 import { mapSourcesContext } from "../../support/mapSourcesFakes";
 import { fakeParentRun } from "../../support/subAgentSessions";
+import { fakePictureServices } from "../../support/pictureServices";
 
 /**
  * Every tool the model can see, with every capability switched on. A tool that
@@ -38,8 +40,9 @@ function allToolDefinitions(): ChatToolDefinition[] {
       subAgentParent: fakeParentRun().parent,
       subAgentMapSources: mapSourcesContext().context,
       vaultWriter: { write: async () => {} },
-      imageSearch: { enabledImageSources: () => [] },
-      documentImageCandidates: async () => [],
+      imageSearch: { enabledImageSources: () => [{}] },
+      documentImages: async () => [],
+      images: { queue: new ImageDeliveryQueue(1), ...fakePictureServices() },
       availability: {
         searchMode: "indexAndWeb",
         noteAccess: true,

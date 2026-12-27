@@ -3,8 +3,6 @@ export const ELIGIBLE_IMAGE_FORMATS = ["png", "jpeg", "webp", "gif", "avif"] as 
 export type EligibleImageFormat = (typeof ELIGIBLE_IMAGE_FORMATS)[number];
 
 export const IMAGE_EXTRACTION_LIMITS = {
-  candidatesPerSource: 8,
-
   maxEncodedBytes: 8 * 1024 * 1024,
 
   maxTotalEncodedBytes: 32 * 1024 * 1024,
@@ -14,7 +12,15 @@ export const IMAGE_EXTRACTION_LIMITS = {
   maxArchiveEntries: 4000,
 
   minEdgePixels: 24,
+
+  maxRefsPerDocument: 5000,
+
+  maxContextScanChars: 1_000_000,
 } as const;
+
+export const MAX_PAGE_IMAGE_TAGS = 2000;
+
+export const MAX_STORED_PAGE_IMAGES = 500;
 
 const EXTENSION_FORMATS: Record<string, EligibleImageFormat> = {
   png: "png",

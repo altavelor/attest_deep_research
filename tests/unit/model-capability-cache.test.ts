@@ -83,6 +83,13 @@ describe("model capability cache", () => {
         checkedAt: "2026-08-01T00:00:00.000Z",
         expiresAt: "2026-09-01T00:00:00.000Z",
       },
+      withVision: {
+        protocols: {},
+        reasoning: {},
+        vision: "supported",
+        source: "metadata",
+        checkedAt: "2026-08-01T00:00:00.000Z",
+      },
       invalidSource: { protocols: {}, reasoning: {}, source: "other" },
       invalidShape: [],
     });
@@ -97,6 +104,7 @@ describe("model capability cache", () => {
           defaultEffort: "medium",
         },
         tools: "supported",
+        vision: "unknown",
         continuation: "unsupported",
         summary: "unknown",
         source: "probe",
@@ -104,6 +112,7 @@ describe("model capability cache", () => {
         expiresAt: "2026-09-01T00:00:00.000Z",
         contractVersion: 1,
       },
+      withVision: expect.objectContaining({ vision: "supported" }),
     });
     expect(readModelCapabilityCache(null)).toEqual({});
   });

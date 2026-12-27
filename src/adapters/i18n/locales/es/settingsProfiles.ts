@@ -8,12 +8,14 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
 
   "settings.profileList.tag.agent": "Agente",
   "settings.profileList.tag.tools": "Herramientas",
+  "settings.profileList.tag.vision": "Visión",
   "settings.profileList.tag.instant": "Instantáneo",
 
-  "settings.capability.status": "{tools} · {agent}",
+  "settings.capability.status": "{tools} · {agent} · {vision}",
   "settings.capability.entry": "{subject}: {phase}",
   "settings.capability.subject.tools": "Compatibilidad con herramientas",
   "settings.capability.subject.agent": "Compatibilidad con el modo agente",
+  "settings.capability.subject.vision": "Compatibilidad con imágenes",
   "settings.capability.phase.testing": "Probando…",
   "settings.capability.phase.verified": "Verificada",
   "settings.capability.phase.advertised": "Indicado por el proveedor",
@@ -51,6 +53,8 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.prober.capabilityDetectionFailed": "Falló la detección de capacidades de {profile}.",
   "settings.prober.toolCapabilityDetectionFailed":
     "Falló la detección de la capacidad de herramientas de {profile}.",
+  "settings.prober.visionCapabilityDetectionFailed":
+    "Falló la detección de la compatibilidad con imágenes de {profile}.",
   "settings.prober.agentCapabilityDetectionFailed":
     "Falló la detección de la capacidad de modo agente de {profile}.",
 
@@ -121,9 +125,12 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.capabilityControls.effort.auto": "Automático",
   "settings.capabilityControls.effort.enableAgentic":
     "Activar el modo agente para elegir un esfuerzo de razonamiento.",
-  "settings.capabilityControls.tools.name": "Herramientas",
+  "settings.capabilityControls.tools.name": "Herramientas de edición de la bóveda",
   "settings.capabilityControls.tools.desc":
-    "Permitir que este modelo llame a las herramientas de notas: leer, buscar y, con permiso de edición, modificar notas de la bóveda. Las herramientas de investigación de índice y web del modo Reflexivo se controlan aparte.",
+    "Permitir que este modelo cree, edite y elimine notas y guarde documentos descargados en la bóveda. La lectura y la búsqueda de notas están disponibles de forma independiente.",
+  "settings.capabilityControls.images.name": "Imágenes",
+  "settings.capabilityControls.images.desc":
+    "Permitir que este modelo reciba imágenes: imágenes adjuntas, imágenes de páginas y documentos y páginas de PDF renderizadas. Desactívalo para que no se envíen imágenes a este proveedor.",
   "settings.capabilityControls.notVerified": "No verificada por la prueba de capacidades.",
   "settings.capabilityControls.notTested": "Todavía sin probar.",
 

@@ -88,6 +88,8 @@ export interface ThinkingResearchRunnerOptions {
 
   roundHooks?: ThinkingRoundHooks;
 
+  imageDelivery?: { take(): ChatMessage | undefined };
+
   reviewAnswer?: AnswerReviewer;
 
   endingTool?: string;
@@ -295,6 +297,11 @@ export class ThinkingResearchRunner {
           const deliveryMessage: ChatMessage = { role: "user", content: delivery };
           serviceMessages.add(deliveryMessage);
           roundMessages.push(deliveryMessage);
+        }
+        const pictures = this.options.imageDelivery?.take();
+        if (pictures) {
+          serviceMessages.add(pictures);
+          roundMessages.push(pictures);
         }
         if (stage === "wrap-up" && !forceSynthesis) {
           const notice: ChatMessage = { role: "user", content: wrapUpNotice(WRAP_UP_ROUNDS_LEFT) };

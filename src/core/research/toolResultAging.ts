@@ -163,9 +163,36 @@ function agedFetch(items: unknown, hint: string): string | undefined {
       ...(typeof item.status === "string" ? { status: item.status } : {}),
       ...(item.truncated === true ? { truncated: true } : {}),
       ...(typeof item.origin === "string" ? { origin: item.origin } : {}),
+      ...agedImages(item),
     });
   }
   return JSON.stringify({ aged: true, pages, hint });
+}
+
+const AGED_DESCRIPTION_CHARS = 120;
+
+function agedImages(page: JsonRecord): JsonRecord {
+  const imageIds = Array.isArray(page.imageIds)
+    ? page.imageIds.filter((id): id is string => typeof id === "string")
+    : [];
+  const images = Array.isArray(page.images)
+    ? page.images.flatMap((image) =>
+        isRecord(image) && typeof image.imageId === "string"
+          ? [
+              {
+                imageId: image.imageId,
+                ...(typeof image.description === "string"
+                  ? { description: image.description.slice(0, AGED_DESCRIPTION_CHARS) }
+                  : {}),
+              },
+            ]
+          : [],
+      )
+    : [];
+  return {
+    ...(imageIds.length > 0 ? { imageIds } : {}),
+    ...(images.length > 0 ? { images } : {}),
+  };
 }
 
 function pageChars(page: JsonRecord): number {

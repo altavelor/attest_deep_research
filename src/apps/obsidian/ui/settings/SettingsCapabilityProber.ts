@@ -17,6 +17,7 @@ import { createToolCapabilitySettings } from "@adapters/settings";
 import { UNVERIFIED_EMBEDDING_SUSPENSION_REASON } from "@adapters/settings";
 import { capabilityCacheKey, ModelCapabilitySnapshot, unknownSnapshot } from "@adapters/settings";
 import { probeReasoningVisibility } from "@adapters/settings";
+import { fetchOllamaVisionFor, snapshotForCache, startVisionProbe } from "./visionProbeWiring";
 import { ChatModelProfile, ServerProfile } from "@adapters/settings";
 import {
   applyCapabilityVerificationState,
@@ -77,7 +78,9 @@ export class SettingsCapabilityProber {
     this.states.set(profileId, {
       identity: profile ? capabilityVerificationIdentity(profile) : "",
       state: applyCapabilityVerificationState(
-        profile ? this.statusFor(profile) : { tools: "not-tested", agent: "not-tested" },
+        profile
+          ? this.statusFor(profile)
+          : { tools: "not-tested", agent: "not-tested", vision: "not-tested" },
         state,
       ),
     });
@@ -100,9 +103,12 @@ export class SettingsCapabilityProber {
       if (!currentServer || `${currentServer.baseUrl}|${currentServer.updatedAt}` !== identity) {
         continue;
       }
-      this.fetchedModelsByServerId.set(server.id, result.models);
+      const { models, answers } = await fetchOllamaVisionFor(
+        { plugin: this.plugin, server, fetch: this.providerFetch(server, "buffered") },
+        result.models,
+      );
+      this.fetchedModelsByServerId.set(server.id, models);
       for (const model of result.models) {
-        if (!model.capabilitySnapshot) continue;
         for (const protocol of ["chat-completions", "responses"] as const) {
           const key = capabilityCacheKey({
             baseUrl: server.baseUrl,
@@ -110,7 +116,13 @@ export class SettingsCapabilityProber {
             model: model.id,
             protocol,
           });
-          this.plugin.settings.modelCapabilityCache[key] = model.capabilitySnapshot;
+          const snapshot = snapshotForCache(
+            this.plugin.settings.modelCapabilityCache[key],
+            model.capabilitySnapshot,
+            answers.get(model.id),
+          );
+          if (!snapshot) continue;
+          this.plugin.settings.modelCapabilityCache[key] = snapshot;
           changed = true;
         }
       }
@@ -227,8 +239,8 @@ export class SettingsCapabilityProber {
   }
 
   private isChatProfileProbeRunning(profile: ChatModelProfile): boolean {
-    const { tools, agent } = this.statusFor(profile);
-    return tools === "testing" || agent === "testing";
+    const { tools, agent, vision } = this.statusFor(profile);
+    return tools === "testing" || agent === "testing" || vision === "testing";
   }
 
   startChatProfileProbes(profileId: string, force = false): void {
@@ -255,6 +267,7 @@ export class SettingsCapabilityProber {
         ));
     this.publishState(profileId, {
       tools: "testing",
+      vision: "testing",
       ...(shouldProbeResponses ? { agent: "testing" } : {}),
     });
 
@@ -283,6 +296,15 @@ export class SettingsCapabilityProber {
               fetch: this.providerFetch(server, "streaming"),
             })
         : undefined,
+      ...startVisionProbe({
+        plugin: this.plugin,
+        server,
+        target,
+        profileName: savedProfile.name,
+        fetch: this.providerFetch(server, "streaming"),
+        publish: (state) => this.publishState(target.profileId, state),
+        update: (update) => this.updateChatProfileAfterProbe(target, update),
+      }),
       onTools: async (probe) => {
         let saved: unknown;
         await this.updateChatProfileAfterProbe(target, (profile) => {

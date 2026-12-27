@@ -49,7 +49,7 @@ export const settingsIndexing: EnSettingsIndexingMessages = {
     "تغيّر الفهرس بعد آخر استخراج للبيانات الوصفية — شغّل التحديث مع تفعيل قسم البيانات الوصفية.",
   "settings.indexStatus.reindexRequired.label": "إعادة الفهرسة مطلوبة",
   "settings.indexStatus.reindexRequired.title":
-    "بُني هذا الفهرس قبل وجود البيانات الوصفية لصور المستندات — شغّل إعادة بناء كاملة لتمكين اكتشاف الصور عبر الفهرس. يستمر البحث النصي في العمل.",
+    "بُني هذا الفهرس قبل حفظ أوصاف الصور ومواضعها — شغّل إعادة بناء كاملة لعرض الصور بجوار نصها. يستمر البحث النصي في العمل.",
   "settings.indexStatus.pausing.label": "جارٍ الإيقاف المؤقت",
   "settings.indexStatus.pausing.tooltip": "جارٍ الإيقاف المؤقت{detail}",
   "settings.indexStatus.indexing.label": "جارٍ الفهرسة",

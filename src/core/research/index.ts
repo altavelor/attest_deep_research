@@ -8,6 +8,7 @@ export * from "./answerAnalysis";
 export * from "./answerVoice";
 export * from "./attachments";
 export * from "./thinkingPrompts";
+export * from "./userImages";
 export * from "./thinking-prompt";
 export * from "./researchMode";
 export * from "./researchModeParameters";

@@ -8,6 +8,7 @@ import {
 } from "@shared";
 import {
   isPathIncluded,
+  isSupportedDiskFileName,
   normalizeVaultFolder,
   normalizeVaultPath,
   vaultPathMatchesGlob,
@@ -41,6 +42,7 @@ describe("shared helpers", () => {
     expect(isPathIncluded("Other/ai.md", ["Research"])).toBe(false);
     expect(vaultPathMatchesGlob("Research/private/a.md", "Research/**")).toBe(true);
     expect(vaultPathMatchesGlob("Research/private/a.md", "Research/*.md")).toBe(false);
+    expect(["a.PDF", "a.docx", "a.png"].map(isSupportedDiskFileName)).toEqual([true, true, false]);
   });
 
   it("strips rendered citation ids", () => {

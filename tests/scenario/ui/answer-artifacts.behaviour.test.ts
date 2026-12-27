@@ -9,6 +9,7 @@ import {
   type ArtifactRenderOptions,
 } from "@apps/obsidian/ui/chat/artifacts/artifactRenderer";
 import { renderAssistantMessageContent } from "@apps/obsidian/ui/chat/assistantMessageRenderer";
+import { resolveAnswerImageSource } from "@apps/obsidian/ui/chat/artifacts/imageSourceResolver";
 import type { ChatTranscriptOptions } from "@apps/obsidian/ui/chat/ChatTranscript";
 import type { ChatDisplayMessage } from "@core/conversation";
 import type { AnswerArtifact, ChartArtifact } from "@core/media";
@@ -194,6 +195,78 @@ describe("saved answer artifacts with untrusted content", () => {
 
     expect(container.querySelector("img")?.getAttribute("src")).toBe("app://vault/notes/report.md");
     expect(tracker.created).toHaveLength(0);
+  });
+});
+
+describe("pictures a chat stored", () => {
+  const stored = {
+    id: "report-chart-1",
+    alt: "Page 2 of Report",
+    sourceUrl: "https://docs.example.com/report.pdf",
+    sourceLabel: "Report",
+    chatImage: "page_1",
+    crop: { x: 0.25, y: 0.5, width: 0.5, height: 0.4 },
+  };
+
+  it("reads the picture from the store, crops it and frees its object URL, and marks one the store lacks as unavailable", async () => {
+    const read = vi.fn(async (id: string) =>
+      id === "page_1"
+        ? { bytes: new Uint8Array([1, 2, 3]), mimeType: "image/jpeg" as const }
+        : undefined,
+    );
+    renderAnswerArtifacts(container, [gallery([stored])], renderOptions({ chatImages: { read } }));
+    await settle();
+
+    expect(read).toHaveBeenCalledExactlyOnceWith("page_1");
+    expect(tracker.created).toHaveLength(1);
+    const crop = container.querySelector<HTMLElement>(".attest-gallery__crop")!;
+    expect(crop.style.getPropertyValue("--attest-crop-w")).toBe("0.5");
+    expect(crop.querySelector("img")?.getAttribute("src")).toBe(tracker.created[0]);
+    disposeAnswerArtifacts(container);
+    expect(tracker.live()).toHaveLength(0);
+
+    const absent = createContainer();
+    renderAnswerArtifacts(
+      absent,
+      [gallery([{ ...stored, chatImage: "gone" }])],
+      renderOptions({ chatImages: { read } }),
+    );
+    const lacking = createContainer();
+    renderAnswerArtifacts(lacking, [gallery([stored])], renderOptions());
+    await settle();
+
+    for (const host of [absent, lacking]) {
+      expect(host.querySelector<HTMLButtonElement>(".attest-gallery__trigger")?.disabled).toBe(
+        true,
+      );
+      expect(host.querySelector(".attest-artifact__unavailable")).not.toBeNull();
+    }
+  });
+
+  it("asks the store for no picture whose id could name another file, even when the image skipped validation", async () => {
+    const read = vi.fn();
+
+    const source = await resolveAnswerImageSource(
+      { ...stored, chatImage: "../chat-2/page_1" },
+      { app: vaultApp({}), chatImages: { read } },
+      true,
+    );
+
+    expect(source).toBeUndefined();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("renders nothing for a stored picture whose id could name another file", async () => {
+    const read = vi.fn();
+    renderAnswerArtifacts(
+      container,
+      [gallery([{ ...stored, chatImage: "../chat-2/page_1" }])],
+      renderOptions({ chatImages: { read } }),
+    );
+    await settle();
+
+    expect(read).not.toHaveBeenCalled();
+    expect(container.querySelector("img")).toBeNull();
   });
 });
 
@@ -419,6 +492,8 @@ describe("answer artifact placement", () => {
       "%%attest-artifact report-chart-1%%",
       "%%attest-artifact chart_1%%",
       "Last.",
+      "%%attest-artifact report-chart-3%%",
+      "End.",
     ].join("\n");
     const message: ChatDisplayMessage = {
       role: "assistant",
@@ -446,6 +521,21 @@ describe("answer artifact placement", () => {
             ]),
             id: "report-gallery-1",
           },
+          {
+            type: "image-gallery",
+            id: "report-chart-3",
+            images: [
+              {
+                ...embeddedImage,
+                id: "report-chart-3",
+                alt: "Cropped bridge",
+                sourceUrl: "https://example.org/page",
+                fullUrl: "https://example.org/bridge.png",
+                vaultSource: undefined,
+                crop: { x: 0.25, y: 0.5, width: 0.5, height: 0.4 },
+              },
+            ],
+          },
         ],
       },
     };
@@ -467,7 +557,7 @@ describe("answer artifact placement", () => {
     const answerEl = container.querySelector(".attest-chat__answer-content")!;
     const layout = Array.from(answerEl.children, (child) =>
       child.matches(".attest-chat__answer-artifact-slot")
-        ? `chart: ${child.querySelector(".attest-artifact__title")?.textContent}`
+        ? `chart: ${child.querySelector(".attest-artifact__title")?.textContent ?? child.querySelector("img")?.alt}`
         : child.matches(".attest-artifacts")
           ? Array.from(child.children, (artifact) => artifact.className).join(" + ")
           : `text: ${child.textContent}`,
@@ -477,9 +567,34 @@ describe("answer artifact placement", () => {
       "chart: Second chart",
       "text: \nSecond.\nThird.\nFourth.\n",
       "chart: Rate [web-source-1]",
-      "text: %%attest-artifact chart_1%%\nLast.",
+      "text: %%attest-artifact chart_1%%\nLast.\n",
+      "chart: Cropped bridge",
+      "text: End.",
       "attest-artifact attest-chart + attest-artifact attest-gallery",
     ]);
+    const crop = answerEl.querySelector<HTMLElement>(".attest-gallery__crop")!;
+    expect(
+      ["x", "y", "w", "h"].map((side) => crop.style.getPropertyValue(`--attest-crop-${side}`)),
+    ).toEqual(["0.25", "0.5", "0.5", "0.4"]);
+    expect(crop.querySelector("img")?.className).toBe("");
+    expect(answerEl.querySelectorAll(".attest-gallery__crop")).toHaveLength(1);
+
+    const img = crop.querySelector("img")!;
+    const natural = (width: number, height: number) => {
+      Object.defineProperty(img, "naturalWidth", { configurable: true, value: width });
+      Object.defineProperty(img, "naturalHeight", { configurable: true, value: height });
+    };
+    natural(0, 0);
+    img.dispatchEvent(new Event("load"));
+    expect(crop.style.getPropertyValue("--attest-crop-ratio")).toBe("");
+    natural(200, 100);
+    img.dispatchEvent(new Event("load"));
+    expect(crop.style.getPropertyValue("--attest-crop-ratio")).toBe("2.5");
+    img.dispatchEvent(new Event("error"));
+    expect(answerEl.querySelector(".attest-gallery__crop")).toBeNull();
+    expect(
+      answerEl.querySelector<HTMLButtonElement>(".attest-gallery__trigger:disabled"),
+    ).not.toBeNull();
     expect(answerEl.querySelectorAll(".attest-chat__citation-anchor")).toHaveLength(1);
     expect(answerEl.querySelector(".attest-chart__value")?.textContent).toBe("1,5");
   });

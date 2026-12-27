@@ -16,6 +16,16 @@ import type {
 } from "@core/agent";
 import type { ResearchExecutionPolicy } from "@core/research";
 import { researchModeRetrievalParameters } from "@core/research";
+import { NO_PICTURES_IN_VIEW } from "@application/use-cases/research/strategies/thinkingImages";
+import { fakePictureServices } from "../support/pictureServices";
+import {
+  loadUserImages,
+  registerAttachedImages,
+} from "@application/use-cases/research/strategies/attachedImages";
+import { AnswerArtifactRegistry } from "@adapters/research-tools/media/AnswerArtifactRegistry";
+import { FileChatImageStore } from "@adapters/filesystem/FileChatImageStore";
+import { pngBytes } from "../support/imageBytes";
+import { MemoryFileSystem } from "../support/memoryFileSystem";
 import { forcedAnswerEvidenceMessage } from "@application/use-cases/research/forcedAnswerSynthesis";
 import { citation, fixedNow, markdownSource, retrieved, webSource } from "../support/factories";
 import { fakeParentRun, recordingDelegator } from "../support/subAgentSessions";
@@ -1096,7 +1106,6 @@ describe("ThinkingResearchStrategy media tool availability", () => {
           : { items: [{ type: "text", text: "Done." }], stopReason: "complete" },
       );
       const searchImages = vi.fn(async () => []);
-      const documentImageCandidates = vi.fn(async () => []);
       const imageSearch = {
         enabledImageSources: () => [
           { descriptor: findWebSourceDescriptor(WIKIMEDIA_COMMONS_SOURCE_ID)!, searchImages },
@@ -1104,38 +1113,33 @@ describe("ThinkingResearchStrategy media tool availability", () => {
       };
 
       await drain(
-        strategy(
-          rounds,
-          { search: vi.fn().mockResolvedValue([]) },
-          {
-            imageSearch,
-            documentImageCandidates,
-          },
-        ).execute(context({ question, searchMode })),
+        strategy(rounds, { search: vi.fn().mockResolvedValue([]) }, { imageSearch }).execute(
+          context({ question, searchMode }),
+        ),
       );
 
       expect
         .soft(searchImages.mock.calls.length > 0, `${searchMode}: ${question}`)
         .toBe(allowsRemote);
-      expect(documentImageCandidates).toHaveBeenCalledOnce();
     }
   });
 
-  it("offers image search for indexed document images without enabling a web image source", async () => {
+  it("does not offer image search for indexed document images without an enabled image resource", async () => {
     const rounds = scriptedRounds(() => ({
       items: [{ type: "text" as const, text: "done" }],
       stopReason: "complete" as const,
     }));
-    const documentImageCandidates = vi.fn(async () => []);
+    const documentImages = vi.fn(async () => []);
 
     await drain(
-      strategy(rounds, undefined, {
-        documentImageCandidates,
-      }).execute(context({ contextPaths: ["Notes/diagram.md"] })),
+      strategy(rounds, undefined, { documentImages }).execute(
+        context({ contextPaths: ["Notes/diagram.md"] }),
+      ),
     );
 
-    expect(rounds.requests[0]?.tools?.map((tool) => tool.function.name)).toContain("search_images");
-    expect(documentImageCandidates).not.toHaveBeenCalled();
+    expect(rounds.requests[0]?.tools?.map((tool) => tool.function.name)).not.toContain(
+      "search_images",
+    );
   });
 });
 
@@ -1191,6 +1195,143 @@ describe("ThinkingResearchStrategy clean answer", () => {
       { type: "round", round: 1, limit: 30, inputTokens: 28, outputTokens: 9 },
       { type: "round", round: 2, limit: 30 },
       { type: "round", round: 2, limit: 30, inputTokens: 0, outputTokens: 0 },
+    ]);
+  });
+
+  it("limits the pictures of a run by its thinking level, balanced when it has none", async () => {
+    const limits: number[] = [];
+    for (const thinkingLevel of ["conservative", "thorough", undefined] as const) {
+      const modelRound = scriptedRounds(() => textRound("Answer."));
+      await drain(
+        strategy(modelRound, undefined, {
+          retriever: factRetriever(),
+          pictures: fakePictureServices(),
+          toolsetFactory: (options) => {
+            limits.push(options.images?.queue.remaining ?? -1);
+            return createResearchToolRegistry(options);
+          },
+        }).execute(context({ ...(thinkingLevel ? { thinkingLevel } : {}) })),
+      );
+    }
+
+    expect(limits).toEqual([6, 24, 12]);
+  });
+
+  it("tells a clean-context answer that no picture is in view and drops the crop it writes", async () => {
+    const fence = '```attest-figure\n{"imageId": "img_1", "crop": [0.1, 0.1, 0.5, 0.5]}\n```';
+    const modelRound = scriptedRounds((_request, index) => {
+      if (index === 1) {
+        return {
+          items: [
+            ...toolRound(1).items,
+            {
+              type: "toolCall" as const,
+              call: {
+                id: "v",
+                name: "fetch_images",
+                arguments: { urls: ["https://i.example.org/a.png"] },
+              },
+            },
+          ],
+          stopReason: "tool_calls" as const,
+        };
+      }
+      return index === 2
+        ? { items: [], stopReason: "error" }
+        : textRound(`Clean answer [c1].\n\n${fence}`);
+    });
+
+    const { events } = await drain(
+      strategy(modelRound, { search: async () => [] } as unknown as SearchProvider, {
+        retriever: factRetriever(),
+        pictures: fakePictureServices(),
+      }).execute(context({ searchMode: "indexAndWeb" })),
+    );
+
+    const clean = modelRound.requests[2]!;
+    const complete = events.find((event) => event.type === "complete");
+    if (complete?.type !== "complete") throw new Error("no completion");
+    expect(clean.messages.some((message) => message.content === NO_PICTURES_IN_VIEW)).toBe(true);
+    const [gallery] = complete.answer.artifacts ?? [];
+    const image = gallery?.type === "image-gallery" ? gallery.images[0] : undefined;
+    expect(image).toMatchObject({ fullUrl: "https://i.example.org/a.png" });
+    expect(image).not.toHaveProperty("crop");
+  });
+
+  it("keeps the chat's attached pictures viewable and placeable, also in a clean-context answer", async () => {
+    const fileSystem = new MemoryFileSystem();
+    const source = {
+      store: new FileChatImageStore({ fileSystem }),
+      owner: { kind: "chat" as const, id: "chat-1" },
+    };
+    const picture = (chatImage: string) => ({
+      id: chatImage,
+      chatImage,
+      mimeType: "image/png" as const,
+      width: 40,
+      height: 30,
+      bytes: 24,
+      name: `${chatImage}.png`,
+    });
+    for (const id of ["new", "old"]) {
+      await source.store.save(source.owner, id, pngBytes(40, 30), "image/png");
+    }
+    const fence = '```attest-figure\n{"imageId": "img_1", "crop": [0.1, 0.1, 0.5, 0.5]}\n```';
+    const modelRound = scriptedRounds((_request, index) => {
+      if (index === 1) {
+        return {
+          items: [
+            ...toolRound(1).items,
+            {
+              type: "toolCall" as const,
+              call: { id: "v", name: "fetch_images", arguments: { imageIds: ["img_2"] } },
+            },
+          ],
+          stopReason: "tool_calls" as const,
+        };
+      }
+      return index === 2
+        ? { items: [], stopReason: "error" }
+        : textRound(`Clean answer [c1].\n\n${fence}`);
+    });
+    const pictures = fakePictureServices();
+    const attachments = [picture("new")];
+
+    const { events } = await drain(
+      strategy(modelRound, undefined, {
+        retriever: factRetriever(),
+        pictures,
+        chatImages: source,
+      }).execute({
+        ...context({ attachments, earlierAttachments: [picture("old"), picture("new")] }),
+        userImages: await loadUserImages(source, attachments),
+      }),
+    );
+
+    const [first, , clean] = modelRound.requests;
+    const viewed = first!.messages.flatMap((message) =>
+      message.images ? [message.images.map((image) => image.handle)] : [],
+    );
+    expect(viewed).toEqual([["img_1"], ["img_2"]]);
+    expect(first!.messages[0]?.content).toContain("img_2 | earlier turn | old.png");
+    expect(pictures.loader.load).not.toHaveBeenCalled();
+    expect(clean!.messages.some((message) => message.content === NO_PICTURES_IN_VIEW)).toBe(false);
+    const complete = events.find((event) => event.type === "complete");
+    if (complete?.type !== "complete") throw new Error("no completion");
+    const [gallery] = complete.answer.artifacts ?? [];
+    expect(gallery).toMatchObject({
+      images: [{ chatImage: "new", sourceUrl: "attachment", crop: { width: 0.5 } }],
+    });
+
+    const many = Array.from({ length: 14 }, (_, index) => picture(`p${index}`));
+    const { attachedImages } = registerAttachedImages(
+      new AnswerArtifactRegistry(),
+      await loadUserImages(source, attachments),
+      [...many, picture("new"), many[12]!],
+    );
+    expect(attachedImages.map((image) => image.name)).toEqual([
+      ...many.slice(3).map((image) => image.name),
+      "new.png",
     ]);
   });
 

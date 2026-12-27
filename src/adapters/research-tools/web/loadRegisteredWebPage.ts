@@ -16,6 +16,7 @@ import { pageFetchAbortFailure, pageFetchSafety } from "@application/web";
 import { safeWebFetchError } from "@core/agent";
 import { hostAllowed, pageFingerprint, STORED_PAGE_TTL_MS, type PageLink } from "@core/web";
 import { scheduleTimeout } from "@shared";
+import type { PdfFetchPolicy } from "./pdfFetchOptions";
 
 const PENDING_DOWNLOAD_TIMEOUT_MS = 15_000;
 
@@ -23,7 +24,7 @@ type ProviderOrigin = { origin: "search-provider"; directFetchError: string };
 
 type LoadedPage = Pick<
   WebPageFetchSuccess,
-  "ok" | "finalUrl" | "content" | "contentType" | "truncated" | "pageImages" | "pageLinks"
+  "ok" | "finalUrl" | "content" | "contentType" | "truncated" | "pageImages" | "pageLinks" | "pdf"
 > & { version: string; storedAt?: string; providerOrigin?: ProviderOrigin };
 
 export interface RegisteredPageDeps {
@@ -31,6 +32,7 @@ export interface RegisteredPageDeps {
   evidence: EvidenceRegistry;
   webPages?: ChatWebPages;
   pageHosts?: readonly string[];
+  pdfFetch?: PdfFetchPolicy;
 }
 
 export type PageUse = "read" | "load";
@@ -163,6 +165,7 @@ async function readStoredPage(
         storedAt: stored.fetchedAt,
         pageImages: stored.images,
         pageLinks: stored.links,
+        ...(stored.pdf ? { pdf: stored.pdf } : {}),
       },
     };
   } catch {
@@ -268,6 +271,7 @@ async function savePage(
         version: page.version,
         images: Array.isArray(page.pageImages) ? page.pageImages : undefined,
         links: page.pageLinks?.length ? page.pageLinks : undefined,
+        ...(page.pdf ? { pdf: page.pdf } : {}),
         ...(page.providerOrigin ? { origin: page.providerOrigin.origin } : {}),
         status: use === "load" ? "found" : "read",
       },
