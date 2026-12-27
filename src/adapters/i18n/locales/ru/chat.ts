@@ -389,6 +389,7 @@ export const chat: EnChatMessages = {
   "chat.contextPicker.collapse": "Свернуть {name}",
   "chat.contextPicker.expand": "Развернуть {name}",
 
+  "chat.savedChats.resize": "Размер истории чатов. Стрелки меняют размер, Home сбрасывает.",
   "chat.savedChats.title": "Сохранённые чаты",
   "chat.savedChats.count": "сохранено: {count}",
   "chat.savedChats.empty": "Сохранённых чатов пока нет.",

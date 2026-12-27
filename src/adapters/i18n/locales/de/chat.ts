@@ -395,6 +395,8 @@ export const chat: EnChatMessages = {
   "chat.contextPicker.collapse": "{name} einklappen",
   "chat.contextPicker.expand": "{name} ausklappen",
 
+  "chat.savedChats.resize":
+    "Chatverlauf skalieren. Pfeiltasten ändern die Größe, Pos1 setzt sie zurück.",
   "chat.savedChats.title": "Gespeicherte Chats",
   "chat.savedChats.count": "{count} gespeichert",
   "chat.savedChats.empty": "Noch keine gespeicherten Chats.",

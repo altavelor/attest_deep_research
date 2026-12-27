@@ -376,6 +376,8 @@ export const chat: EnChatMessages = {
   "chat.contextPicker.collapse": "طي {name}",
   "chat.contextPicker.expand": "توسيع {name}",
 
+  "chat.savedChats.resize":
+    "تغيير حجم سجل المحادثات. استخدم الأسهم لتغيير الحجم أو Home لإعادة الضبط.",
   "chat.savedChats.title": "المحادثات المحفوظة",
   "chat.savedChats.count": "{count} محفوظة",
   "chat.savedChats.empty": "لا توجد محادثات محفوظة بعد.",

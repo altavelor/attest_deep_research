@@ -397,6 +397,8 @@ export const chat: EnChatMessages = {
   "chat.contextPicker.collapse": "Replier {name}",
   "chat.contextPicker.expand": "Déplier {name}",
 
+  "chat.savedChats.resize":
+    "Redimensionner l’historique. Utilisez les flèches ou Origine pour réinitialiser.",
   "chat.savedChats.title": "Chats enregistrés",
   "chat.savedChats.count": "{count} enregistrés",
   "chat.savedChats.empty": "Aucun chat enregistré pour l’instant.",

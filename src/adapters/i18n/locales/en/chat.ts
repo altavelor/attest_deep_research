@@ -381,6 +381,7 @@ export const chat = {
   "chat.contextPicker.collapse": "Collapse {name}",
   "chat.contextPicker.expand": "Expand {name}",
 
+  "chat.savedChats.resize": "Resize chat history. Use the arrow keys to resize or Home to reset.",
   "chat.savedChats.title": "Saved chats",
   "chat.savedChats.count": "{count} saved",
   "chat.savedChats.empty": "No saved chats yet.",

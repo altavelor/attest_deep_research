@@ -367,6 +367,7 @@ export const chat: EnChatMessages = {
   "chat.contextPicker.collapse": "折叠 {name}",
   "chat.contextPicker.expand": "展开 {name}",
 
+  "chat.savedChats.resize": "调整聊天历史窗口大小。使用方向键调整，按 Home 重置。",
   "chat.savedChats.title": "已保存的聊天",
   "chat.savedChats.count": "已保存 {count} 个",
   "chat.savedChats.empty": "还没有已保存的聊天。",

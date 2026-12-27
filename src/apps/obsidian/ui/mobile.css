@@ -41,6 +41,22 @@
     overflow-y: auto;
   }
 
+  .attest-chat__history-popover {
+    grid-template-rows: auto minmax(0, 1fr);
+    padding-top: 0.25rem;
+    padding-bottom: 0.75rem;
+  }
+
+  .attest-chat__history-popover.is-resized {
+    left: auto;
+    width: var(--attest-history-effective-width);
+  }
+
+  .attest-chat__history-popover .attest-chat__history-resize {
+    grid-row: 1;
+    cursor: nwse-resize;
+  }
+
   .modal.attest-lightbox,
   .modal.attest-chat__diagnostic-modal {
     width: calc(100vw - 1rem);

@@ -397,6 +397,8 @@ export const chat: EnChatMessages = {
   "chat.contextPicker.collapse": "Contraer {name}",
   "chat.contextPicker.expand": "Expandir {name}",
 
+  "chat.savedChats.resize":
+    "Cambiar el tamaño del historial. Usa las flechas o Inicio para restablecerlo.",
   "chat.savedChats.title": "Chats guardados",
   "chat.savedChats.count": "{count} guardados",
   "chat.savedChats.empty": "Todavía no hay chats guardados.",
