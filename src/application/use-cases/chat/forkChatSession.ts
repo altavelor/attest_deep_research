@@ -62,7 +62,7 @@ export async function forkChatSession(
         chat: { ...snapshot.input, id: chatId },
       });
     } catch (error) {
-      await cleanFiles?.().catch(context.logError);
+      await cleanFiles?.().catch((error: unknown) => context.logError(error));
       if (copyingPages && !(error instanceof ChatWebCopyDestinationExistsError)) {
         await deleteForkPages(context, chatId);
       }

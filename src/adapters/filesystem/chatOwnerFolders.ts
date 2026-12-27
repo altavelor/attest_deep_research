@@ -12,8 +12,8 @@ export interface ChatOwnerFoldersOptions {
   quotaBytes: number;
   /** The names a store writes; anything else in a folder is never moved. */
   fileName: RegExp;
-  countsToQuota(name: string): boolean;
-  maxCopyFileBytes(name: string): number;
+  countsToQuota(this: void, name: string): boolean;
+  maxCopyFileBytes(this: void, name: string): number;
   invalidOwner: string;
   onWarning?: (error: unknown) => void;
 }
