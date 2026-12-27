@@ -222,6 +222,7 @@ it("leaves no chat, pages or files behind a failed copy or commit, and only logs
   expect(logError.mock.calls).toEqual([[pageDeleteError]]);
 
   copyPages.mockImplementation(copy);
+  deletePages.mockRejectedValueOnce(pageDeleteError);
   commit.mockImplementationOnce(async ({ chat }) => {
     await files.save({ kind: "chat", id: chat!.id! }, "external", "external.txt", Uint8Array.of(1));
     throw saveError;
@@ -233,11 +234,13 @@ it("leaves no chat, pages or files behind a failed copy or commit, and only logs
   const uncommitted = copyPages.mock.calls[2]![1];
   expect(await files.read({ kind: "chat", id: uncommitted }, "notes")).toBeUndefined();
   expect(await files.read({ kind: "chat", id: uncommitted }, "external")).toBeDefined();
-  expect(await webPages.open(uncommitted).get(webPage.evidenceId)).toBeUndefined();
+  expect(await webPages.open(uncommitted).get(webPage.evidenceId)).toBeDefined();
   expect((await repository.listChats()).map((row) => row.id)).toEqual([source.id]);
 
   await manager.deleteAllChats();
   expect(await webPages.open(orphan).get(webPage.evidenceId)).toBeUndefined();
+  expect(await webPages.open(uncommitted).get(webPage.evidenceId)).toBeUndefined();
+  expect(await files.read({ kind: "chat", id: uncommitted }, "external")).toBeDefined();
 });
 
 it("preserves an existing page folder if its ID collides with a newly saved fork", async () => {

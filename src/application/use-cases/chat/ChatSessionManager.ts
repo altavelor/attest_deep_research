@@ -106,7 +106,7 @@ export class ChatSessionManager {
   private readonly startRequests = new Map<string, Promise<ChatRunStartResult>>();
   private readonly saveRequests = new Map<string, Promise<void>>();
   private readonly deleting = new Set<string>();
-  private readonly orphanedPages = new Set<string>();
+  private readonly orphanedPages = new Map<string, boolean>();
   private readonly reservedChatIds = new Map<string, string>();
   private readonly editingPlans = new Set<string>();
   private readonly finishing = new Set<string>();
@@ -593,10 +593,10 @@ export class ChatSessionManager {
     try {
       await this.options.environment.webPages?.delete(chatId);
       if (filesGone) this.orphanedPages.delete(chatId);
-      else this.orphanedPages.add(chatId);
+      else this.orphanedPages.set(chatId, true);
       return true;
     } catch (error) {
-      this.orphanedPages.add(chatId);
+      this.orphanedPages.set(chatId, !filesGone || this.orphanedPages.get(chatId) === true);
       this.options.environment.logError?.(error);
       return false;
     }
@@ -607,10 +607,11 @@ export class ChatSessionManager {
    * retries the saved web pages of chats deleted earlier whose pages could not be removed.
    */
   deleteAllChats(): Promise<DeleteAllChatsResult> {
+    const orphanedPages = new Map(this.orphanedPages);
     return deleteAllChats({
       repository: this.options.repository,
-      orphanedPages: [...this.orphanedPages],
-      deleteWebPages: (chatId) => this.deleteWebPages(chatId),
+      orphanedPages: [...orphanedPages.keys()],
+      deleteWebPages: (chatId) => this.deleteWebPages(chatId, orphanedPages.get(chatId) === true),
       canDeleteChat: (chatId) => this.canDeleteChat(chatId),
       deleteChat: (chatId) => this.deleteChat(chatId),
       logError: (error) => this.options.environment.logError?.(error),

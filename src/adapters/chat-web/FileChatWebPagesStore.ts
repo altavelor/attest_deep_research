@@ -43,7 +43,7 @@ export class FileChatWebPagesStore implements ChatWebPagesStore {
       root: options.root,
       limits: options.limits,
       chat: (chatId) => this.chat(chatId),
-      isCopyTarget: (chatId) => this.copyTargets.has(chatId.toLowerCase()),
+      isCopyTarget: (chatId) => this.isCopyTarget(chatId.toLowerCase()),
       isCopyingFolder: (chatId) => this.copyingFolders.has(chatId.toLowerCase()),
       disposed: () => this.lifetime.signal.aborted,
       onWarning: options.onWarning,
@@ -65,7 +65,7 @@ export class FileChatWebPagesStore implements ChatWebPagesStore {
     }
     this.lifetime.signal.throwIfAborted();
     const key = toChatId.toLowerCase();
-    if (this.copyTargets.has(key)) throw new ChatWebCopyDestinationExistsError();
+    if (this.isCopyTarget(key)) throw new ChatWebCopyDestinationExistsError();
 
     const target = resolveInsideVaultFolder(this.options.root, toChatId);
     const path = this.path(key);
@@ -79,7 +79,16 @@ export class FileChatWebPagesStore implements ChatWebPagesStore {
         invalidate: () => this.invalidateHandles(path),
         signal: this.lifetime.signal,
       })
-      .finally(() => this.copyingFolders.delete(key));
+      .then(
+        (bytes) => {
+          if (!options?.deferQuota) this.copyingFolders.delete(key);
+          return bytes;
+        },
+        (error: unknown) => {
+          this.copyingFolders.delete(key);
+          throw error;
+        },
+      );
     const settled = files
       .then(async (bytes) => {
         if (!options?.deferQuota && bytes > 0)
@@ -91,8 +100,13 @@ export class FileChatWebPagesStore implements ChatWebPagesStore {
     const bytes = await files;
     return {
       created,
-      ...(options?.deferQuota && bytes > 0
-        ? { enforceQuota: () => this.total.written(toChatId, bytes, fromChatId) }
+      ...(options?.deferQuota && created
+        ? {
+            enforceQuota: async () => {
+              this.copyingFolders.delete(key);
+              if (bytes > 0) await this.total.written(toChatId, bytes, fromChatId);
+            },
+          }
         : {}),
     };
   }
@@ -108,6 +122,7 @@ export class FileChatWebPagesStore implements ChatWebPagesStore {
     try {
       await handle.delete(this.copyTargets.get(key)?.settled, () => this.invalidateHandles(path));
     } finally {
+      this.copyingFolders.delete(key);
       path.retiring.delete(handle);
     }
   }
@@ -131,6 +146,10 @@ export class FileChatWebPagesStore implements ChatWebPagesStore {
       ...Array.from(this.paths.values(), ({ queue }) => queue.pending),
       ...Array.from(this.copyTargets.values(), ({ settled }) => settled),
     ]);
+  }
+
+  private isCopyTarget(key: string): boolean {
+    return this.copyTargets.has(key) || this.copyingFolders.has(key);
   }
 
   private chat(chatId: string): FileChatWebPages {
