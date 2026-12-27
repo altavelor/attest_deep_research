@@ -27,7 +27,7 @@ it("reports refused actions and leaves alone a chat that is no longer on screen"
     isDisplayed: () => displayed,
     chatTitle: () => "Chat",
     refreshSavedChats,
-    openChat: async () => {},
+    openFork: async () => {},
     closeSubAgents: () => {},
     restoreAttachments: () => {},
     resetViewState,
