@@ -25,13 +25,25 @@ afterEach(() => {
 });
 
 describe("pictures handed to the composer", () => {
+  it("attaches files from a mixed clipboard while leaving its text available for native paste", async () => {
+    const chat = await openImageChat();
+    const pasted = await chat.paste(
+      [imageFile("clipboard.png"), new File(["# Notes"], "clipboard.md")],
+      "Question about the attachments",
+    );
+
+    expect(pasted.defaultPrevented).toBe(false);
+    expect(chat.pending()).toEqual(["clipboard.png"]);
+    expect(chat.one(".attest-chat__attachment-name").textContent).toBe("clipboard.md");
+  });
+
   it("takes them from paste, drop and the add window, leaves text alone and releases what is removed", async () => {
     const chat = await openImageChat();
 
     const text = await chat.paste([], "just text");
     expect([text.defaultPrevented, chat.pending()]).toEqual([false, []]);
     const pasted = await chat.paste([imageFile("shot.png")]);
-    expect(pasted.defaultPrevented).toBe(false);
+    expect(pasted.defaultPrevented).toBe(true);
     const dropped = await chat.drop([imageFile("photo.png"), new File(["text"], "notes.md")]);
     expect(dropped.defaultPrevented).toBe(true);
     await chat.choose([imageFile("chosen.png")]);
