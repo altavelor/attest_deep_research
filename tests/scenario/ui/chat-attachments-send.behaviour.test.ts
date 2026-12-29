@@ -165,7 +165,9 @@ describe("sending pictures", () => {
 
     const kept = chat.storedImages();
     await chat.drop([imageFile("during.png")]);
+    await chat.paste([imageFile("while-running.png"), new File(["text"], "while-running.md")]);
     expect([chat.pending(), chat.storedImages()]).toEqual([["later.png"], kept]);
+    expect(chat.manager.listSessions()[0]?.attachedContextPaths).toEqual([]);
     chat.research.end(1);
     await settle();
 

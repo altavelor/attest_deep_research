@@ -1,4 +1,4 @@
-import { isImageFile, droppedFiles } from "../context/DiskFilesView";
+import { isImageFile, transferredFiles } from "../context/DiskFilesView";
 
 export interface ComposerImageInputOptions {
   textareaEl: HTMLTextAreaElement;
@@ -16,20 +16,31 @@ function carriesFiles(transfer: DataTransfer | null): boolean {
   return Array.from(transfer?.types ?? []).includes("Files");
 }
 
-/**
- * Takes pictures pasted into the question and files dropped on the composer. Text paste and drags
- * without files are left to the browser.
- */
+function addFiles(
+  options: ComposerImageInputOptions,
+  files: readonly File[],
+  hasText = false,
+): void {
+  const images = files.filter(isImageFile);
+  const documents = files.filter((file) => !isImageFile(file));
+  if (images.length > 0 && (!hasText || options.supportsImages())) options.onAddImages(images);
+  if (documents.length > 0) options.onAddFiles(documents);
+}
+
+/** Takes files pasted into the question or dropped on the composer, preserving native text paste. */
 export function listenForComposerFiles(options: ComposerImageInputOptions): void {
   const { textareaEl, panelEl, signal } = options;
   textareaEl.addEventListener(
     "paste",
     (event) => {
+      if (!options.isAccepting()) return;
       const clipboard = event.clipboardData;
-      const images = Array.from(clipboard?.files ?? []).filter(isImageFile);
-      if (images.length === 0) return;
-      if (!options.supportsImages() && clipboard?.getData("text/plain")) return;
-      options.onAddImages(images);
+      const { files, hasFolder } = transferredFiles(clipboard);
+      if (files.length === 0 && !hasFolder) return;
+      const hasText = Boolean(clipboard?.getData("text/plain"));
+      if (!hasText) event.preventDefault();
+      if (hasFolder) options.onFolderRefused();
+      addFiles(options, files, hasText);
     },
     { signal },
   );
@@ -47,12 +58,9 @@ export function listenForComposerFiles(options: ComposerImageInputOptions): void
       event.preventDefault();
       event.stopPropagation();
       if (!options.isAccepting()) return;
-      const { files, hasFolder } = droppedFiles(event.dataTransfer);
+      const { files, hasFolder } = transferredFiles(event.dataTransfer);
       if (hasFolder) options.onFolderRefused();
-      const images = files.filter(isImageFile);
-      const others = files.filter((file) => !isImageFile(file));
-      if (images.length > 0) options.onAddImages(images);
-      if (others.length > 0) options.onAddFiles(others);
+      addFiles(options, files);
     },
     { signal },
   );
