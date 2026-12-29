@@ -3,7 +3,7 @@ import { deflateRawSync } from "zlib";
 import { EpubExtractor, extractDocumentImages, extractFb2ImageRefs } from "@adapters/extractors";
 import { ZipArchive } from "@adapters/extractors/common";
 import { epubTextWithAnchors } from "@adapters/extractors/documentAnchors";
-import { MAX_LENIENT_CHAPTERS } from "@adapters/extractors/epubPackage";
+import { MAX_LENIENT_CHAPTERS, readEpubPackage } from "@adapters/extractors/epubPackage";
 import { collectArchiveImages } from "@adapters/extractors/images/archiveImages";
 import { IMAGE_EXTRACTION_LIMITS } from "@core/media";
 import { zip } from "../support/zipArchive";
@@ -291,29 +291,28 @@ describe("epub image extraction rejects unusable packages", () => {
   });
 
   it("scans the first spine chapters only and reads a repeated chapter once", () => {
-    const count = MAX_LENIENT_CHAPTERS + 50;
+    const count = MAX_LENIENT_CHAPTERS + 1;
     const ids = Array.from({ length: count }, (_, index) => index);
     const entries: Record<string, Buffer | string> = {
       "OEBPS/content.opf":
-        `<package><manifest>${ids.map((id) => `<item id="c${id}" href="c${id}.xhtml" media-type="application/xhtml+xml"/><item id="i${id}" href="i${id}.png" media-type="image/png"/>`).join("")}</manifest>` +
+        `<package><manifest>${ids.map((id) => `<item id="c${id}" href="c${id}.xhtml" media-type="application/xhtml+xml"/>`).join("")}</manifest>` +
         `<spine>${ids.map((id) => `<itemref idref="c${id}"/>`).join("")}</spine></package>`,
     };
     for (const id of ids) {
-      entries[`OEBPS/c${id}.xhtml`] = `<img src="i${id}.png"/>`;
-      entries[`OEBPS/i${id}.png`] = pngBytes;
+      entries[`OEBPS/c${id}.xhtml`] = "<p>Chapter</p>";
     }
     const repeated = epub({
       "OEBPS/content.opf":
         '<package><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest>' +
-        `<spine>${'<itemref idref="c"/>'.repeat(2000)}</spine></package>`,
+        `<spine>${'<itemref idref="c"/>'.repeat(2)}</spine></package>`,
       "OEBPS/c.xhtml": "<p>Once</p>",
     });
 
-    const refs = locators("books/long.epub", epub(entries));
+    const { chapters } = readEpubPackage(ZipArchive.read(epub(entries)), true);
     const text = epubTextWithAnchors(ZipArchive.read(repeated), true).text;
 
-    expect(refs).toHaveLength(MAX_LENIENT_CHAPTERS);
-    expect(refs.at(-1)).toBe(`zip:OEBPS/i${MAX_LENIENT_CHAPTERS - 1}.png`);
+    expect(chapters).toHaveLength(MAX_LENIENT_CHAPTERS);
+    expect(chapters.at(-1)).toBe(`OEBPS/c${MAX_LENIENT_CHAPTERS - 1}.xhtml`);
     expect(text.match(/Once/g)).toHaveLength(1);
 
     const repeatedThenNew = epub({

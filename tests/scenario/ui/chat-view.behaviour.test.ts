@@ -1781,7 +1781,7 @@ describe("chat view plan regeneration", () => {
 });
 
 describe("chat view research plan mode", () => {
-  it("keeps the chosen mode with its chat, through an open plan editor, a running turn and a reload", async () => {
+  function researchPlanChat() {
     const pending = pendingResearch(
       researchPlan([researchBranch(1), researchBranch(2, { priority: "optional" })]),
     );
@@ -1801,31 +1801,37 @@ describe("chat view research plan mode", () => {
       ],
       deepResearch: { status: "ready", section: nextResearchSection(null, pending) },
     };
+    return { chat, pending, reference, researchId };
+  }
+
+  async function openPlanChat(overrides: Partial<AttestChatViewServices>) {
+    const opened = await openView(overrides);
+    const root = opened.view.contentEl;
+    root.querySelector<HTMLButtonElement>(".attest-chat__saved-open")!.click();
+    const dropdown = () =>
+      root.querySelector<HTMLButtonElement>(".attest-research-mode__dropdown")!;
+    await eventually(() => expect(dropdown()).not.toBeNull());
+    const button = (label: string) =>
+      [...root.querySelectorAll("button")].find((entry) => entry.textContent === label)!;
+    const choose = (label: string) => {
+      dropdown().click();
+      [...document.querySelectorAll<HTMLElement>(".menu .menu-item")]
+        .find((item) => item.textContent?.startsWith(label))!
+        .click();
+      document.querySelector(".menu")!.remove();
+    };
+    return { ...opened, root, dropdown, button, choose };
+  }
+
+  it("keeps the chosen mode through the plan editor and a running turn", async () => {
+    const { chat, pending, reference, researchId } = researchPlanChat();
     const runs = gatedResearch();
     const { manager, repository } = createTestSessionManager({
       createResearchService: runs.service,
     });
     await repository.saveChat(chat);
     const stored = async () => (await repository.loadChat(chat.id))!.chatSettings.researchPlanMode;
-    const open = async (overrides: Partial<AttestChatViewServices>) => {
-      const opened = await openView(overrides);
-      const root = opened.view.contentEl;
-      root.querySelector<HTMLButtonElement>(".attest-chat__saved-open")!.click();
-      const dropdown = () =>
-        root.querySelector<HTMLButtonElement>(".attest-research-mode__dropdown")!;
-      await eventually(() => expect(dropdown()).not.toBeNull());
-      const button = (label: string) =>
-        [...root.querySelectorAll("button")].find((entry) => entry.textContent === label)!;
-      const choose = (label: string) => {
-        dropdown().click();
-        [...document.querySelectorAll<HTMLElement>(".menu .menu-item")]
-          .find((item) => item.textContent?.startsWith(label))!
-          .click();
-        document.querySelector(".menu")!.remove();
-      };
-      return { ...opened, root, dropdown, button, choose };
-    };
-    const first = await open({ sessions: manager, loadSavedChat: async () => chat });
+    const first = await openPlanChat({ sessions: manager, loadSavedChat: async () => chat });
 
     first.choose("Propose steps");
     await eventually(async () => expect(await stored()).toEqual({ researchId, mode: "propose" }));
@@ -1890,8 +1896,17 @@ describe("chat view research plan mode", () => {
     first.choose("Propose steps");
     await eventually(async () => expect(await stored()).toEqual({ researchId, mode: "propose" }));
     await first.leaf.detach();
+  });
 
-    const reloaded = await open({
+  it("restores the saved plan mode and applies a stale menu to its owning chat", async () => {
+    const { chat, pending, researchId } = researchPlanChat();
+    const { repository } = createTestSessionManager();
+    await repository.saveChat({
+      ...chat,
+      researchSection: nextResearchSection(null, pending),
+      chatSettings: { ...chat.chatSettings, researchPlanMode: { researchId, mode: "propose" } },
+    });
+    const reloaded = await openPlanChat({
       sessions: createTestSessionManager({ repository }).manager,
       loadSavedChat: async () => (await repository.loadChat(chat.id))!,
     });
