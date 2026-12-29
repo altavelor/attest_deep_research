@@ -64,6 +64,7 @@ export function sessionStateFromSavedChat(
   const state: ChatSessionState = {
     ...createIdleSessionState(sessionId, chatSettings),
     chatId: chat.id,
+    ...(chat.forkedFromChatId ? { forkedFromChatId: chat.forkedFromChatId } : {}),
     status: terminalStatusOf(chat),
     messages: timeline.messages,
     subAgentDispatches: timeline.subAgentDispatches,

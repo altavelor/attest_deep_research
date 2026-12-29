@@ -128,6 +128,7 @@ it("copies a finished live chat and its pages, pictures and files into an indepe
   const forked = (await repository.loadChat(chatId))!;
   expect(forked).toMatchObject({
     title,
+    forkedFromChatId: source.id,
     createdAt: forkTime,
     updatedAt: forkTime,
     messages: source.messages,
@@ -149,6 +150,7 @@ it("copies a finished live chat and its pages, pictures and files into an indepe
   await manager.save(forkSession.sessionId);
   expect(await repository.loadChat(chatId)).toMatchObject({
     title,
+    forkedFromChatId: source.id,
     messages: [...source.messages, newMessage],
   });
 

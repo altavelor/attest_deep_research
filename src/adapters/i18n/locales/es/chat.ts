@@ -212,6 +212,7 @@ export const chat: EnChatMessages = {
 
   "chat.notice.chatDeleted": "Chat eliminado.",
   "chat.notice.savedChatNotFound": "No se encontró el chat guardado.",
+  "chat.fork.origin": "Chat original",
   "chat.fork.title": "{title} (bifurcación)",
   "chat.notice.chatForked": "Chat bifurcado en uno nuevo",
   "chat.notice.forkFailed": "No se pudo bifurcar el chat: {reason}",

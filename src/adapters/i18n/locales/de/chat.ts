@@ -210,6 +210,7 @@ export const chat: EnChatMessages = {
 
   "chat.notice.chatDeleted": "Chat gelöscht.",
   "chat.notice.savedChatNotFound": "Gespeicherter Chat wurde nicht gefunden.",
+  "chat.fork.origin": "Ursprünglicher Chat",
   "chat.fork.title": "{title} (Abzweig)",
   "chat.notice.chatForked": "In einen neuen Chat verzweigt",
   "chat.notice.forkFailed": "Der Chat konnte nicht verzweigt werden: {reason}",

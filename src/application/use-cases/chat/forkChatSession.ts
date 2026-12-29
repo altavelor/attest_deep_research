@@ -63,7 +63,11 @@ export async function forkChatSession(
       ensureAttachedFilesStillPresent(context, snapshot);
       await context.repository.commitChatDocument({
         chatId: null,
-        chat: { ...snapshot.input, id: chatId },
+        chat: {
+          ...snapshot.input,
+          id: chatId,
+          ...(sourceId === undefined ? {} : { forkedFromChatId: sourceId }),
+        },
       });
     } catch (error) {
       await cleanFiles?.().catch((error: unknown) => context.logError(error));

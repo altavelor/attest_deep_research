@@ -209,6 +209,7 @@ export const chat: EnChatMessages = {
 
   "chat.notice.chatDeleted": "Чат удалён.",
   "chat.notice.savedChatNotFound": "Сохранённый чат не найден.",
+  "chat.fork.origin": "Исходный чат",
   "chat.fork.title": "{title} (ответвление)",
   "chat.notice.chatForked": "Создано ответвление в новом чате",
   "chat.notice.forkFailed": "Не удалось ответвить чат: {reason}",

@@ -203,6 +203,7 @@ export const chat = {
 
   "chat.notice.chatDeleted": "Chat deleted.",
   "chat.notice.savedChatNotFound": "Saved chat was not found.",
+  "chat.fork.origin": "Original chat",
   "chat.fork.title": "{title} (fork)",
   "chat.notice.chatForked": "Forked to a new chat",
   "chat.notice.forkFailed": "The chat could not be forked: {reason}",

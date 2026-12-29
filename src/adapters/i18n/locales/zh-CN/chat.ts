@@ -202,6 +202,7 @@ export const chat: EnChatMessages = {
 
   "chat.notice.chatDeleted": "聊天已删除。",
   "chat.notice.savedChatNotFound": "未找到已保存的聊天。",
+  "chat.fork.origin": "原始聊天",
   "chat.fork.title": "{title}（分叉）",
   "chat.notice.chatForked": "已分叉到新聊天",
   "chat.notice.forkFailed": "无法分叉此聊天：{reason}",

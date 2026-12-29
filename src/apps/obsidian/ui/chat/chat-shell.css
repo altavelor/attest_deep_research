@@ -122,3 +122,62 @@
 .attest-chat__tabs {
   grid-column: 1 / -1;
 }
+
+.attest-chat__panel.has-fork-origin {
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+}
+
+.attest-chat__fork-origin {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  margin-inline: 0.75rem;
+}
+
+.attest-chat__fork-origin::before,
+.attest-chat__fork-origin::after {
+  content: "";
+  height: 1px;
+  background: var(--background-modifier-border);
+}
+
+.attest-chat__fork-origin button {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+  height: auto;
+  padding: 0.125rem 0.25rem;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-accent);
+  cursor: pointer;
+  font-size: var(--font-ui-small);
+}
+
+.attest-chat__fork-origin button:hover span:last-child {
+  text-decoration: underline;
+}
+
+.attest-chat__fork-origin .svg-icon {
+  display: block;
+  width: 15px;
+  height: 15px;
+  color: var(--text-muted);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .attest-chat__transcript.is-fork-opening {
+    animation: attest-fork-open 220ms ease-out both;
+  }
+}
+
+@keyframes attest-fork-open {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}

@@ -1,4 +1,4 @@
-import { ItemView, Notice, WorkspaceLeaf, Platform } from "obsidian";
+import { ItemView, Notice, WorkspaceLeaf, Platform, setIcon } from "obsidian";
 
 import {
   SavedChat,
@@ -310,7 +310,7 @@ export class AttestChatView extends ItemView {
         await this.savedChatSession.refresh();
         this.refreshSavedChatsDisplay();
       },
-      openChat: (chatId) => this.loadSavedChat(chatId),
+      openFork: (chatId) => this.loadSavedChat(chatId, true),
       closeSubAgents: (sessionId) => this.subAgents.closeForChat(sessionId),
       restoreAttachments: (sessionId, attachments) => this.images?.restore(sessionId, attachments),
       resetViewState: () => {
@@ -731,7 +731,7 @@ export class AttestChatView extends ItemView {
     }
   }
 
-  private render(): void {
+  private render(animateFork = false): void {
     this.diagnosticModal.close();
     this.closeHistoryPopover();
     if (this.transcriptEl) {
@@ -757,8 +757,10 @@ export class AttestChatView extends ItemView {
     this.toolbarEl = chatPanel.createDiv({ cls: "attest-chat__toolbar" });
     renderChatWindowActions(this.toolbarEl, this.headerOptions());
 
+    if (this.session.forkedFromChatId)
+      this.renderForkOrigin(chatPanel, this.session.forkedFromChatId);
     this.transcriptEl = chatPanel.createDiv({
-      cls: "attest-chat__transcript",
+      cls: animateFork ? "attest-chat__transcript is-fork-opening" : "attest-chat__transcript",
       attr: { role: "log", "aria-live": "polite" },
     });
 
@@ -779,6 +781,18 @@ export class AttestChatView extends ItemView {
     this.renderMessages();
     this.renderAnswerDetails();
     this.runStatus.refresh();
+  }
+
+  private renderForkOrigin(panel: HTMLElement, parentId: string): void {
+    panel.addClass("has-fork-origin");
+    const origin = panel.createDiv({ cls: "attest-chat__fork-origin" });
+    const button = origin.createEl("button", { attr: { type: "button" } });
+    const icon = button.createSpan({ attr: { "aria-hidden": "true" } });
+    setIcon(icon, "git-fork");
+    button.createSpan({ text: this.t("chat.fork.origin") });
+    const parent = this.savedChatSession.savedChats.find((chat) => chat.id === parentId);
+    if (parent) button.title = parent.title;
+    button.addEventListener("click", () => void this.loadSavedChat(parentId));
   }
 
   private renderToolbarActions(): void {
@@ -1185,7 +1199,7 @@ export class AttestChatView extends ItemView {
     this.savedChatsPopover.close();
   }
 
-  private async loadSavedChat(id: string): Promise<void> {
+  private async loadSavedChat(id: string, animateFork = false): Promise<void> {
     const existing = this.sessions.getSessionByChatId(id);
     if (!existing) {
       const chat = await this.savedChatSession.load(id);
@@ -1213,7 +1227,7 @@ export class AttestChatView extends ItemView {
     this.closeHistoryPopover();
     await this.sessions.markViewed(this.session.sessionId);
     await this.savedChatSession.refresh();
-    this.render();
+    this.render(animateFork && this.session.chatId === id);
   }
 
   private chatStatus(chatId: string): ChatSessionStatus {

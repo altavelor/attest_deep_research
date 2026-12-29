@@ -204,6 +204,7 @@ export const chat: EnChatMessages = {
 
   "chat.notice.chatDeleted": "حُذفت المحادثة.",
   "chat.notice.savedChatNotFound": "لم يتم العثور على المحادثة المحفوظة.",
+  "chat.fork.origin": "المحادثة الأصلية",
   "chat.fork.title": "{title} (فرع)",
   "chat.notice.chatForked": "تم التفريع إلى محادثة جديدة",
   "chat.notice.forkFailed": "تعذّر تفريع المحادثة: {reason}",

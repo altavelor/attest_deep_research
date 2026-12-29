@@ -214,6 +214,7 @@ export const chat: EnChatMessages = {
 
   "chat.notice.chatDeleted": "Chat supprimé.",
   "chat.notice.savedChatNotFound": "Le chat enregistré est introuvable.",
+  "chat.fork.origin": "Chat d’origine",
   "chat.fork.title": "{title} (copie)",
   "chat.notice.chatForked": "Chat dupliqué dans un nouveau chat",
   "chat.notice.forkFailed": "Impossible de dupliquer le chat : {reason}",

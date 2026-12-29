@@ -15,6 +15,7 @@ import {
   inferChatTitle,
   isSafeChatId,
   normalizeTitle,
+  readForkedFromChatId,
 } from "@core/chat/savedChat";
 import { createConversationSourceRegistry } from "@core/chat/sourceRegistry";
 import {
@@ -271,6 +272,9 @@ export class FileChatRepository implements ChatRepository {
     const now = this.now().toISOString();
     const lastRun = input.lastRun ?? existing?.lastRun;
     const diagnosticJournal = input.diagnosticJournal ?? existing?.diagnosticJournal;
+    const forkedFromChatId = existing
+      ? existing.forkedFromChatId
+      : readForkedFromChatId(input.forkedFromChatId, id);
     return {
       schemaVersion: CHAT_SCHEMA_VERSION,
       id,
@@ -286,6 +290,7 @@ export class FileChatRepository implements ChatRepository {
       unreadCompletion: input.unreadCompletion ?? existing?.unreadCompletion ?? false,
       isFavorite: existing?.isFavorite === true,
       ...(lastRun ? { lastRun } : {}),
+      ...(forkedFromChatId ? { forkedFromChatId } : {}),
       subAgentDispatches: input.subAgentDispatches ?? existing?.subAgentDispatches ?? [],
       subAgentNotices: input.subAgentNotices ?? existing?.subAgentNotices ?? [],
       timelineSequence: input.timelineSequence ?? existing?.timelineSequence ?? 0,

@@ -955,6 +955,11 @@ describe("saved chats from the chat view", () => {
     expect(titles.sort()).toEqual(["Pending fetch", "Pending fetch (fork)"]);
     const opened = view.displayedSession?.chatId;
     expect(opened).not.toBe(savedChat.id);
+    expect(view.contentEl.querySelector(".attest-chat__transcript.is-fork-opening")).not.toBeNull();
+    const origin = () =>
+      view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__fork-origin button");
+    expect(origin()?.textContent).toBe("Original chat");
+    expect(origin()?.title).toBe("Pending fetch");
 
     vi.spyOn(repository, "commitChatDocument").mockRejectedValueOnce(new Error("Read-only vault"));
     fork()?.click();
@@ -963,6 +968,13 @@ describe("saved chats from the chat view", () => {
       expect(notices.at(-1)).toBe("The chat could not be forked: Something went wrong in Attest.");
     });
     expect(view.displayedSession?.chatId).toBe(opened);
+
+    origin()?.click();
+    await eventually(() => {
+      expect(view.displayedSession?.chatId).toBe(savedChat.id);
+      expect(origin()).toBeNull();
+    });
+    expect(view.contentEl.querySelector(".attest-chat__transcript.is-fork-opening")).toBeNull();
     await leaf.detach();
   });
 
