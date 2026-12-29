@@ -131,7 +131,7 @@ export function renderDiskFiles(container: HTMLElement, options: DiskFilesOption
   zone.addEventListener("drop", (event) => {
     event.preventDefault();
     zone.removeClass("is-dragging");
-    const { files, hasFolder } = droppedFiles(event.dataTransfer);
+    const { files, hasFolder } = transferredFiles(event.dataTransfer);
     status.setText(hasFolder ? t("chat.files.folderRefused") : "");
     take(files);
   });
@@ -147,8 +147,11 @@ export function renderDiskFiles(container: HTMLElement, options: DiskFilesOption
   };
 }
 
-/** The files of a drop; a folder is told apart from a file and left out. */
-export function droppedFiles(transfer: DataTransfer | null): { files: File[]; hasFolder: boolean } {
+/** Reads files from a drop or paste event and reports folders separately. */
+export function transferredFiles(transfer: DataTransfer | null): {
+  files: File[];
+  hasFolder: boolean;
+} {
   const items = Array.from(transfer?.items ?? []).filter((item) => item.kind === "file");
   if (items.length === 0) return { files: Array.from(transfer?.files ?? []), hasFolder: false };
   const files: File[] = [];

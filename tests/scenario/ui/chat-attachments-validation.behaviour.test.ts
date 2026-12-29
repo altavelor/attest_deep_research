@@ -17,6 +17,18 @@ afterEach(() => {
 });
 
 describe("refused pictures", () => {
+  it("reports an unsupported clipboard file without discarding supported files in the same paste", async () => {
+    const chat = await openImageChat();
+    const pasted = await chat.paste([
+      new File(["contents"], "unsupported.zip"),
+      new File(["contents"], "supported.txt"),
+    ]);
+
+    expect(pasted.defaultPrevented).toBe(true);
+    expect(notices()).toEqual(["unsupported.zip: This file type is not supported."]);
+    expect(chat.one(".attest-chat__attachment-name").textContent).toBe("supported.txt");
+  });
+
   it("names why a picture was not attached and keeps nothing of it", async () => {
     const chat = await openImageChat({ quotaBytes: 500 });
     const huge = imageFile("huge.png");
