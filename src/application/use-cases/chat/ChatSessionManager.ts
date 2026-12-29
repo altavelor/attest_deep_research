@@ -22,6 +22,7 @@ import {
   answerMessageId,
   startAssistantProgress,
 } from "@core/conversation";
+import { normalizeSubAgentTimeline } from "@core/chat/subAgentTimeline";
 import { toUserMessage } from "@core/errors";
 import type { SubAgentInspectionPort } from "@application/ports/subAgent";
 import { checkPlanReplacementAdmission } from "@application/use-cases/research/deep-research";
@@ -704,11 +705,14 @@ export class ChatSessionManager {
           request.attachments,
         )
       : state.messages;
-    const messages = startAssistantProgress(
-      withQuestion,
-      resolveRunInput(request, state.chatSettings.researchMode).mode,
-      answerMessageId(runId),
-    );
+    const timeline = normalizeSubAgentTimeline({
+      ...state,
+      messages: startAssistantProgress(
+        withQuestion,
+        resolveRunInput(request, state.chatSettings.researchMode).mode,
+        answerMessageId(runId),
+      ),
+    });
     const journalBeforeRun = state.diagnosticJournal;
     if (this.options.persistDiagnostics()) {
       const question = request.appendQuestion ? withQuestion.at(-1) : undefined;
@@ -721,7 +725,7 @@ export class ChatSessionManager {
       const chatId = needsFiles ? await this.moveRequestFiles(state) : state.chatId;
       if (!needsFiles || !this.disposed) {
         await runtime.persist({
-          ...this.saveInput({ ...state, messages }),
+          ...this.saveInput({ ...state, ...timeline }),
           ...(chatId === null ? {} : { id: chatId }),
           unreadCompletion: false,
           lastRun: { runId, startedAt, status },
@@ -749,7 +753,8 @@ export class ChatSessionManager {
       return { started: false };
     }
 
-    state.messages = messages;
+    state.messages = timeline.messages;
+    state.timelineSequence = Math.max(state.timelineSequence, timeline.timelineSequence);
     state.status = status;
     state.activeRunId = runId;
     state.startedAt = startedAt;

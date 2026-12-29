@@ -782,6 +782,10 @@ export class AttestChatView extends ItemView {
   }
 
   private renderForkOrigin(transcript: HTMLElement, parentId: string): void {
+    const previous = transcript.lastElementChild;
+    if (previous?.classList.contains("attest-chat__message--assistant")) {
+      previous.classList.add("is-before-fork-origin");
+    }
     const origin = transcript.createDiv({ cls: "attest-chat__fork-origin" });
     const button = origin.createEl("button", { attr: { type: "button" } });
     const icon = button.createSpan({ attr: { "aria-hidden": "true" } });

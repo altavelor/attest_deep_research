@@ -129,14 +129,28 @@
   align-items: center;
   gap: 0.75rem;
   padding: 0.75rem;
+  border-radius: 8px;
   background: var(--background-secondary);
+}
+
+.attest-chat__message--assistant.is-before-fork-origin {
+  margin-block-end: 0;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.attest-chat__message--assistant + .attest-chat__fork-origin {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
 }
 
 .attest-chat__fork-origin::before,
 .attest-chat__fork-origin::after {
   content: "";
-  height: 1px;
-  background: var(--background-modifier-border);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--text-muted);
+  background: color-mix(in srgb, var(--interactive-accent) 45%, var(--text-muted));
 }
 
 .attest-chat__fork-origin button {

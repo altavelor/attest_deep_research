@@ -926,8 +926,17 @@ describe("saved chats from the chat view", () => {
   });
 
   it("forks the open chat, opens the copy, and keeps the chat open when a fork fails", async () => {
-    const { manager: sessions, repository } = createTestSessionManager();
-    await repository.saveChat(savedChat);
+    const runs = gatedResearch();
+    const { manager: sessions, repository } = createTestSessionManager({
+      createResearchService: runs.service,
+    });
+    await repository.saveChat({
+      ...savedChat,
+      messages: [
+        ...savedChat.messages,
+        { role: "assistant", content: "Copied answer", createdAt: summary.updatedAt },
+      ],
+    });
     const { view, leaf } = await openView({
       sessions,
       listSavedChats: () => repository.listChats(),
@@ -960,6 +969,9 @@ describe("saved chats from the chat view", () => {
       view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__fork-origin button");
     expect(origin()?.textContent).toBe("Original chat");
     expect(origin()?.title).toBe("Pending fetch");
+    expect(
+      origin()?.parentElement?.previousElementSibling?.classList.contains("is-before-fork-origin"),
+    ).toBe(true);
     expect(origin()?.parentElement).toBe(
       Array.from(
         view.contentEl.querySelectorAll(".attest-chat__transcript .attest-chat__message"),
@@ -973,6 +985,18 @@ describe("saved chats from the chat view", () => {
       expect(notices.at(-1)).toBe("The chat could not be forked: Something went wrong in Attest.");
     });
     expect(view.displayedSession?.chatId).toBe(opened);
+
+    const input = view.contentEl.querySelector<HTMLTextAreaElement>(".attest-chat__input")!;
+    input.value = "Question after forking";
+    input.dispatchEvent(new Event("input"));
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__submit")!.click();
+    await eventually(() => {
+      expect(origin()?.parentElement?.nextElementSibling?.textContent).toContain(
+        "Question after forking",
+      );
+    });
+    runs.end(0);
+    await settle();
 
     origin()?.click();
     await eventually(() => {
