@@ -29,6 +29,7 @@ const CHAT_FIELDS = [
   "isFavorite",
   "lastRun",
   "forkedFromChatId",
+  "forkedAtTimelineSequence",
   "subAgentDispatches",
   "subAgentNotices",
   "timelineSequence",

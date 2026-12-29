@@ -8,6 +8,7 @@ import { isAttachedFilePath } from "@core/chat/attachedFile";
 import { isNonTerminalChatSessionStatus } from "@core/chat/chatSession";
 import { forkSaveInput, saveInputOfChat } from "@core/chat/chatFork";
 import type { SaveChatInput, SavedChat } from "@core/chat/savedChat";
+import { normalizeSubAgentTimeline } from "@core/chat/subAgentTimeline";
 import { sessionImageOwner } from "./chatImageLifecycle";
 import type { ChatSessionState } from "./chatSessionTypes";
 
@@ -66,7 +67,17 @@ export async function forkChatSession(
         chat: {
           ...snapshot.input,
           id: chatId,
-          ...(sourceId === undefined ? {} : { forkedFromChatId: sourceId }),
+          ...(sourceId === undefined
+            ? {}
+            : {
+                forkedFromChatId: sourceId,
+                forkedAtTimelineSequence: normalizeSubAgentTimeline({
+                  messages: snapshot.input.messages,
+                  subAgentDispatches: [],
+                  subAgentNotices: [],
+                  timelineSequence: snapshot.input.timelineSequence ?? 0,
+                }).timelineSequence,
+              }),
         },
       });
     } catch (error) {

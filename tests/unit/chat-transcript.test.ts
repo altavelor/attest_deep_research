@@ -94,6 +94,31 @@ describe("ChatTranscript", () => {
     expect(takeNotices().map((notice) => notice.message)).toEqual(["Too early"]);
   });
 
+  it("keeps the fork origin between the copied history and the new messages", () => {
+    const createdAt = "2026-01-01T00:00:00.000Z";
+    const transcript = document.createElement("div");
+    renderChatTranscript(
+      transcript,
+      options({
+        messages: [
+          { role: "user", content: "Copied question", createdAt, timelineSequence: 4 },
+          { role: "assistant", content: "Copied answer", createdAt, timelineSequence: 6 },
+          { role: "user", content: "New question", createdAt, timelineSequence: 10 },
+        ],
+        forkOrigin: {
+          beforeSequence: 10,
+          render: (el) => {
+            el.createDiv({ cls: "fork-divider" });
+          },
+        },
+      }),
+    );
+
+    const divider = transcript.querySelector(".fork-divider");
+    expect(divider?.previousElementSibling?.textContent).toContain("Copied answer");
+    expect(divider?.nextElementSibling?.textContent).toContain("New question");
+  });
+
   it("shows the empty state when only internal compaction markers remain", () => {
     const transcript = document.createElement("div");
     const renderEmptyState = vi.fn();

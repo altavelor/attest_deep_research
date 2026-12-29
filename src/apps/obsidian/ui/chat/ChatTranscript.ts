@@ -64,6 +64,7 @@ export interface ChatTranscriptOptions {
   onSaveAnswerToNewNote: (answer: ResearchAnswer) => void;
   onAppendAnswerToActiveNote: (answer: ResearchAnswer) => void;
   forkAction?: () => void;
+  forkOrigin?: { beforeSequence: number; render: (containerEl: HTMLElement) => void };
   rollbackAction?: { disabledReason: string | null; onRollback: () => void };
 
   documentImages?: DocumentImageResolver;
@@ -99,6 +100,7 @@ function renderTranscriptContent(transcriptEl: HTMLElement, options: ChatTranscr
     .map((message, index) => ({ message, index }))
     .filter(({ message }) => message.kind !== "compact-summary");
   if (visibleMessages.length === 0) {
+    options.forkOrigin?.render(transcriptEl);
     options.renderEmptyState(transcriptEl);
     return;
   }
@@ -112,7 +114,12 @@ function renderTranscriptContent(transcriptEl: HTMLElement, options: ChatTranscr
   });
   const events = subAgentEventOptions(options.t, options.onOpenSubAgentSession);
   const notices = options.subAgentNotices ?? [];
+  let forkOrigin = options.forkOrigin;
   for (const item of timeline) {
+    if (forkOrigin && item.sequence >= forkOrigin.beforeSequence) {
+      forkOrigin.render(transcriptEl);
+      forkOrigin = undefined;
+    }
     if (item.kind === "message") {
       renderMessage(transcriptEl, item.message, indexes.get(item.message)!, options);
     } else if (item.kind === "agent-dispatch") {
@@ -121,6 +128,7 @@ function renderTranscriptContent(transcriptEl: HTMLElement, options: ChatTranscr
       renderSubAgentTimelineItem(transcriptEl, item, events);
     }
   }
+  forkOrigin?.render(transcriptEl);
   applyScrollAnchor(transcriptEl, scroll);
 }
 

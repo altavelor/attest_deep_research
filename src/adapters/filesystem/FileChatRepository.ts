@@ -17,6 +17,7 @@ import {
   normalizeTitle,
   readForkedFromChatId,
 } from "@core/chat/savedChat";
+import { parseTimelineSequence } from "@core/chat/subAgentTimeline";
 import { createConversationSourceRegistry } from "@core/chat/sourceRegistry";
 import {
   isNonTerminalChatSessionStatus,
@@ -275,6 +276,9 @@ export class FileChatRepository implements ChatRepository {
     const forkedFromChatId = existing
       ? existing.forkedFromChatId
       : readForkedFromChatId(input.forkedFromChatId, id);
+    const forkedAtTimelineSequence = parseTimelineSequence(
+      existing?.forkedAtTimelineSequence ?? input.forkedAtTimelineSequence,
+    );
     return {
       schemaVersion: CHAT_SCHEMA_VERSION,
       id,
@@ -291,6 +295,7 @@ export class FileChatRepository implements ChatRepository {
       isFavorite: existing?.isFavorite === true,
       ...(lastRun ? { lastRun } : {}),
       ...(forkedFromChatId ? { forkedFromChatId } : {}),
+      ...(forkedFromChatId && forkedAtTimelineSequence ? { forkedAtTimelineSequence } : {}),
       subAgentDispatches: input.subAgentDispatches ?? existing?.subAgentDispatches ?? [],
       subAgentNotices: input.subAgentNotices ?? existing?.subAgentNotices ?? [],
       timelineSequence: input.timelineSequence ?? existing?.timelineSequence ?? 0,

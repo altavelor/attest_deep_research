@@ -960,6 +960,11 @@ describe("saved chats from the chat view", () => {
       view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__fork-origin button");
     expect(origin()?.textContent).toBe("Original chat");
     expect(origin()?.title).toBe("Pending fetch");
+    expect(origin()?.parentElement).toBe(
+      Array.from(
+        view.contentEl.querySelectorAll(".attest-chat__transcript .attest-chat__message"),
+      ).at(-1)?.nextElementSibling,
+    );
 
     vi.spyOn(repository, "commitChatDocument").mockRejectedValueOnce(new Error("Read-only vault"));
     fork()?.click();

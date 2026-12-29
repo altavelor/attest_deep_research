@@ -757,8 +757,6 @@ export class AttestChatView extends ItemView {
     this.toolbarEl = chatPanel.createDiv({ cls: "attest-chat__toolbar" });
     renderChatWindowActions(this.toolbarEl, this.headerOptions());
 
-    if (this.session.forkedFromChatId)
-      this.renderForkOrigin(chatPanel, this.session.forkedFromChatId);
     this.transcriptEl = chatPanel.createDiv({
       cls: animateFork ? "attest-chat__transcript is-fork-opening" : "attest-chat__transcript",
       attr: { role: "log", "aria-live": "polite" },
@@ -783,9 +781,8 @@ export class AttestChatView extends ItemView {
     this.runStatus.refresh();
   }
 
-  private renderForkOrigin(panel: HTMLElement, parentId: string): void {
-    panel.addClass("has-fork-origin");
-    const origin = panel.createDiv({ cls: "attest-chat__fork-origin" });
+  private renderForkOrigin(transcript: HTMLElement, parentId: string): void {
+    const origin = transcript.createDiv({ cls: "attest-chat__fork-origin" });
     const button = origin.createEl("button", { attr: { type: "button" } });
     const icon = button.createSpan({ attr: { "aria-hidden": "true" } });
     setIcon(icon, "git-fork");
@@ -978,7 +975,7 @@ export class AttestChatView extends ItemView {
 
   private transcriptOptions(): ChatTranscriptOptions {
     this.composer.syncResearchDepth();
-    const { sessionId, deepResearch } = this.session;
+    const { sessionId, deepResearch, forkedFromChatId, forkedAtTimelineSequence } = this.session;
     this.clearIdleResearchTurnMarks(sessionId);
     const { sentTurns, sentDecisions } = this.researchTurnsOf(sessionId);
     const researchTurnInProgress = () => this.researchTurnInProgress(sessionId);
@@ -1000,6 +997,15 @@ export class AttestChatView extends ItemView {
       locale: this.services.getTranslator().locale,
       getDirection: () => this.services.getTranslator().direction,
       renderEmptyState: (containerEl) => this.renderEmptyChatState(containerEl),
+      ...(forkedFromChatId && forkedAtTimelineSequence
+        ? {
+            forkOrigin: {
+              beforeSequence: forkedAtTimelineSequence,
+              render: (containerEl: HTMLElement) =>
+                this.renderForkOrigin(containerEl, forkedFromChatId),
+            },
+          }
+        : {}),
       onEditQuestion: (index) => {
         this.editingMessageIndex = index >= 0 ? index : null;
         this.renderMessages();

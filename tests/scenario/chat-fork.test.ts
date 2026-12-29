@@ -137,6 +137,7 @@ it("copies a finished live chat and its pages, pictures and files into an indepe
     diagnosticJournal: source.diagnosticJournal,
     unreadCompletion: false,
   });
+  expect(forked.forkedAtTimelineSequence).toBeGreaterThan(0);
   expect(forked).not.toHaveProperty("lastRun");
   expect(forked).not.toHaveProperty("subAgents");
   expect(forked.isFavorite).not.toBe(true);
@@ -151,6 +152,7 @@ it("copies a finished live chat and its pages, pictures and files into an indepe
   expect(await repository.loadChat(chatId)).toMatchObject({
     title,
     forkedFromChatId: source.id,
+    forkedAtTimelineSequence: forked.forkedAtTimelineSequence,
     messages: [...source.messages, newMessage],
   });
 
