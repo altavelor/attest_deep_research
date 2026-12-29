@@ -1,4 +1,4 @@
-import { ItemView, Notice, WorkspaceLeaf, Platform, setIcon } from "obsidian";
+import { ItemView, Notice, WorkspaceLeaf, Platform } from "obsidian";
 
 import {
   SavedChat,
@@ -209,7 +209,6 @@ export class AttestChatView extends ItemView {
   private readonly attachments: RequestAttachments;
   private readonly images?: RequestImages;
 
-  private forkedChatId: string | null = null;
   private transcriptEl: HTMLElement | null = null;
   private stageClock: number | null = null;
   private followUpsEl: HTMLElement | null = null;
@@ -311,7 +310,7 @@ export class AttestChatView extends ItemView {
         await this.savedChatSession.refresh();
         this.refreshSavedChatsDisplay();
       },
-      openFork: (chatId) => this.loadSavedChat(chatId, true),
+      openChat: (chatId) => this.loadSavedChat(chatId),
       closeSubAgents: (sessionId) => this.subAgents.closeForChat(sessionId),
       restoreAttachments: (sessionId, attachments) => this.images?.restore(sessionId, attachments),
       resetViewState: () => {
@@ -535,7 +534,6 @@ export class AttestChatView extends ItemView {
   private selectSession(sessionId: string): void {
     const previous = this.selectedSessionId;
     if (previous !== sessionId) {
-      this.forkedChatId = null;
       this.resetSessionViewState();
     }
     this.selectedSessionId = sessionId;
@@ -758,16 +756,6 @@ export class AttestChatView extends ItemView {
     });
     this.toolbarEl = chatPanel.createDiv({ cls: "attest-chat__toolbar" });
     renderChatWindowActions(this.toolbarEl, this.headerOptions());
-
-    if (this.forkedChatId !== null && this.session.chatId === this.forkedChatId) {
-      chatPanel.addClass("has-fork-status");
-      const status = chatPanel.createDiv({
-        cls: "attest-chat__fork-status",
-        attr: { role: "status" },
-      });
-      setIcon(status.createSpan({ attr: { "aria-hidden": "true" } }), "git-fork");
-      status.createSpan({ text: this.t("chat.notice.chatForked") });
-    }
 
     this.transcriptEl = chatPanel.createDiv({
       cls: "attest-chat__transcript",
@@ -1197,7 +1185,7 @@ export class AttestChatView extends ItemView {
     this.savedChatsPopover.close();
   }
 
-  private async loadSavedChat(id: string, forked = false): Promise<void> {
+  private async loadSavedChat(id: string): Promise<void> {
     const existing = this.sessions.getSessionByChatId(id);
     if (!existing) {
       const chat = await this.savedChatSession.load(id);
@@ -1221,7 +1209,6 @@ export class AttestChatView extends ItemView {
       this.selectSession(existing.sessionId);
     }
 
-    if (forked) this.forkedChatId = id;
     this.editingMessageIndex = null;
     this.closeHistoryPopover();
     await this.sessions.markViewed(this.session.sessionId);

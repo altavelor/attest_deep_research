@@ -946,13 +946,11 @@ describe("saved chats from the chat view", () => {
     const notices: string[] = [];
     const collect = () => notices.push(...takeNotices().map((notice) => notice.message));
 
-    const forkStatus = () => view.contentEl.querySelector(".attest-chat__fork-status");
     fork()?.click();
     await eventually(() => {
-      expect(forkStatus()?.textContent).toBe("Forked to a new chat");
+      collect();
+      expect(notices).toEqual(["Forked to a new chat"]);
     });
-    collect();
-    expect(notices).toEqual([]);
     const titles = (await repository.listChats()).map((chat) => chat.title);
     expect(titles.sort()).toEqual(["Pending fetch", "Pending fetch (fork)"]);
     const opened = view.displayedSession?.chatId;

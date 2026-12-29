@@ -21,7 +21,7 @@ export interface ChatTurnActionsContext {
   notify: (message: string) => void;
   chatTitle: (source: ForkSource) => string;
   refreshSavedChats: () => Promise<void>;
-  openFork: (chatId: string) => Promise<void>;
+  openChat: (chatId: string) => Promise<void>;
   closeSubAgents: (sessionId: string) => void;
   restoreAttachments: (sessionId: string, attachments: readonly ChatAttachment[]) => void;
   resetViewState: () => void;
@@ -119,10 +119,11 @@ export class ChatTurnActionsController {
   }
 
   private async report(result: ForkResult): Promise<void> {
-    const { t, notify, refreshSavedChats, openFork } = this.context;
+    const { t, notify, refreshSavedChats, openChat } = this.context;
     if (result.ok) {
       await refreshSavedChats();
-      await openFork(result.chatId);
+      await openChat(result.chatId);
+      notify(t("chat.notice.chatForked"));
     } else if ("error" in result) {
       notify(t("chat.notice.forkFailed", { reason: toUserMessage(result.error) }));
     } else if (result.refusal === "run-active") {
