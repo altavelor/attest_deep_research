@@ -34,6 +34,8 @@ embedding providers receive only the data needed for that request.
 - [Indexing your vault](#indexing-your-vault)
 - [Research modes](#research-modes)
 - [Working with answers](#working-with-answers)
+- [Attaching files and images](#attaching-files-and-images)
+- [Connecting MCP servers](#connecting-mcp-servers)
 - [Web search and privacy](#web-search-and-privacy)
 - [Compatibility and limitations](#compatibility-and-limitations)
 - [Diagnostics and troubleshooting](#diagnostics-and-troubleshooting)
@@ -126,8 +128,8 @@ An Index profile determines which notes Attest can use as local sources.
 - Use incremental refresh after note changes; rebuild recreates the local index.
 - You can stop indexing and start it again later.
 
-Attest supports Markdown, TXT, PDF, EPUB, FB2, and DOCX. Scanned PDFs without a text layer cannot
-be read.
+Attest indexes text from Markdown, TXT, PDF, EPUB, FB2, and DOCX. Rebuild an existing index to add
+image descriptions and positions from supported documents.
 
 ### Using a desktop-built index on mobile
 
@@ -178,6 +180,30 @@ collected. Export the finished report as a Markdown note into the folder set in 
   than prose. Copying an answer leaves out chart markers and empty table columns.
 - Save an answer as a new note or append it to the active note. An existing file is not overwritten
   without an explicit action.
+- Choose **Fork chat** from the last message or chat history to continue in a separate chat linked
+  to the original.
+- Choose **Roll back last turn** on an eligible turn to remove it and restore its question and
+  attachments to the composer. This cannot be undone. Vault notes already saved are kept. First
+  turns, Deep Research turns, and turns folded into a history summary cannot be rolled back.
+
+## Attaching files and images
+
+Add files from disk with **Add to request → This computer**, or paste supported files into the
+composer. Attest copies files from disk into the chat's storage in your vault, which your sync
+service may upload. To attach images, choose Instant or Thinking and a vision-capable chat model
+with **Images** enabled. This setting also allows Attest to send relevant images from documents and
+web pages to that model.
+
+## Connecting MCP servers
+
+Open **Settings → Attest → MCP servers** and add a Model Context Protocol server. Choose
+**HTTP (Streamable)** for an endpoint or **Local command (stdio)** on desktop. Use
+**Check connection** to load the catalog and choose which tools, skills and resources the model
+can access.
+
+Choose the server's purpose and call confirmation policy in its profile. Use the **MCP** button
+in the composer to select servers for the current chat. The selected model needs tool calling to
+use them.
 
 ## Web search and privacy
 
@@ -197,19 +223,19 @@ switch off in the model profile for read-only access to the vault.
 
 ## Compatibility and limitations
 
-| Requirement  | Details                                                                                                    |
-| ------------ | ---------------------------------------------------------------------------------------------------------- |
-| Obsidian     | Obsidian 1.8.7 or later on desktop, iOS, or Android.                                                       |
-| Chat         | Desktop supports local or cloud models. Mobile requires a cloud endpoint and buffers model responses.      |
-| Vault search | A configured embedding model and a completed index are required; desktop-built synced indexes are best.    |
-| Documents    | Markdown, TXT, PDF, EPUB, FB2, and DOCX are supported. Scanned PDFs without a text layer are not readable. |
+| Requirement  | Details                                                                                                                     |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| Obsidian     | Obsidian 1.8.7 or later on desktop, iOS, or Android.                                                                        |
+| Chat         | Desktop supports local or cloud models. Mobile requires a cloud endpoint and buffers model responses.                       |
+| Vault search | A configured embedding model and a completed index are required; desktop-built synced indexes are best.                     |
+| Documents    | Markdown, TXT, PDF, EPUB, FB2, and DOCX are supported. Thinking can inspect rendered PDF pages with a vision-capable model. |
 
 ### Known limitations
 
 An honest list of what Attest does not do, so you can judge it before installing.
 
-- **No OCR.** A scanned PDF with no text layer contributes nothing; Attest reads the text layer
-  only, and there is no image-to-text step.
+- **No OCR for indexing.** A scanned PDF without a text layer cannot be searched by its text.
+  In Thinking, a vision-capable model can inspect rendered pages when the document is opened.
 - **Large first indexes are best built on desktop.** Sync the finished index to mobile instead.
 - **Mobile requires a cloud provider.** Local endpoints such as Ollama and LM Studio are not
   reachable from phones.

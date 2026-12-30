@@ -5,6 +5,43 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-31
+
+Connect MCP servers, work with images and attached files, and explore alternate answers with chat forks.
+
+### MCP servers
+
+- Connect Model Context Protocol servers over Streamable HTTP or run a local server command on
+  desktop. Check the connection, choose which tools, skills and resources to expose, and control
+  when calls need confirmation.
+- Enable servers for new chats or select them per chat. Servers configured for web search or
+  database lookups can supply cited sources.
+
+### Images and attachments
+
+- Add supported documents and images from disk or paste files into the composer. Image input
+  requires a vision-capable model with **Images** enabled in its profile.
+- Thinking can inspect images from notes, documents and web pages, show figures in answers, and
+  inspect rendered PDF pages when their text cannot be read. Rebuild an existing vault index to
+  add image descriptions and positions to its documents.
+- With **Vault edit tools** enabled, Thinking can save images or draw SVG illustrations and embed
+  them in vault notes.
+
+### Chat and settings
+
+- Use **Fork chat** to continue in a separate chat with a link back to the original. Use
+  **Roll back last turn** on an eligible turn to remove its answer and bring the question and
+  attachments back to the composer. Saved vault notes are kept.
+- See live token counts and tool progress, with search and page outcomes in the timeline.
+  Expand the summary of a finished run to review its steps.
+- Settings group models, data sources and general options. The health summary points to profiles
+  that need attention, and the chat history popover can be resized.
+
+### Web reading fixes
+
+- Web extraction preserves more of the page, including formatted code, tables, publication dates
+  and chart data. The model can also list visible links and follow them to related pages.
+
 ## [0.7.1] - 2026-12-16
 
 A fix for the chat not opening.
@@ -213,7 +250,8 @@ First public release for Obsidian Desktop.
 - Streaming answers, a downloadable diagnostic report with secrets redacted, and saving an answer
   as a new note or appending it to the active one.
 
-[unreleased]: https://github.com/altavelor/attest_deep_research/compare/0.7.1...HEAD
+[unreleased]: https://github.com/altavelor/attest_deep_research/compare/0.8.0...HEAD
+[0.8.0]: https://github.com/altavelor/attest_deep_research/compare/0.7.1...0.8.0
 [0.7.1]: https://github.com/altavelor/attest_deep_research/compare/0.7.0...0.7.1
 [0.7.0]: https://github.com/altavelor/attest_deep_research/compare/0.6.0...0.7.0
 [0.6.0]: https://github.com/altavelor/attest_deep_research/compare/0.5.0...0.6.0
