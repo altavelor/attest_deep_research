@@ -2,6 +2,7 @@ import { attachedDisplaySource } from "@core/chat/attachedFile";
 import { setIcon } from "obsidian";
 
 import { RetrievedChunk } from "@core/model";
+import { mcpSourceCaption, mcpSourceDisplay } from "@core/retrieval";
 import type { Translate } from "@adapters/i18n";
 
 export interface IndexSearchPanelRefs {
@@ -240,6 +241,6 @@ export function formatIndexSearchCitation(chunk: RetrievedChunk, t: Translate): 
     case "document":
       return source.path;
     case "web":
-      return source.url;
+      return mcpSourceDisplay(source)?.label ?? mcpSourceCaption(source) ?? source.url;
   }
 }

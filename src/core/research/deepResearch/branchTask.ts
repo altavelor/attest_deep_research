@@ -1,6 +1,11 @@
 import {
   DIRECT_PAGE_READING,
+  FIND_IN_PAGES_TOOL,
+  INDEX_ADD_TOOL,
+  INDEX_SEARCH_TOOL,
   INDEXED_PAGE_READING,
+  READ_INDEX_CHUNK_TOOL,
+  READ_PAGE_RANGE_TOOL,
   WEB_LOAD_TOOL,
   type PageReadingTools,
 } from "@core/agent/toolNames";
@@ -23,6 +28,18 @@ function sourceReadingInstruction({ open, find, read }: PageReadingTools): strin
 export const SOURCE_READING_INSTRUCTION = sourceReadingInstruction(DIRECT_PAGE_READING);
 export const INDEXED_SOURCE_READING_INSTRUCTION = sourceReadingInstruction(INDEXED_PAGE_READING);
 
+export const MCP_INDEXED_SOURCE_READING_INSTRUCTION = `Read every note you cite before citing it. Search the results saved in this chat with ${INDEX_SEARCH_TOOL} and read around a passage with ${READ_INDEX_CHUNK_TOOL}; a long result is saved on its own and its call returns the head with "indexed": true, and ${INDEX_ADD_TOOL} saves one that was not. Cite only text you have read.`;
+export const MCP_DIRECT_SOURCE_READING_INSTRUCTION = `Read every note you cite before citing it. A long result is saved on its own and its call returns the head with "indexed": true, and ${INDEX_ADD_TOOL} saves one that was not. Search the saved results with ${FIND_IN_PAGES_TOOL} and read around a passage with ${READ_PAGE_RANGE_TOOL}. Cite only text you have read.`;
+
+/** How a run reads the pages it keeps: web pages through the chat index, or the results of MCP servers through the index or in memory. */
+export type BranchPageReading = "indexed" | "mcp-indexed" | "mcp-direct";
+
+const READING_INSTRUCTIONS: Record<BranchPageReading, string> = {
+  indexed: INDEXED_SOURCE_READING_INSTRUCTION,
+  "mcp-indexed": MCP_INDEXED_SOURCE_READING_INSTRUCTION,
+  "mcp-direct": MCP_DIRECT_SOURCE_READING_INSTRUCTION,
+};
+
 /**
  * Adds a closing period to a host-composed task part that ends with a colon, an equals sign or an
  * authorization scheme word. Without it the redaction of the composed task would swallow the first
@@ -37,8 +54,12 @@ export function closedTaskPart(part: string): string {
  * Returns the task a branch runner receives: the work's task followed by the source-reading rule
  * and the instruction to write the findings in the research language.
  */
-export function branchTaskText(task: string, language: string, pageIndex = false): string {
-  const reading = pageIndex ? INDEXED_SOURCE_READING_INSTRUCTION : SOURCE_READING_INSTRUCTION;
+export function branchTaskText(
+  task: string,
+  language: string,
+  pageReading?: BranchPageReading,
+): string {
+  const reading = pageReading ? READING_INSTRUCTIONS[pageReading] : SOURCE_READING_INSTRUCTION;
   return `${task}\n\n${reading}\n\n${branchLanguageInstruction(language)}`;
 }
 

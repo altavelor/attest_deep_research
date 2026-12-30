@@ -101,6 +101,8 @@ function createComposer(overrides: Partial<ChatComposerControllerOptions> = {}):
     getActiveSubAgentCount: () => 0,
     hasSubAgentRuns: () => false,
     onOpenSubAgents: () => {},
+    getMcpButtonState: () => null,
+    onOpenMcp: () => {},
     ...overrides,
   });
 
@@ -514,8 +516,8 @@ describe("research depth in the composer", () => {
     expect(menuItem("Thorough").textContent).toContain(
       "Up to 50 rounds of tool work · 60 for sub-agents",
     );
-    expect(menuItem("Thorough").textContent).not.toContain("no web index");
-    expect(menuItem("Economy").textContent).toContain("· no web index");
+    expect(menuItem("Thorough").textContent).not.toContain("no external sources index");
+    expect(menuItem("Economy").textContent).toContain("· no external sources index");
     menuItem("Economy").click();
     mode().click();
     menuItem("Deep Research").click();

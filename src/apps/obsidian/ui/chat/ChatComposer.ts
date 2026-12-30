@@ -22,6 +22,7 @@ export interface ChatModelSelectOption {
   maxTokens?: number;
   isSuspended?: boolean;
   supportsAgentMode?: boolean;
+  toolsEnabled?: boolean;
   supportsImages?: boolean;
 }
 

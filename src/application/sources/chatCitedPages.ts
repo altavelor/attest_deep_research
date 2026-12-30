@@ -1,6 +1,5 @@
 import type { ConversationSourceRegistry } from "@core/chat/sourceRegistry";
-import { webEvidenceId } from "./evidence";
-import { validatePublicWebUrl } from "./WebUrlPolicy";
+import { citedWebEvidenceId } from "./evidence";
 
 /** Resolves the stored page IDs for web citations, including citations used only by artifacts. */
 export function citedChatWebEvidenceIds(registry: ConversationSourceRegistry): string[] {
@@ -11,8 +10,8 @@ export function citedChatWebEvidenceIds(registry: ConversationSourceRegistry): s
       if (!revision.usages.length) continue;
       for (const { source: chunkSource } of revision.chunks) {
         if (chunkSource.kind !== "web") continue;
-        const safe = validatePublicWebUrl(chunkSource.url);
-        if (safe.ok) ids.add(webEvidenceId(safe.url));
+        const id = citedWebEvidenceId(chunkSource);
+        if (id) ids.add(id);
       }
     }
   }

@@ -1,4 +1,4 @@
-import { SearchProvider, WebPageMetadata } from "@application/ports";
+import { WebPageReader, WebPageMetadata } from "@application/ports";
 import { describeUnsafeWebUrl, validatePublicWebUrl } from "@application/sources";
 import { toolFailure } from "@core/agent";
 import { WEB_PAGE_METADATA_TOOL } from "@core/agent";
@@ -22,7 +22,7 @@ const METADATA_FETCH_OPTIONS = {
 } as const;
 
 export const WebPageMetadataTool = defineTool<
-  { provider: SearchProvider },
+  { provider: WebPageReader },
   GetPageMetadataInput,
   GetPageMetadataOutput
 >({

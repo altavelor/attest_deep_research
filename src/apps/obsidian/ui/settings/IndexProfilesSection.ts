@@ -90,15 +90,27 @@ export class IndexProfilesSection {
           locale,
           nowMs,
         }),
-        control: (setting) =>
-          setting.addButton((button) => {
-            button
-              .setButtonText(action.text)
-              .setTooltip(action.label)
-              .setDisabled(action.disabled)
-              .onClick(action.onClick);
-          }),
+        control: action.menuIcon
+          ? undefined
+          : (setting) =>
+              setting.addButton((button) => {
+                button
+                  .setButtonText(action.text)
+                  .setTooltip(action.label)
+                  .setDisabled(action.disabled)
+                  .onClick(action.onClick);
+              }),
         menu: [
+          ...(action.menuIcon
+            ? [
+                {
+                  title: action.text,
+                  icon: action.menuIcon,
+                  disabled: action.disabled,
+                  onClick: action.onClick,
+                },
+              ]
+            : []),
           {
             title: t("settings.indexProfiles.menuReport"),
             icon: "file-text",
@@ -133,7 +145,7 @@ export class IndexProfilesSection {
       busyElsewhere: boolean;
       pending: boolean;
     },
-  ): { text: string; label: string; disabled: boolean; onClick: () => void } {
+  ): { text: string; label: string; disabled: boolean; onClick: () => void; menuIcon?: string } {
     const t = this.t;
     const id = profile.id;
     if (state.enriching) {
@@ -163,6 +175,7 @@ export class IndexProfilesSection {
 
     return {
       text: t(profile.lastIndexedAt ? "settings.indexRun.update" : "settings.indexRun.start"),
+      ...(profile.lastIndexedAt ? { menuIcon: "refresh-cw" } : {}),
       label: t(
         profile.lastIndexedAt
           ? "settings.indexProfiles.action.updateIndex"

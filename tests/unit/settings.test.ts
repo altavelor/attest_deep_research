@@ -210,6 +210,14 @@ describe("Attest settings", () => {
     expect(settings).not.toHaveProperty("legacyIndexFolder");
   });
 
+  it("reads settings saved without MCP servers as an empty list and keeps saved servers", () => {
+    const { mcpServers: _omitted, ...withoutServers } = currentSettings({ debugMode: true });
+    const saved = readSettings(currentSettings({ mcpServers: [mcpServer] }));
+
+    expect(readSettings(withoutServers)).toEqual({ ...DEFAULT_SETTINGS, debugMode: true });
+    expect(readSettings(JSON.parse(JSON.stringify(saved))).mcpServers).toEqual([mcpServer]);
+  });
+
   it("migrates the old write permission into the single vault edit switch", () => {
     const profile = {
       id: "m",
@@ -489,6 +497,20 @@ describe("Attest settings", () => {
   });
 });
 
+const mcpServer = {
+  id: "mcp-tracker",
+  name: "Tracker",
+  enabledByDefault: true,
+  role: "database" as const,
+  usage: "Look up issues here.",
+  embedResults: false,
+  transport: { kind: "streamable-http" as const, url: "https://tracker.example/mcp", headers: [] },
+  modelAccess: { deniedTools: [], deniedPrompts: [], deniedResources: [] },
+  toolApproval: "ask" as const,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+};
+
 function currentSettings(overrides: Partial<AttestSettings> = {}): AttestSettings {
   return {
     ...DEFAULT_SETTINGS,
@@ -740,6 +762,7 @@ describe("legacy API format migration", () => {
   function legacySettings(apiFormat: string, baseUrl: string): AttestSettings {
     return readSettings(
       currentSettings({
+        mcpServers: [mcpServer],
         serverProfiles: [
           {
             id: "server-legacy",
@@ -782,6 +805,7 @@ describe("legacy API format migration", () => {
   it("keeps the identity, key and edit time of a migrated profile and is idempotent", () => {
     const settings = legacySettings("ollama", "http://localhost:11434");
     const migrated = structuredClone(settings.serverProfiles);
+    const mcpServers = structuredClone(settings.mcpServers);
 
     normalizeSettingsState(settings);
 
@@ -793,6 +817,8 @@ describe("legacy API format migration", () => {
       updatedAt: timestamps.updatedAt,
     });
     expect(settings.serverProfiles).toEqual(migrated);
+    expect(mcpServers).toEqual([mcpServer]);
+    expect(settings.mcpServers).toEqual(mcpServers);
   });
 
   it("keeps reasoning on a chat profile whose server used a legacy format", () => {

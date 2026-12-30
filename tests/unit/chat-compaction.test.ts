@@ -8,7 +8,7 @@ import {
   shouldCompactForContext,
   summarizeCompactionWithModel,
 } from "@application/use-cases/chat";
-import { markdownSource, retrieved, webSource } from "../support/factories";
+import { markdownSource, mcpWebSource, retrieved, webSource } from "../support/factories";
 import { ChatDisplayMessage } from "@core/conversation";
 import { metricsArtifact } from "../support/factories";
 
@@ -104,12 +104,16 @@ describe("ChatCompaction", () => {
       assistant("Answer", [
         retrieved("local-1", markdownSource("Notes/Plan.md"), "Local"),
         retrieved("web:https://example.com/spec", webSource("https://example.com/spec"), "Web"),
+        retrieved("mcp-1", mcpWebSource({ claimedUrl: "https://example.com/p" }), "Plan"),
+        retrieved("mcp-2", { ...mcpWebSource(), mcp: undefined }, "Plan"),
       ]),
     ]);
 
     expect(summary.citedSourcesAlreadyUsed).toEqual([
       "local-1: Notes/Plan.md",
       "web:https://example.com/spec: Example",
+      "mcp-1: CRM › get_client",
+      "mcp-2: MCP server",
       "Notes/Plan.md",
       "https://example.com/spec",
     ]);
@@ -257,6 +261,51 @@ describe("ChatCompaction", () => {
       'Tool search_index [complete] Search index; args: {"query":"Attest"}; summary: 1 result; result: {"results":[{"path":"Notes/Attest.md","text":"Use Attest."}]}',
     );
     expect(assistantHistory.content).not.toContain("Child tool");
+  });
+
+  it("keeps the arguments and result of an MCP call or of add_to_index out of the history trace", () => {
+    const messages: ChatDisplayMessage[] = [
+      {
+        role: "assistant",
+        content: "Done.",
+        createdAt: "2026-06-10T10:00:00.000Z",
+        researchProgress: {
+          phase: "complete",
+          disclosure: "auto",
+          view: "expanded",
+          reasoning: { phase: "complete", segments: [] },
+          checkpoints: [],
+          chain: [
+            {
+              kind: "tool-call",
+              id: "tool-1",
+              name: "mcp_tracker_search",
+              label: "Tracker > search",
+              status: "complete",
+              resultSummary: "PRIVATE summary",
+              args: { q: "PRIVATE" },
+              resultJson: '{"text":"PRIVATE"}',
+            },
+            {
+              kind: "tool-call",
+              id: "tool-2",
+              name: "add_to_index",
+              label: "Save result",
+              status: "complete",
+              resultSummary: "PRIVATE summary",
+              args: { resultId: "r", url: "https://private.example/PRIVATE", title: "PRIVATE" },
+              resultJson: '{"evidenceId":"PRIVATE"}',
+            },
+          ],
+        },
+      },
+    ];
+
+    const [history] = chatHistoryForPrompt(messages);
+
+    expect(history.content).toContain("Tool mcp_tracker_search [complete] Tracker > search");
+    expect(history.content).toContain("Tool add_to_index [complete] Save result");
+    expect(history.content).not.toContain("PRIVATE");
   });
 });
 

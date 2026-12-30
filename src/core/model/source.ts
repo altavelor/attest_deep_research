@@ -35,12 +35,21 @@ export interface DocumentSourceReference extends SourceReferenceBase {
   endOffset?: number;
 }
 
+/** Names the MCP server and tool that supplied a source's text, and the address the server claimed for it. */
+export interface McpSourceOrigin {
+  serverId: string;
+  serverName: string;
+  tool: string;
+  claimedUrl?: string;
+}
+
 export interface WebSourceReference extends SourceReferenceBase {
   kind: "web";
   url: string;
   snippet: string;
   retrievedAt: string;
   wasContentFetched: boolean;
+  mcp?: McpSourceOrigin;
 }
 
 export type SourceReference =

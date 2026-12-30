@@ -6,6 +6,7 @@ import {
   MAX_BRANCH_BRIEF_CHARS,
   MAX_COMPOSED_BRANCH_TASK_CHARS,
   branchTaskText,
+  type BranchPageReading,
   closedTaskPart,
   composeHandoff,
   dependencyGapText,
@@ -26,7 +27,7 @@ export function dispatchedWork(
   plan: ResearchPlan,
   executions: readonly BranchExecution[],
   language: string = DEFAULT_RESEARCH_LANGUAGE,
-  pageIndex = false,
+  pageReading?: BranchPageReading,
 ): ResearchWork {
   const handoff = handoffOf(work, plan, executions);
   return {
@@ -34,7 +35,7 @@ export function dispatchedWork(
     task: branchTaskText(
       dispatchedTask(work, plan, executions, handoff?.text ?? ""),
       language,
-      pageIndex,
+      pageReading,
     ),
     ...(handoff ? { priorCitations: handoff.priorCitations } : {}),
   };

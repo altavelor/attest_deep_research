@@ -608,7 +608,8 @@ body.is-mobile .attest-research-plan-map__close {
   transform: rotate(45deg);
 }
 
-[aria-expanded="true"] .attest-research-plan-branch__chevron {
+[aria-expanded="true"] .attest-research-plan-branch__chevron,
+.is-expanded > .attest-research-plan-branch__chevron {
   transform: rotate(225deg);
 }
 

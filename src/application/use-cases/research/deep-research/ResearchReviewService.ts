@@ -174,7 +174,8 @@ function evidenceSites(chunks: readonly RetrievedChunk[]): string[] {
 
 function hostName(url: string): string {
   try {
-    return new URL(url).hostname;
+    const { protocol, hostname } = new URL(url);
+    return protocol === "http:" || protocol === "https:" ? hostname : "";
   } catch {
     return "";
   }

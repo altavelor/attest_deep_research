@@ -3,6 +3,7 @@ import type { FileSystemPort } from "@application/ports";
 import { readPdfInfo, type ChatWebPageRecord } from "@core/chat/chatWebPage";
 import { ELIGIBLE_IMAGE_FORMATS, MAX_STORED_PAGE_IMAGES } from "@core/media/imagePolicy";
 import { readStoredImage } from "./chatWebPageImages";
+import { MCP_CLAIMED_URL_CHARS, MCP_SERVER_ID_CHARS, MCP_STORED_TEXT_CHARS } from "@core/mcp";
 import { isRecord, resolveInsideVaultFolder, sha256Hex } from "@shared";
 import { CHAT_WEB_MANIFEST_BYTES } from "./chatWebFileLimits";
 
@@ -355,6 +356,7 @@ function isPage(page: unknown): page is ChatWebPageRecord & { contentDigest?: st
     (page.status === "found" || page.status === "read") &&
     (page.state === "indexed" || page.state === "words-only" || page.state === "failed") &&
     (page.origin === undefined || page.origin === "search-provider") &&
+    (page.mcp === undefined || isStoredMcpOrigin(page.mcp)) &&
     (page.error === undefined || typeof page.error === "string") &&
     (page.contentDigest === undefined || typeof page.contentDigest === "string") &&
     (page.images === undefined || (Array.isArray(page.images) && page.images.every(isImage))) &&
@@ -364,6 +366,19 @@ function isPage(page: unknown): page is ChatWebPageRecord & { contentDigest?: st
     ) &&
     typeof page.truncated === "boolean" &&
     typeof page.cited === "boolean"
+  );
+}
+
+function isStoredMcpOrigin(origin: unknown): boolean {
+  return (
+    isRecord(origin) &&
+    hasStrings(origin, ["serverId", "serverName", "tool"]) &&
+    hasStrings(origin, ["claimedUrl"], true) &&
+    (origin.serverId as string).length <= MCP_SERVER_ID_CHARS &&
+    (origin.serverName as string).length <= MCP_STORED_TEXT_CHARS &&
+    (origin.tool as string).length <= MCP_STORED_TEXT_CHARS &&
+    ((origin.claimedUrl as string | undefined)?.length ?? 0) <= MCP_CLAIMED_URL_CHARS &&
+    typeof origin.embed === "boolean"
   );
 }
 

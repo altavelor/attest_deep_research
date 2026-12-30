@@ -51,6 +51,7 @@ export class ModalResizeController {
     private readonly modalEl: HTMLElement,
     private readonly store: ModalSizeStore,
     private readonly t: Translate,
+    private readonly storageKey: string,
   ) {}
 
   attach(): void {
@@ -166,7 +167,7 @@ export class ModalResizeController {
   private restore(): ModalSize {
     let raw: unknown = null;
     try {
-      raw = this.store.loadLocalStorage(MODAL_SIZE_STORAGE_KEY);
+      raw = this.store.loadLocalStorage(this.storageKey);
     } catch {
       raw = null;
     }
@@ -175,7 +176,7 @@ export class ModalResizeController {
 
   private persist(value: ModalSize | null = this.preferred): void {
     try {
-      this.store.saveLocalStorage(MODAL_SIZE_STORAGE_KEY, value && { ...value });
+      this.store.saveLocalStorage(this.storageKey, value && { ...value });
     } catch {
       return;
     }

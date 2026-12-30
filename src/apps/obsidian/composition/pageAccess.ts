@@ -22,11 +22,14 @@ export interface PageAccessTurn extends ChatRunDepth {
   chatModelProfileId?: string;
   searchMode?: ResearchSearchMode;
   chatId?: string | null;
+  mcpSources?: { embed: boolean };
 }
 
 /**
- * Decides how a chat run reads web pages: directly with the web index off or at a depth that skips
- * it. The embedding model is probed only for a run that would use the index and can search the web.
+ * Decides how a chat run reads pages: directly with the web index off or, without an MCP source,
+ * at a depth that skips it. A run with an MCP source keeps its pages in the index whatever the
+ * search mode and depth, and searches them by words when no embedding model answers, so it asks
+ * none. Otherwise the embedding model is probed only for a run that can search the web.
  */
 export async function pageAccessForTurn(
   ctx: CompositionContext,
@@ -34,7 +37,9 @@ export async function pageAccessForTurn(
   stop?: AbortSignal,
 ): Promise<PageAccess> {
   if (!turn.chatId) return "indexed";
-  if (!ctx.getSettings().webIndex.enabled || !depthUsesIndex(ctx, turn)) return "direct";
+  if (!ctx.getSettings().webIndex.enabled) return "direct";
+  if (turn.mcpSources) return "indexed";
+  if (!depthUsesIndex(ctx, turn)) return "direct";
   const readsWeb = turn.searchMode === "webOnly" || turn.searchMode === "indexAndWeb";
   return readsWeb ? resolvePageAccess(ctx, stop) : "indexed";
 }

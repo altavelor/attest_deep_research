@@ -408,6 +408,10 @@ export type SubAgentSessionManagerFactory = (
  * port to the chat manager's budget router for the turn.
  */
 export interface ResearchSubAgentContext {
-  delegator(branch: ResearchBranch, allocation: BranchAllocation): SubAgentDelegator;
+  delegator(
+    branch: ResearchBranch,
+    allocation: BranchAllocation,
+    options?: { mcpTools: boolean },
+  ): SubAgentDelegator;
   attachBudget(port: SubAgentBudgetPermitPort & { readonly researchId: string }): () => void;
 }

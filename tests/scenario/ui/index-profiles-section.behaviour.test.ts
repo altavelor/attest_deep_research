@@ -91,9 +91,10 @@ describe("index profiles section rendering", () => {
     expect(rows(container)).toHaveLength(1);
     expect(row.querySelector(".attest-status-dot")?.classList).toContain("is-ok");
     expect(row.querySelector(".attest-setting-row__badge")).toBeNull();
-    expect(
-      row.querySelector<HTMLButtonElement>('button[aria-label="Update index"]')?.textContent,
-    ).toBe("Update");
+    expect(row.querySelector('button[aria-label="Update index"]')).toBeNull();
+    row.querySelector<HTMLElement>('[aria-haspopup="menu"]')!.click();
+    const update = document.querySelector<HTMLElement>('.menu-item[data-icon="refresh-cw"]');
+    expect(update?.textContent).toBe("Update");
     expect(row.querySelector('button[aria-label="Set as default index"]')).toBeNull();
     section.dispose();
   });
@@ -120,9 +121,9 @@ describe("index profiles section rendering", () => {
     expect(status?.textContent).toContain("Suspended ·");
     expect(status?.querySelector(".attest-status-dot")?.classList).toContain("is-warn");
     expect(status?.getAttribute("title")).toBe("Select an embedding model profile.");
-    expect(
-      row.querySelector<HTMLButtonElement>('button[aria-label="Update index"]')?.disabled,
-    ).toBe(true);
+    row.querySelector<HTMLElement>('[aria-haspopup="menu"]')!.click();
+    const update = document.querySelector<HTMLElement>('.menu-item[data-icon="refresh-cw"]');
+    expect(update?.getAttribute("aria-disabled")).toBe("true");
     section.dispose();
   });
 
@@ -176,7 +177,9 @@ describe("index profiles section rendering", () => {
     expect(container.querySelector(".setting-item-heading")?.textContent).toContain("Indexing");
     const addButton = () =>
       container.querySelector<HTMLButtonElement>(".attest-setting-group-header button")!;
-    expect(addButton().textContent).toBe("Add index");
+    expect(addButton().textContent).toBe("");
+    expect(addButton().getAttribute("aria-label")).toBe("Add index");
+    expect(addButton().getAttribute("data-icon")).toBe("plus");
     expect(addButton().disabled).toBe(false);
     addButton().click();
     expect(takeNotices().map(({ message }) => message)).toContain(

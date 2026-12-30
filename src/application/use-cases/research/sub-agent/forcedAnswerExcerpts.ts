@@ -1,7 +1,7 @@
 import type { ResearchEvidenceSnapshot } from "@application/sources/evidence";
 import type { PageToolSet } from "@core/agent";
 import type { RetrievedChunk } from "@core/model";
-import { sourceLabel } from "@core/retrieval";
+import { frameMcpText, mcpProvenance, sourceLabel } from "@core/retrieval";
 import { MAX_PAGE_EVIDENCE_CHARS, PAGE_SET_LIMITS } from "@core/web";
 
 export const FORCED_ANSWER_EVIDENCE_CHARS = 60_000;
@@ -55,8 +55,13 @@ export function forcedAnswerExcerpts(
 
 function formatExcerpt(chunk: RetrievedChunk, length: number): string {
   const { id, source, text } = chunk;
-  const label =
-    source.kind === "web" ? `${source.title || source.url} — ${source.url}` : sourceLabel(source);
+  const provenance = mcpProvenance(source);
+  const label = provenance
+    ? `${sourceLabel(source)} — ${provenance}`
+    : source.kind === "web"
+      ? `${source.title || source.url} — ${source.url}`
+      : sourceLabel(source);
   const header = `[${id}] ${label}`.replace(/[\r\n]+/g, " ");
-  return `${header}\n${text.slice(0, length)}`;
+  const excerpt = `${header}\n${text.slice(0, length)}`;
+  return provenance ? frameMcpText(excerpt) : excerpt;
 }

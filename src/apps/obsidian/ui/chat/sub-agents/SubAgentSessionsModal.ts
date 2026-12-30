@@ -1,6 +1,6 @@
 import { Modal, Platform, type App } from "obsidian";
 
-import { ModalResizeController } from "./ModalResizeController";
+import { MODAL_SIZE_STORAGE_KEY, ModalResizeController } from "./ModalResizeController";
 import {
   SubAgentSessionsController,
   type SubAgentSessionsControllerOptions,
@@ -36,7 +36,12 @@ export class SubAgentSessionsModal extends Modal {
     this.modalEl.setAttr("dir", this.modalOptions.direction);
     this.modalEl.addClass("attest-sub-agents-modal");
     if (!Platform.isMobile) {
-      this.resizer = new ModalResizeController(this.modalEl, this.app, this.modalOptions.t);
+      this.resizer = new ModalResizeController(
+        this.modalEl,
+        this.app,
+        this.modalOptions.t,
+        MODAL_SIZE_STORAGE_KEY,
+      );
       this.resizer.attach();
     }
     this.controller.mount(this.contentEl, this.modalOptions.initialSessionId);

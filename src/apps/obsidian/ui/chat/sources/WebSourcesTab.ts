@@ -273,8 +273,9 @@ export class WebSourcesTab {
     });
   }
 
-  private readAgain(rows: readonly ChatSourceRow[]): void {
+  private readAgain(selected: readonly ChatSourceRow[]): void {
     const { reader } = this.options;
+    const rows = selected.filter(({ mcp }) => !mcp);
     if (!reader || !this.canLoad() || !rows.length) return;
     this.runAction(async (signal) => {
       const progress = (done: number) =>

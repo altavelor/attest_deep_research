@@ -5,7 +5,10 @@ const { createWebSearchProvider, researchServiceOptions } = vi.hoisted(() => ({
   researchServiceOptions: [] as Record<string, unknown>[],
 }));
 
-vi.mock("@apps/obsidian/composition/webSearchFactory", () => ({ createWebSearchProvider }));
+vi.mock("@apps/obsidian/composition/webSearchFactory", () => ({
+  createWebSearchProvider,
+  createWebPageReader: () => ({}),
+}));
 
 vi.mock("@application/use-cases/research", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -380,6 +383,27 @@ describe("research service composition", () => {
     expect(() => createResearchService(createContext(), "chat")).toThrow(
       "Index this profile before using it in chat or search.",
     );
+  });
+
+  it("composes a turn whose index is optional without a retriever until an index is built", () => {
+    createWebSearchProvider.mockReturnValue({ search: vi.fn() });
+    const retrieverWith = (ctx: CompositionContext) => {
+      createResearchService(ctx, "chat", undefined, "indexOnly", null, "indexed", {
+        indexOptional: true,
+      });
+      return researchServiceOptions.at(-1)!.retriever;
+    };
+
+    expect(retrieverWith(createContext())).toBeUndefined();
+    expect(retrieverWith(createContext(true))).toBeDefined();
+    const orphaned = createContext(true);
+    orphaned.getSettings().embeddingModelProfiles = [];
+    expect(retrieverWith(orphaned)).toBeUndefined();
+    const unreachable = createContext(true);
+    const settings = unreachable.getSettings();
+    settings.serverProfiles.push({ ...settings.serverProfiles[0]!, id: "gone", isSuspended: true });
+    settings.embeddingModelProfiles = [{ ...embeddingProfile, serverProfileId: "gone" }];
+    expect(retrieverWith(unreachable)).toBeUndefined();
   });
 
   it("keeps every index-backed collaborator for a turn that reads the vault", () => {

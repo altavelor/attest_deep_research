@@ -2,6 +2,10 @@ import type { ResearchStreamEvent } from "@application/contracts/research";
 import type { ResearchStatePort } from "@application/ports/researchState";
 import type { ResearchAnswer } from "@core/answer";
 import { formatCitation } from "@core/retrieval";
+import { mcpPageSources } from "@core/mcp";
+import type { McpTurnToolset } from "@application/ports/mcp";
+import type { ChatWebPages } from "@application/ports";
+import type { BranchPageReading } from "@core/research/deepResearch";
 import { pageToolSetFor } from "@core/research";
 import {
   PLAN_REVIEW_LIMITS,
@@ -17,6 +21,7 @@ import type {
 import type { DeepResearchStrategyDeps } from "./DeepResearchStrategy";
 import { answerPlanReviewAutomatically } from "./autoPlanReview";
 import { MainBranchRunner } from "./MainBranchRunner";
+import { serialMcpToolset } from "./serialMcpToolset";
 import { SubAgentBranchRunner } from "./SubAgentBranchRunner";
 import { ReportReviewService } from "./ReportReviewService";
 import { ReportSynthesisService } from "./ReportSynthesisService";
@@ -33,6 +38,22 @@ export type TurnEvents = AsyncGenerator<ResearchStreamEvent, ResearchStrategyOut
 export type AnsweredDecision = Pick<ResearchRunDeps, "planReviewAnswered" | "reportNow">;
 
 /**
+ * Names how the branches of a run read the pages it keeps: web pages through the index when the
+ * run reads the web, otherwise the saved results of a source MCP server. A run with neither
+ * leaves the field out.
+ */
+export function pageReadingOf(
+  readsWeb: boolean,
+  webPages: ChatWebPages | undefined,
+  mcp: McpTurnToolset | undefined,
+): { pageReading?: BranchPageReading } {
+  if (!webPages) return {};
+  if (readsWeb) return webPages.direct ? {} : { pageReading: "indexed" };
+  if (!mcp || !mcpPageSources(mcp.sources())) return {};
+  return { pageReading: webPages.direct ? "mcp-direct" : "mcp-indexed" };
+}
+
+/**
  * Runs an approved research within one turn with the branch runners of the chat, the evidence
  * verifier and the report synthesis, forwarding progress events and ending with the report, the
  * failure of the research or the message of a report to write again. Writing a report from what
@@ -47,16 +68,20 @@ export async function* runApprovedTurn(
   answered: AnsweredDecision = {},
 ): TurnEvents {
   const rewriting = approved.phase === "synthesizing" && approved.reportFailure !== undefined;
+  const sources = sourcesOf(deps, ctx);
   const scope =
     answered.reportNow || rewriting
-      ? readableScope(ctx.searchMode, sourcesOf(deps))
-      : preflightScope(ctx.searchMode, sourcesOf(deps));
-  const readsWeb = scope !== null && scope !== "indexOnly";
+      ? readableScope(ctx.searchMode, sources)
+      : preflightScope(ctx.searchMode, sources);
+  const readsWeb = scope !== null && scope !== "indexOnly" && scope !== "mcpOnly";
   const imageSearch = deps.imageSearch;
   const signal = ctx.request.signal;
   const { preset } = approved.plan!;
   const pageToolSet = pageToolSetFor(preset);
-  ctx.request.subAgentParent?.bindExecution(deps.branchExecution(ctx.retrieval.web, pageToolSet));
+  const mcp = ctx.request.mcp && sources.mcp ? serialMcpToolset(ctx.request.mcp) : undefined;
+  ctx.request.subAgentParent?.bindExecution(
+    deps.branchExecution(ctx.retrieval.web, pageToolSet, mcp),
+  );
   let finalAnswer: ResearchAnswer | null = null;
   const labels = deps.researchLabels.labelsFor(researchLanguageOf(approved));
   const runFrom = (start: ResearchState, answeredNow: AnsweredDecision) => {
@@ -73,6 +98,7 @@ export async function* runApprovedTurn(
         web: ctx.retrieval.web,
         chatScope: scope,
         branches: start.plan!.branches,
+        ...(mcp ? { mcp } : {}),
         ...(ctx.request.finalizeAnswer ? { registerAnswer: ctx.request.finalizeAnswer } : {}),
         onEvent: push,
         now: deps.now,
@@ -90,7 +116,8 @@ export async function* runApprovedTurn(
                 createRunner: (sessionOf) => {
                   const subAgent = new SubAgentBranchRunner({
                     branches: start.plan!.branches,
-                    delegator: (branch, allocation) => delegated.delegator(branch, allocation),
+                    delegator: (branch, allocation) =>
+                      delegated.delegator(branch, allocation, { mcpTools: sources.mcp }),
                     resolver: parent.resolver,
                     sessionOf,
                     ...(parent.listSessions ? { listSessions: parent.listSessions } : {}),
@@ -101,10 +128,7 @@ export async function* runApprovedTurn(
             }
           : {}),
         parallelRequests: deps.toolCapabilities.parallelCalls,
-        pageIndex:
-          readsWeb &&
-          deps.branchSources.webPages !== undefined &&
-          !deps.branchSources.webPages.direct,
+        ...pageReadingOf(readsWeb, deps.branchSources.webPages, mcp),
         labels,
         synthesis: new ReportSynthesisService({
           chatModel: deps.chatModel,
@@ -217,11 +241,16 @@ export function withEvidenceCitations(answer: ResearchAnswer): ResearchAnswer {
   };
 }
 
-function sourcesOf(deps: DeepResearchStrategyDeps) {
+/** Gathers what a turn can read: tool calling, the built-in sources and any offered MCP tool. */
+export function sourcesOf(deps: DeepResearchStrategyDeps, ctx: ResearchExecutionContext) {
   return {
     toolCalls: deps.toolCapabilities.calls,
     index: deps.hasIndex,
-    web: deps.hasWeb,
+    web:
+      deps.hasWeb ||
+      (deps.branchSources.webPageReader?.fetchPage !== undefined &&
+        ctx.request.mcp?.sources().some((source) => source.role === "web-search") === true),
+    mcp: (ctx.request.mcp?.sources().length ?? 0) > 0,
   };
 }
 

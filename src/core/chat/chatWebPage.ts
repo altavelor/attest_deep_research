@@ -1,8 +1,12 @@
 import type { ImageCandidate } from "@core/media/imageCandidate";
+import type { McpSourceOrigin } from "@core/model/source";
 import { PAGE_SIGN_REASONS, type PageSignReason } from "@core/media/pageSigns";
 import type { PageLink } from "@core/web/pageLink";
 import { PDF_RESPONSE_BYTES } from "@core/web/pageLimits";
 import { MAX_PDF_PAGES } from "@core/web/pageStructure";
+
+/** Which MCP server and tool supplied the text of a stored page, and whether that text may go to the embedding model. */
+export type McpStoredOrigin = McpSourceOrigin & { embed: boolean };
 
 export type ChatWebPageStatus = "found" | "read";
 export type ChatWebPageState = "indexed" | "words-only" | "failed";
@@ -24,6 +28,7 @@ export interface ChatWebPageRecord {
   version: string;
   truncated: boolean;
   origin?: "search-provider";
+  mcp?: McpStoredOrigin;
   images?: ImageCandidate[];
   links?: PageLink[];
   pdf?: PdfPageInfo;
@@ -60,11 +65,18 @@ export type ChatWebPageInput = Pick<
   | "version"
   | "truncated"
   | "origin"
+  | "mcp"
   | "images"
   | "links"
   | "pdf"
   | "status"
 > & { text: string };
+
+/** Returns the origin of a stored page's text as a source carries it, without the consent to embed. */
+export function storedMcpOrigin(stored: McpStoredOrigin): McpSourceOrigin {
+  const { serverId, serverName, tool, claimedUrl } = stored;
+  return { serverId, serverName, tool, ...(claimedUrl === undefined ? {} : { claimedUrl }) };
+}
 
 export function matchesPruneCandidate(
   page: ChatWebPageRecord,

@@ -18,7 +18,8 @@ import {
 /**
  * Builds the grant of one Deep Research branch attempt: bound to the branch's budget scope, with
  * the branch source scope intersected with the chat's policy, no active file or note mutation, and
- * the allocation's rounds and searches as limits. Throws when the branch shares no source with the chat.
+ * the allocation's rounds and searches as limits. Throws when the branch shares no source with the
+ * chat, unless the chat offers MCP tools, which then run the branch with no built-in source.
  */
 export function researchGrant(
   binding: ParentRunBinding,
@@ -26,11 +27,13 @@ export function researchGrant(
   branch: ResearchBranch,
   allocation: BranchAllocation,
   researchId: string,
+  mcpTools: boolean,
 ): SubAgentDelegationGrant {
   const chat = chatPolicy.searchMode === "none" ? null : chatPolicy.searchMode;
-  const searchMode = chat ? intersectScope(branch.sourceScope, chat) : null;
-  if (!searchMode)
+  const scope = chat ? intersectScope(branch.sourceScope, chat) : null;
+  if (!scope && !mcpTools)
     throw new BranchUnavailableError("The branch has no source available in this chat.");
+  const searchMode = scope ?? "none";
   return {
     binding,
     callerMode: "deep-research",
@@ -38,7 +41,8 @@ export function researchGrant(
     maximumSourcePolicy: {
       ...chatPolicy,
       searchMode,
-      indexScope: searchMode === "webOnly" ? "none" : chatPolicy.indexScope,
+      indexScope:
+        searchMode === "webOnly" || searchMode === "none" ? "none" : chatPolicy.indexScope,
       allowActiveFile: false,
       allowNoteMutation: false,
     },

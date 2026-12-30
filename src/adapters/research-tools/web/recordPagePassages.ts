@@ -1,7 +1,7 @@
 import { isVisibleStoredPage } from "@adapters/chat-web";
 import type { ChatWebPages } from "@application/ports";
 import { isWebResultCapacityError, type EvidenceRegistry } from "@application/sources";
-import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
+import { storedMcpOrigin, type ChatWebPageRecord } from "@core/chat/chatWebPage";
 import type { AnswerArtifactRegistry } from "../media/AnswerArtifactRegistry";
 import type { PdfPageDeliveryDeps } from "../media/pdfPageListing";
 import {
@@ -15,6 +15,7 @@ export interface PageSearchDeps {
   evidence: EvidenceRegistry;
   webPages: ChatWebPages;
   hosts?: readonly string[];
+  pagesFrom?: "mcp";
   artifacts?: AnswerArtifactRegistry;
   pdfPages?: PdfPageDeliveryDeps;
 }
@@ -40,10 +41,20 @@ export function recordPassages(
   query: string,
 ): RecordedPage | undefined {
   if (!deps.evidence.canReadStoredPage(page, { allowRefresh: true })) return;
-  const registered = deps.evidence.registerWebResult(
-    { url: page.url, title: page.title, snippet: page.snippet, rank: 1 },
-    { callId, query, fetch: true },
-  );
+  const registered = page.mcp
+    ? deps.evidence.registerMcpPage(
+        {
+          url: page.url,
+          title: page.title,
+          snippet: page.snippet,
+          origin: storedMcpOrigin(page.mcp),
+        },
+        { callId },
+      )
+    : deps.evidence.registerWebResult(
+        { url: page.url, title: page.title, snippet: page.snippet, rank: 1 },
+        { callId, query, fetch: true },
+      );
   if (!deps.evidence.canReadStoredPage(page)) {
     deps.evidence.upgradeWebPage(registered.resultId, {
       content: deps.webPages.direct
