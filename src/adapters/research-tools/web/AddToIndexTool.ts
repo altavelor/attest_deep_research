@@ -129,20 +129,25 @@ export class McpIndexSource implements DataSource {
     available: true,
   };
 
-  constructor(private readonly deps: AddToIndexDeps) {}
+  constructor(
+    private readonly deps: AddToIndexDeps,
+    private readonly contributesPageReaders = true,
+  ) {}
 
   tools(): Tool[] {
     const add = new AddToIndexTool(this.deps);
     if (!this.deps.webPages.direct) return [add];
     const { evidence, webPages } = this.deps;
     const { definition } = add;
+    const runOnly = decorateTool(add, {
+      definition: {
+        ...definition,
+        function: { ...definition.function, description: RUN_ONLY_DESCRIPTION },
+      },
+    });
+    if (!this.contributesPageReaders) return [runOnly];
     return [
-      decorateTool(add, {
-        definition: {
-          ...definition,
-          function: { ...definition.function, description: RUN_ONLY_DESCRIPTION },
-        },
-      }),
+      runOnly,
       new FindInPagesTool({ evidence, webPages, pagesFrom: "mcp" }),
       new ReadPageRangeTool({ evidence, webPages, pagesFrom: "mcp" }),
     ];

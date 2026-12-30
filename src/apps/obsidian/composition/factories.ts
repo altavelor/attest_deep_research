@@ -46,7 +46,7 @@ import {
   resolveIndexProfileForUse,
   requireIndexProfile,
 } from "./profileResolvers";
-import { createWebSearchProvider } from "./webSearchFactory";
+import { createWebPageReader, createWebSearchProvider } from "./webSearchFactory";
 import {
   createDocumentImageLookup,
   createImageSearchRegistry,
@@ -241,6 +241,7 @@ export function createResearchService(
     evidencePlanner: {
       useWebWhenFreshnessNeeded: settings.useWebWhenFreshnessNeeded,
     },
+    webPageReader: createWebPageReader({ settings, logger: ctx.logger, isMobile: ctx.isMobile }),
     searchProvider: createSearchProvider(
       ctx,
       new ModelWebQueryIntentClassifier({

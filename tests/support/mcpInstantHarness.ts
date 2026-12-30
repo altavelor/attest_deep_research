@@ -1,5 +1,5 @@
 import type { NoteToolService } from "@application/research/toolPorts";
-import type { ChatWebPages, McpTurnToolset } from "@application/ports";
+import type { ChatWebPages, McpTurnToolset, WebPageReader } from "@application/ports";
 import type { ResearchStreamEvent } from "@application/contracts/research";
 import { ResearchService } from "@application/use-cases/research";
 import { createResearchToolRegistry } from "@adapters/research-tools/createResearchToolRegistry";
@@ -58,6 +58,7 @@ export function runInstant(
     signal?: AbortSignal;
     toolCalls?: boolean;
     webPages?: ChatWebPages;
+    webPageReader?: WebPageReader;
   } = {},
 ) {
   const modelRound = scriptedModelRounds((request: ModelRoundRequest, index) =>
@@ -76,7 +77,9 @@ export function runInstant(
     modelRound,
     modelRoundFactory: () => modelRound,
     retriever: new FakeRetriever({ chunks: [], citations: [], usedFallback: false }),
-    searchProvider: new FakeSearchProvider(),
+    ...(options.webPageReader
+      ? { webPageReader: options.webPageReader }
+      : { searchProvider: new FakeSearchProvider() }),
     chatModel: new FakeChatModel([{ content: "", isComplete: true }]),
     chatModelName: "m",
     toolsEnabled: options.toolsEnabled ?? true,

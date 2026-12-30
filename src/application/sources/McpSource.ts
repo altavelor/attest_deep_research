@@ -77,10 +77,11 @@ export class McpSource implements DataSource {
     if (!execution.ok || !full) return execution;
     const value = execution.value as Pick<McpShapedResult, "text" | "structured"> &
       Record<string, unknown>;
+    const tool = String(value.tool);
+    if (tool === "browser_find" || tool === "browser_navigate") return execution;
     const id = mcpEvidenceId(server.serverId, full.text);
     if (!this.registered.has(id) && this.registered.size >= MCP_EVIDENCE_ITEMS) return execution;
     this.registered.add(id);
-    const tool = String(value.tool);
     const claimed =
       typeof full.args.url === "string" ? validatePublicWebUrl(full.args.url) : undefined;
     const origin: McpSourceOrigin = {

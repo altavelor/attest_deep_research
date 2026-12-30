@@ -198,7 +198,11 @@ function policySections(
     optionalSection(
       "citation-policy",
       "policy",
-      capabilities.web || capabilities.index || capabilities.noteRead || mcpEvidence.length > 0,
+      capabilities.web ||
+        capabilities.webFetch ||
+        capabilities.index ||
+        capabilities.noteRead ||
+        mcpEvidence.length > 0,
       () => buildCitationPolicy(capabilities, mcpEvidence.length > 0),
     ),
     section(
@@ -210,6 +214,7 @@ function policySections(
         capabilities.pageIndex,
         options.toolContext.mcpSources ?? [],
         capabilities.pageContent,
+        capabilities.webFetch,
       ),
     ),
     optionalSection(

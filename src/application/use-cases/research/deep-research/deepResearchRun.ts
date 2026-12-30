@@ -246,7 +246,10 @@ export function sourcesOf(deps: DeepResearchStrategyDeps, ctx: ResearchExecution
   return {
     toolCalls: deps.toolCapabilities.calls,
     index: deps.hasIndex,
-    web: deps.hasWeb,
+    web:
+      deps.hasWeb ||
+      (deps.branchSources.webPageReader?.fetchPage !== undefined &&
+        ctx.request.mcp?.sources().some((source) => source.role === "web-search") === true),
     mcp: (ctx.request.mcp?.sources().length ?? 0) > 0,
   };
 }

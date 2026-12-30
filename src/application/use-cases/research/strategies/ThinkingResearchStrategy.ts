@@ -183,6 +183,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       urlStatusChecker: this.deps.urlStatusChecker,
       indexSourcePaths: request.contextPaths,
       searchProvider,
+      webPageReader: this.deps.webPageReader,
       ...(this.deps.webPages ? { webPages: this.deps.webPages } : {}),
       pageToolSet: pageToolSetFor(level),
       pageQuestion: turnPageQuestion(question, request.chatHistory),

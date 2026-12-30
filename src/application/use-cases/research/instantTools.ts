@@ -2,6 +2,8 @@ import {
   FIND_IN_PAGES_TOOL,
   INDEX_ADD_TOOL,
   READ_PAGE_RANGE_TOOL,
+  WEB_FETCH_URL_TOOL,
+  WEB_LOAD_TOOL,
   toolFailure,
   type ChatToolCall,
   type ChatToolDefinition,
@@ -22,10 +24,12 @@ export interface InstantMcpTools {
   pageTools?: readonly string[];
 }
 
-const DIRECT_PAGE_TOOLS: ReadonlySet<string> = new Set([
+const PAGE_TOOLS: ReadonlySet<string> = new Set([
   INDEX_ADD_TOOL,
   FIND_IN_PAGES_TOOL,
   READ_PAGE_RANGE_TOOL,
+  WEB_FETCH_URL_TOOL,
+  WEB_LOAD_TOOL,
 ]);
 
 /** Names the tools of a registry that save and read the pages of the chat or of the run: `add_to_index` and the page tools. */
@@ -33,7 +37,7 @@ export function pageToolNames(tools: ToolManager): string[] {
   return tools
     .definitions()
     .map((definition) => definition.function.name)
-    .filter((name) => DIRECT_PAGE_TOOLS.has(name) || tools.pageScope(name) !== undefined);
+    .filter((name) => PAGE_TOOLS.has(name) || tools.pageScope(name) !== undefined);
 }
 
 export interface InstantTools {

@@ -5,7 +5,10 @@ const { createWebSearchProvider, researchServiceOptions } = vi.hoisted(() => ({
   researchServiceOptions: [] as Record<string, unknown>[],
 }));
 
-vi.mock("@apps/obsidian/composition/webSearchFactory", () => ({ createWebSearchProvider }));
+vi.mock("@apps/obsidian/composition/webSearchFactory", () => ({
+  createWebSearchProvider,
+  createWebPageReader: () => ({}),
+}));
 
 vi.mock("@application/use-cases/research", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),

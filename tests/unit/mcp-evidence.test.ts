@@ -18,6 +18,7 @@ import {
 } from "@core/mcp";
 import { mcpSourceUrl } from "@core/retrieval";
 import { sha256Hex } from "@shared/sha256";
+import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import { mcpProfileWithTools } from "../support/mcpProfiles";
 
 const allowAll: McpApprovalPort = { request: async () => "allow" };
@@ -26,7 +27,13 @@ type Reply = Record<string, unknown>;
 
 function setup(
   reply: (call: number, args: Record<string, unknown>) => Reply,
-  options: { role?: McpServerRole; mcpEvidence?: boolean; server?: string; tool?: string } = {},
+  options: {
+    role?: McpServerRole;
+    mcpEvidence?: boolean;
+    server?: string;
+    tool?: string;
+    webPages?: ReturnType<typeof fakeChatWebPages>;
+  } = {},
 ) {
   let calls = 0;
   const client = {
@@ -55,6 +62,7 @@ function setup(
       noteMutationAccess: false,
     },
     mcp,
+    ...(options.webPages ? { webPages: options.webPages } : {}),
     ...(options.mcpEvidence === false ? {} : { mcpEvidence: true }),
   });
   const name = mcp.tools[0]!.definition.function.name;
@@ -70,6 +78,22 @@ function text(value: string): Reply {
 }
 
 describe("MCP results as evidence", () => {
+  it.each(["browser_find", "browser_navigate"])(
+    "passes %s output to the model without registering a source",
+    async (tool) => {
+      const webPages = fakeChatWebPages();
+      const longSnapshot = "Browser snapshot ".repeat(MCP_RESULT_CHARS);
+      const { created, call } = setup(() => text(longSnapshot), { tool, webPages });
+      const result = await call("browser", { url: "https://example.com" });
+      expect(result?.text).toContain("Browser snapshot");
+      expect(result).not.toHaveProperty("indexed");
+      expect(await webPages.list()).toEqual([]);
+      expect(result).not.toHaveProperty("evidenceId");
+      expect(result).not.toHaveProperty("resultId");
+      expect(created.evidence.snapshot().evidence).toEqual([]);
+    },
+  );
+
   it("makes one source per full text, whatever the model saw of it", async () => {
     const full = "a".repeat(MCP_RESULT_CHARS + 5_000);
     const texts = [full, full, `${"a".repeat(MCP_RESULT_CHARS)}${"b".repeat(5_000)}`];

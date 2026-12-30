@@ -159,6 +159,44 @@ describe("MCP tools in an Instant turn", () => {
     );
   });
 
+  it("fetches a URL from MCP in an Instant turn with Web enabled and no search engine", async () => {
+    const url = "https://example.com/article";
+    const content = "The article explains how to export the report.";
+    const { mcp } = harness({ role: "web-search", toolText: url });
+    const { events, modelRound, toolMessages } = runInstant(
+      mcp,
+      [
+        callRound("search"),
+        {
+          items: [
+            { type: "toolCall", call: { id: "read", name: "fetch_url", arguments: { url } } },
+          ],
+          stopReason: "tool_calls",
+        },
+      ],
+      {
+        webPageReader: {
+          fetchPage: async () => ({
+            ok: true,
+            url,
+            finalUrl: url,
+            content,
+            contentType: "text/html",
+            bytes: content.length,
+            redirects: [],
+            truncated: false,
+          }),
+        },
+      },
+    );
+
+    await events;
+    const names = modelRound.requests[0]?.tools?.map((tool) => tool.function.name);
+    expect(names).toContain("fetch_url");
+    expect(names).not.toContain("search_web");
+    expect(toolMessages()).toContainEqual(expect.stringContaining(content));
+  });
+
   it("S8 cites a result the model got inside the loop and keeps its text and claimed address out of the diagnostics", async () => {
     const text = "Export fails on large files.";
     const claimed = "https://example.com/news";

@@ -6,6 +6,8 @@ import {
   SEARCH_NOTES_TOOL,
   SUB_AGENT_TOOL,
   WEB_FETCH_TOOL,
+  WEB_FETCH_URL_TOOL,
+  WEB_LOAD_TOOL,
   WEB_SEARCH_TOOL,
 } from "@core/agent/toolNames";
 import { PromptCapabilities, registered } from "./promptCapabilities";
@@ -88,6 +90,8 @@ export function buildEvidenceModelPolicy(
       INDEX_SEARCH_TOOL,
       WEB_SEARCH_TOOL,
       WEB_FETCH_TOOL,
+      WEB_FETCH_URL_TOOL,
+      WEB_LOAD_TOOL,
       READ_NOTE_TOOL,
       GET_ACTIVE_NOTE_TOOL,
     ]),
@@ -150,7 +154,7 @@ export const SOURCE_SELECTION_POLICY = `
 /** Level four: what a citation has to support, and where citations may not go. */
 export function buildCitationPolicy(capabilities: PromptCapabilities, mcpEvidence = false): string {
   const lines = ["## Citing"];
-  if (capabilities.web) {
+  if (capabilities.web || capabilities.webFetch) {
     lines.push(
       "- Cite a web source by URL as `[url:https://example.com/page]`, always in square brackets.",
     );

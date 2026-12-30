@@ -1,5 +1,10 @@
 import type { ResearchRetriever, UrlStatusChecker } from "@application/contracts/research";
-import type { ChatWebPages, McpTurnToolset, SearchProvider } from "@application/ports";
+import type {
+  ChatWebPages,
+  McpTurnToolset,
+  SearchProvider,
+  WebPageReader,
+} from "@application/ports";
 import type { NoteToolService, ResearchToolsetOptions } from "@application/research/toolPorts";
 import type { PageToolSet } from "@core/agent";
 import { mcpRoleIsSource } from "@core/mcp";
@@ -14,6 +19,7 @@ export interface SubAgentToolSources {
   noteTools?: NoteToolService;
   retriever?: ResearchRetriever;
   searchProvider?: SearchProvider;
+  webPageReader?: WebPageReader;
   webPages?: ChatWebPages;
   pageToolSet?: PageToolSet;
   urlStatusChecker?: UrlStatusChecker;
@@ -58,6 +64,7 @@ export function subAgentToolContext(
     ...(notes ? { noteTools: notes } : {}),
     ...(usesIndex && retriever ? { retriever } : {}),
     ...(usesWeb && sources.searchProvider ? { searchProvider: sources.searchProvider } : {}),
+    ...(usesWeb && sources.webPageReader ? { webPageReader: sources.webPageReader } : {}),
     ...((usesWeb || keepsMcpPages) && sources.webPages ? { webPages: sources.webPages } : {}),
     ...(sources.pageToolSet ? { pageToolSet: sources.pageToolSet } : {}),
     ...(sources.urlStatusChecker ? { urlStatusChecker: sources.urlStatusChecker } : {}),

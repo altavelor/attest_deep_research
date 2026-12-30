@@ -285,7 +285,7 @@ export class InstantResearchStrategy implements ResearchStrategy {
     return { kind: "completed" };
   }
 
-  /** Builds the manager of the chat's MCP tools when the model may call tools, with every built-in source left out; the chat's pages stay, for saving and reading MCP results. */
+  /** Builds the manager of the chat's MCP tools when the model may call tools, with page reading available in Web modes and the chat's pages available for MCP results. */
   private mcpTools(
     request: ResearchRequest,
     searchMode: ResearchSearchMode,
@@ -302,6 +302,7 @@ export class InstantResearchStrategy implements ResearchStrategy {
         noteMutationAccess: false,
       },
       ...(this.deps.webPages ? { webPages: this.deps.webPages } : {}),
+      webPageReader: this.deps.webPageReader,
       mcp: toolset,
       mcpEvidence: true,
     });

@@ -21,7 +21,7 @@ import {
 } from "@core/diagnostics";
 import { EvidencePlanner } from "@core/research";
 import { ResearchExecutionPolicy, ResearchModeRetrievalParameters } from "@core/research";
-import { SearchProvider } from "@application/ports/web";
+import { SearchProvider, type WebPageReader } from "@application/ports/web";
 import { VaultWriter } from "@application/ports/vault";
 import {
   ResearchRequest,
@@ -63,6 +63,7 @@ export interface ResearchStrategyDeps {
   retriever?: ResearchRetriever;
   urlStatusChecker?: UrlStatusChecker;
   searchProvider?: SearchProvider;
+  webPageReader?: WebPageReader;
   webPages?: ChatWebPages;
 
   imageSearch?: ImageSearchRegistry;

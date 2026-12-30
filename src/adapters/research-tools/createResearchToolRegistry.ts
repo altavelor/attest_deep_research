@@ -58,10 +58,15 @@ export function createResearchToolRegistry(
     (availability.searchMode === "indexOnly" || availability.searchMode === "indexAndWeb")
       ? options.retriever
       : undefined;
-  const searchesWeb =
-    options.searchProvider !== undefined &&
-    availability.webProviderAvailable &&
-    (availability.searchMode === "webOnly" || availability.searchMode === "indexAndWeb");
+  const webMode =
+    availability.searchMode === "webOnly" || availability.searchMode === "indexAndWeb";
+  const searchesWeb = webMode && availability.webProviderAvailable;
+  const pageProvider = searchesWeb
+    ? options.searchProvider
+    : webMode && options.mcp?.sources().some((source) => source.role === "web-search")
+      ? options.webPageReader
+      : undefined;
+  const readsWebPages = searchesWeb || pageProvider?.fetchPage !== undefined;
   const { webPages, pageHosts: hosts } = options;
   const holdsMcpResults =
     webPages !== undefined &&
@@ -71,7 +76,7 @@ export function createResearchToolRegistry(
     options.mcp.tools.length > 0 &&
     options.mcp.sources().some((source) => mcpRoleIsSource(source.role));
   const indexed =
-    webPages && !webPages.direct && (searchesWeb || holdsMcpResults)
+    webPages && !webPages.direct && (readsWebPages || holdsMcpResults)
       ? { webPages, set: options.pageToolSet ?? "basic" }
       : undefined;
   const limits = indexed && PAGE_SET_LIMITS[indexed.set];
@@ -122,7 +127,7 @@ export function createResearchToolRegistry(
     const pageRetriever = new ChatWebPageRetriever({
       ...reads,
       limits,
-      ...(searchesWeb ? {} : { pageFilter: holdsOnlyMcpResults }),
+      ...(readsWebPages ? {} : { pageFilter: holdsOnlyMcpResults }),
       ...(runtime?.pageChunking ? { chunking: runtime.pageChunking } : {}),
     });
     retriever = compositeRetriever(pageRetriever, vault);
@@ -152,14 +157,10 @@ export function createResearchToolRegistry(
     );
   }
 
-  if (
-    options.searchProvider &&
-    availability.webProviderAvailable &&
-    (availability.searchMode === "webOnly" || availability.searchMode === "indexAndWeb")
-  ) {
+  if (pageProvider) {
     sources.register(
       new WebSource({
-        provider: options.searchProvider,
+        provider: pageProvider,
         evidence,
         ...(answerMedia ? { artifacts } : {}),
         ...(options.webPages ? { webPages: options.webPages } : {}),
@@ -267,7 +268,7 @@ export function createResearchToolRegistry(
         },
       ),
     );
-    if (addable) sources.register(new McpIndexSource(addable));
+    if (addable) sources.register(new McpIndexSource(addable, !readsWebPages));
   }
 
   const tools = new ToolManager([], permissions);

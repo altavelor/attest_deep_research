@@ -242,6 +242,49 @@ describe("createResearchToolRegistry", () => {
     expect(created.tools.pageContent()).toBeUndefined();
   });
 
+  it.each([
+    ["webOnly", true],
+    ["indexAndWeb", true],
+    ["indexOnly", false],
+    ["none", false],
+  ] as const)(
+    "exposes MCP link reading in %s only when web is enabled",
+    async (searchMode, readable) => {
+      const url = "https://example.com/article";
+      const fetchPage = vi.fn().mockResolvedValue({
+        ok: true,
+        finalUrl: url,
+        content: "Article text.",
+        contentType: "text/html",
+        truncated: false,
+      });
+      const created = createResearchToolRegistry({
+        availability: {
+          searchMode,
+          noteAccess: false,
+          activeFileAccess: false,
+          noteMutationAccess: false,
+          retrieverAvailable: false,
+          webProviderAvailable: false,
+        },
+        webPageReader: { fetchPage },
+        mcp: mcpSourceToolset(url),
+        mcpEvidence: true,
+      });
+      expect(created.tools.has("search_web")).toBe(false);
+      expect(created.tools.has("fetch_url")).toBe(readable);
+      if (readable) {
+        const result = await created.tools.execute({
+          id: "read",
+          name: "fetch_url",
+          arguments: { url },
+        });
+        expect(result).toMatchObject({ ok: true, value: { content: "Article text." } });
+        expect(fetchPage).toHaveBeenCalledWith(url, expect.anything());
+      }
+    },
+  );
+
   it("keeps page text but omits answer media tools and fetched image handles when disabled", async () => {
     const url = "https://example.com/article";
     const content = "Body with a photo.";

@@ -1,5 +1,5 @@
 import type { McpTurnToolset } from "@application/ports/mcp";
-import type { SearchProvider } from "@application/ports/web";
+import type { SearchProvider, WebPageReader } from "@application/ports/web";
 import type { ChatWebPages } from "@application/ports/chatWebPages";
 import type { PageExtractor } from "@application/ports/pageExtractor";
 import type {
@@ -71,6 +71,7 @@ export interface ResearchToolsetOptions {
   urlStatusChecker?: UrlStatusChecker;
   indexSourcePaths?: readonly string[];
   searchProvider?: SearchProvider;
+  webPageReader?: WebPageReader;
 
   webPages?: ChatWebPages;
   pageExtractor?: PageExtractor;

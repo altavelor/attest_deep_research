@@ -45,11 +45,14 @@ export function buildSourceAvailabilityRule(
   hasPageIndex: boolean,
   mcpSources: readonly McpTurnSource[],
   pageContent?: PageContent,
+  hasWebFetch = hasWeb,
 ): string {
   const active: string[] = [];
   if (hasIndex) active.push(`the local index (${INDEX_SEARCH_TOOL})`);
   const { open } = hasPageIndex ? INDEXED_PAGE_READING : DIRECT_PAGE_READING;
   if (hasWeb) active.push(`web search (${WEB_SEARCH_TOOL}, ${open})`);
+  const urlReader = hasPageIndex ? WEB_LOAD_TOOL : WEB_FETCH_URL_TOOL;
+  if (!hasWeb && hasWebFetch) active.push(`web page reading (${urlReader})`);
   for (const { role, serverName } of mcpSources) {
     const server = `the MCP server "${mcpServerNameText(serverName)}"`;
     if (role === "web-search") active.push(`web search through ${server}`);
@@ -63,7 +66,12 @@ export function buildSourceAvailabilityRule(
       ? `Active evidence sources in this profile: ${joinSources(active)}.`
       : "This profile exposes no evidence sources: you cannot search the web or the local index.",
   );
-  if (webThroughMcp) {
+  if (webThroughMcp && hasWebFetch) {
+    const argument = hasPageIndex ? "urls" : "url";
+    lines.push(
+      `Search for URLs with the MCP web search tools. Pass the addresses they return to ${urlReader} in \`${argument}\` to read the pages.`,
+    );
+  } else if (webThroughMcp) {
     lines.push(
       `The built-in ${WEB_SEARCH_TOOL} / ${WEB_FETCH_TOOL} tools are not available: reach the ` +
         "internet through the tools of the MCP servers listed above as web search. A request to " +
