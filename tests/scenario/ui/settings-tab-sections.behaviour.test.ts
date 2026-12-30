@@ -175,6 +175,9 @@ describe("settings tab sections", () => {
     expect(add.getAttribute("data-icon")).toBe("plus");
     add.click();
     const modal = document.body.querySelector<HTMLElement>(".attest-profile-modal")!;
+    expect(
+      modal.querySelector('option[value="streamable-http"], option[value="stdio"]'),
+    ).toBeNull();
     for (const [name, value] of [
       ["Name", "Tracker"],
       ["URL", "https://tracker.example/mcp"],

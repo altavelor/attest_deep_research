@@ -6,7 +6,6 @@ import {
   readMcpServerProfiles,
   type McpServerProfile,
   type McpToolApproval,
-  type McpTransport,
 } from "@core/mcp";
 import type { TextDirection } from "@core/i18n";
 import {
@@ -57,7 +56,6 @@ export class McpServerProfileModal extends Modal {
     this.options.profile !== undefined &&
     !mcpTransportAvailable(this.options.profile.transport.kind, this.options.desktop);
   private readonly profileId = this.options.profile?.id ?? createProfileId("mcp");
-  private transportEl?: HTMLElement;
   private catalogBlock?: McpCatalogBlock;
   private saving = false;
 
@@ -96,9 +94,7 @@ export class McpServerProfileModal extends Modal {
           this.draft.name = value;
         });
       });
-    this.renderTransportChoice(contentEl);
-    this.transportEl = contentEl.createDiv();
-    this.renderTransport();
+    this.renderTransport(contentEl.createDiv());
     renderMcpRoleFields(contentEl, { t, draft: this.draft, readOnly: this.readOnly });
     this.renderApproval(contentEl);
     this.catalogBlock?.dispose();
@@ -119,7 +115,6 @@ export class McpServerProfileModal extends Modal {
   onClose(): void {
     this.catalogBlock?.dispose();
     this.catalogBlock = undefined;
-    this.transportEl = undefined;
     this.contentEl.empty();
   }
 
@@ -137,30 +132,7 @@ export class McpServerProfileModal extends Modal {
     });
   }
 
-  private renderTransportChoice(containerEl: HTMLElement): void {
-    const { t } = this.options;
-    const offerStdio = this.readOnly || mcpTransportAvailable("stdio", this.options.desktop);
-    new Setting(containerEl)
-      .setName(t("mcp.serverModal.transport.name"))
-      .setDesc(t("mcp.serverModal.transport.desc"))
-      .addDropdown((dropdown) => {
-        dropdown.addOption("streamable-http", t("mcp.serverModal.transport.http"));
-        if (offerStdio) dropdown.addOption("stdio", t("mcp.serverModal.transport.stdio"));
-        dropdown
-          .setValue(this.draft.kind)
-          .setDisabled(this.readOnly)
-          .onChange((value) => {
-            this.draft.kind = value as McpTransport["kind"];
-            this.renderTransport();
-            this.catalogBlock?.refreshStale();
-          });
-      });
-  }
-
-  private renderTransport(): void {
-    const containerEl = this.transportEl;
-    if (!containerEl) return;
-    containerEl.empty();
+  private renderTransport(containerEl: HTMLElement): void {
     if (this.draft.kind === "streamable-http") {
       this.renderHttpFields(containerEl);
     } else {
