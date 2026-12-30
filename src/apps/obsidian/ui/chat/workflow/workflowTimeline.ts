@@ -1,5 +1,6 @@
 import { interleaveWorkflowEvents, type ParentTimelineEvent } from "@core/chat/subAgentPlacement";
-import { parentDisplayChain, type ChainItem } from "@core/conversation";
+import { countTimelineSteps, parentDisplayChain, type ChainItem } from "@core/conversation";
+import { createNodeMotion } from "./nodeMotion";
 import { renderAgentEventNode } from "./agentEventNodeRenderer";
 import { fetchTargetsByResultId, fetchTargetsFor } from "./fetchTargetResolver";
 import {
@@ -8,6 +9,7 @@ import {
   renderWorkflowIndicator,
 } from "./reasoningNodeRenderer";
 import type { WorkflowRenderContext, WorkflowUiState } from "./renderContext";
+import { renderRunSummary } from "./runSummaryNode";
 import { TimelineResources, TimelineScope } from "./timelineResources";
 import type { WorkflowTimelineHandle, WorkflowTimelineModel } from "./timelineModel";
 import { renderToolNode } from "./toolCallNodeRenderer";
@@ -34,7 +36,7 @@ export function captureWorkflowUiState(hostEl: HTMLElement): WorkflowUiState {
 
 /**
  * Renders one workflow timeline into the host and returns the handle that owns
- * its Markdown components, listeners, timers and inline output viewer. The
+ * its Markdown components, listeners and inline output viewer. The
  * caller disposes the handle before replacing or discarding the host content.
  */
 export function renderWorkflowTimeline(
@@ -47,7 +49,13 @@ export function renderWorkflowTimeline(
   const rendered = renderModel(
     hostEl,
     model,
-    { scopeId: model.scopeId, context, resources },
+    {
+      scopeId: model.scopeId,
+      phase: model.phase,
+      context,
+      resources,
+      motion: createNodeMotion(context.uiStore, model.scopeId, model.phase),
+    },
     uiState,
   );
   const reopened = uiState?.openOutputKey
@@ -104,6 +112,12 @@ function renderModel(
     cls: "attest-chat__workflow",
     attr: { "data-workflow-scope": model.scopeId },
   });
+  const folded = foldedRunCounts(model, scope.context);
+  if (folded) {
+    const expanded = scope.context.uiStore?.isExpanded(model.scopeId) ?? false;
+    renderRunSummary(listEl, model, folded, scope, expanded);
+    if (!expanded) return true;
+  }
   if (items.length > 0) renderChainNodes(listEl, items, events, scope, state);
   else renderLegacyNodes(listEl, model, scope, state);
 
@@ -112,6 +126,16 @@ function renderModel(
     return false;
   }
   return true;
+}
+
+function foldedRunCounts(
+  model: WorkflowTimelineModel,
+  context: WorkflowRenderContext,
+): { steps: number; failed: number } | undefined {
+  if (!context.foldFinished) return undefined;
+  if (model.phase !== "complete" && model.phase !== "interrupted") return undefined;
+  const counts = countTimelineSteps(model.items);
+  return counts.steps >= 1 ? counts : undefined;
 }
 
 function renderChainNodes(
@@ -146,7 +170,7 @@ function renderChainNodes(
         uiState: state.uiState,
       });
     } else if (item.kind === "checkpoint") {
-      renderSummaryNode(listEl, item.content, scope);
+      renderSummaryNode(listEl, item.content, scope, item.id);
     } else if (item.kind === "tool-call") {
       separators.before(listEl, item);
       renderToolNode(listEl, item, scope, item.fetchTargets ?? fetchTargetsFor(item, fetchTargets));
@@ -159,6 +183,7 @@ function renderChainNodes(
       state.isFinalizing,
       state.hasStreamingCheckpoint,
       scope.context.t,
+      scope.context.locale,
       activeReasoningId,
     );
   }
@@ -208,7 +233,9 @@ function renderLegacyNodes(
     });
   });
   for (const checkpoint of model.checkpoints) {
-    if (checkpoint.status !== "finalizing") renderSummaryNode(listEl, checkpoint.content, scope);
+    if (checkpoint.status !== "finalizing") {
+      renderSummaryNode(listEl, checkpoint.content, scope, checkpoint.id);
+    }
   }
   for (const event of model.events ?? []) renderAgentEventNode(listEl, event, scope);
   if (state.showsPendingIndicator) {
@@ -218,6 +245,7 @@ function renderLegacyNodes(
       state.isFinalizing,
       state.hasStreamingCheckpoint,
       scope.context.t,
+      scope.context.locale,
     );
   }
 }

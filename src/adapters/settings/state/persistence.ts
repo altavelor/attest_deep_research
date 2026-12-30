@@ -9,6 +9,7 @@ import { normalizeSettingsState } from "./normalization";
 import { readUiLanguage } from "./uiLanguage";
 import { readPageReaderModel } from "./pageReaderModel";
 import { readWebIndexSettings } from "./webIndex";
+import { cloneVisionCapability, readImagesEnabled } from "../capabilities";
 import { AttestSettings, OnboardingProfileIds } from "../types";
 
 export function readSettings(savedData: unknown): AttestSettings {
@@ -30,36 +31,46 @@ function cloneSettings(settings: AttestSettings): AttestSettings {
     webSources: Array.isArray(settings.webSources)
       ? settings.webSources.map(cloneWebSourceProfile)
       : [],
-    chatModelProfiles: settings.chatModelProfiles.map((profile) => ({
-      ...profile,
-      reasoning: { ...profile.reasoning },
-      reasoningCapabilities: profile.reasoningCapabilities
-        ? {
-            ...profile.reasoningCapabilities,
-            efforts: [...profile.reasoningCapabilities.efforts],
-          }
-        : undefined,
-      capabilities: profile.capabilities
-        ? {
-            ...profile.capabilities,
-            toolCalling: profile.capabilities.toolCalling
-              ? {
-                  ...profile.capabilities.toolCalling,
-                  formatDefault: { ...profile.capabilities.toolCalling.formatDefault },
-                  probe: profile.capabilities.toolCalling.probe
-                    ? { ...profile.capabilities.toolCalling.probe }
-                    : undefined,
-                }
-              : undefined,
-            reasoningObservation: profile.capabilities.reasoningObservation
-              ? {
-                  ...profile.capabilities.reasoningObservation,
-                  dialects: [...profile.capabilities.reasoningObservation.dialects],
-                }
-              : undefined,
-          }
-        : undefined,
-    })),
+    chatModelProfiles: settings.chatModelProfiles.map(
+      ({
+        noteMutationAccess,
+        ...profile
+      }: AttestSettings["chatModelProfiles"][number] & { noteMutationAccess?: unknown }) => ({
+        ...profile,
+        toolsEnabled:
+          profile.toolsEnabled === true &&
+          (noteMutationAccess === undefined || noteMutationAccess === true),
+        imagesEnabled: readImagesEnabled(profile.imagesEnabled),
+        reasoning: { ...profile.reasoning },
+        reasoningCapabilities: profile.reasoningCapabilities
+          ? {
+              ...profile.reasoningCapabilities,
+              efforts: [...profile.reasoningCapabilities.efforts],
+            }
+          : undefined,
+        capabilities: profile.capabilities
+          ? {
+              ...profile.capabilities,
+              vision: cloneVisionCapability(profile.capabilities.vision),
+              toolCalling: profile.capabilities.toolCalling
+                ? {
+                    ...profile.capabilities.toolCalling,
+                    formatDefault: { ...profile.capabilities.toolCalling.formatDefault },
+                    probe: profile.capabilities.toolCalling.probe
+                      ? { ...profile.capabilities.toolCalling.probe }
+                      : undefined,
+                  }
+                : undefined,
+              reasoningObservation: profile.capabilities.reasoningObservation
+                ? {
+                    ...profile.capabilities.reasoningObservation,
+                    dialects: [...profile.capabilities.reasoningObservation.dialects],
+                  }
+                : undefined,
+            }
+          : undefined,
+      }),
+    ),
     embeddingModelProfiles: settings.embeddingModelProfiles.map((profile) => ({ ...profile })),
     indexProfiles: settings.indexProfiles.map(cloneIndexProfile),
     includeFolders: [...settings.includeFolders],
@@ -73,6 +84,7 @@ function dropUnknownSettings(settings: AttestSettings): AttestSettings {
     serverProfiles: settings.serverProfiles.map((profile) => ({ ...profile })),
     chatModelProfiles: settings.chatModelProfiles.map((profile) => ({
       ...profile,
+      imagesEnabled: readImagesEnabled(profile.imagesEnabled),
       reasoning: { ...profile.reasoning },
       reasoningCapabilities: profile.reasoningCapabilities
         ? {
@@ -83,6 +95,7 @@ function dropUnknownSettings(settings: AttestSettings): AttestSettings {
       capabilities: profile.capabilities
         ? {
             ...profile.capabilities,
+            vision: cloneVisionCapability(profile.capabilities.vision),
             toolCalling: profile.capabilities.toolCalling
               ? {
                   ...profile.capabilities.toolCalling,

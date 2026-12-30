@@ -11,6 +11,7 @@ import {
   dropEmptyTableColumns,
   estimateTextTokens,
   extractFollowUpQuestions,
+  IMAGE_TOKEN_ESTIMATE,
   normalizeCitationDensityWithDiagnostics,
   summarizeSubAgentTelemetry,
   thinkingWorkLimits,
@@ -59,6 +60,8 @@ import {
 import { verifyCitations } from "./citationVerification";
 import { answerFromCleanContext } from "./thinkingCleanAnswer";
 import { buildAnswerDiagnostics } from "./answerDiagnostics";
+import { createRunPictures, figureResolver, settleAnswerFigures } from "./thinkingImages";
+import { attachmentPictureLoader, registerAttachedImages } from "./attachedImages";
 
 import {
   thinkingBudgets,
@@ -86,9 +89,10 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
   ): AsyncGenerator<ResearchStreamEvent, ResearchStrategyOutcome> {
     yield { type: "status", message: "Synthesizing answer..." };
     const liveEvents = createAsyncEventChannel<ResearchStreamEvent>();
-    const thinkingPromise = this.run(ctx, (event) => liveEvents.push(event)).finally(() =>
-      liveEvents.close(),
-    );
+    const thinkingPromise = this.run(ctx, (event) => liveEvents.push(event)).finally(() => {
+      liveEvents.close();
+      this.deps.pdfPages?.renderer.release?.();
+    });
     for await (const event of liveEvents) yield event;
     const thinking = await thinkingPromise;
     if (thinking.result.ok) {
@@ -160,6 +164,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
     const searchProvider = this.deps.searchProvider?.scoped?.() ?? this.deps.searchProvider;
     const webSourceSelections: WebSourceSelectionDiagnostics[] = [];
     let omittedWebSourceSelections = 0;
+    const pictures = createRunPictures(level, this.deps.pictures, this.deps.chatImages);
     const remoteImageSearchAllowed =
       searchMode === "webOnly" ||
       searchMode === "indexAndWeb" ||
@@ -192,15 +197,18 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       ...(remoteImageSearchAllowed && this.deps.imageSearch
         ? { imageSearch: this.deps.imageSearch }
         : {}),
-      ...(this.deps.documentImageCandidates
+      ...(this.deps.documentImages ? { documentImages: this.deps.documentImages } : {}),
+      ...(pictures ? { images: pictures.images } : {}),
+      ...(this.deps.imageCopyLoader
         ? {
-            documentImageCandidates: (query) =>
-              this.deps.documentImageCandidates!({
-                ...query,
-                contextPaths: request.contextPaths ?? [],
-              }),
+            imageCopyLoader: attachmentPictureLoader(
+              this.deps.imageCopyLoader,
+              this.deps.chatImages,
+            ),
           }
         : {}),
+      ...(this.deps.pdfPages ? { pdfPages: this.deps.pdfPages } : {}),
+      ...(this.deps.pdfResponseBytes ? { pdfResponseBytes: this.deps.pdfResponseBytes } : {}),
       ...(request.subAgentDelegator && request.subAgentParent
         ? { subAgentDelegator: request.subAgentDelegator, subAgentParent: request.subAgentParent }
         : {}),
@@ -218,6 +226,11 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       request.forceSubAgent === true && created.tools.has(SUB_AGENT_TOOL)
         ? { ...policy, requiredTools: Object.freeze([...policy.requiredTools, SUB_AGENT_TOOL]) }
         : policy;
+    const attached = registerAttachedImages(
+      created.artifacts,
+      ctx.userImages ?? [],
+      this.deps.pictures ? request.earlierAttachments : [],
+    );
     const promptAssemblyIssues: string[] = [];
     const subAgentSessions = created.tools.has(SUB_AGENT_TOOL)
       ? await request.subAgentParent?.listSessions?.().catch(() => undefined)
@@ -230,6 +243,8 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       conversationRegistry: request.conversationRegistry,
       ...(subAgentSessions ? { subAgentSessions } : {}),
       attachedFiles: assembled?.attachments,
+      userImages: attached.userImages,
+      attachedImages: attached.attachedImages,
       toolContext: {
         availableTools: created.tools.definitions().map((d) => d.function.name),
         indexDescription: indexDescription?.text,
@@ -248,6 +263,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
     const estimatedTokens =
       estimateTextTokens(messages.map((message) => message.content).join("\n")) +
       estimateTextTokens(JSON.stringify(created.tools.definitions())) +
+      attached.userImages.length * IMAGE_TOKEN_ESTIMATE +
       (this.deps.reservedOutputTokens ?? 0);
     const maxResultChars = resolveThinkingMaxResultChars({
       contextLimitTokens: this.deps.contextLimitTokens,
@@ -299,6 +315,8 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         endingTool: ASK_CLARIFICATION_TOOL,
         onDelta: streamDelta,
         onRoundClassified: classifyRound,
+        onRoundStart: (round, limit) => onEvent({ type: "round", round, limit }),
+        onRoundEnd: (round, limit, usage) => onEvent({ type: "round", round, limit, ...usage }),
         onToolCall: (id, name, label, round, args) =>
           onEvent({
             type: "tool-call-start",
@@ -324,6 +342,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
             resultJson,
           }),
         ...(roundHooks ? { roundHooks } : {}),
+        ...(pictures ? { imageDelivery: pictures.queue } : {}),
       }).run();
       result = await answerFromCleanContext({
         result,
@@ -341,12 +360,23 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
         reasoning: this.deps.reasoning,
         signal: request.signal,
         ...(this.deps.translate ? { translate: this.deps.translate } : {}),
+        ...(pictures && attached.userImages.length === 0 ? { picturesOutOfView: true } : {}),
         onDelta: streamDelta,
         onRoundClassified: classifyRound,
       });
     }
     const collected = created.evidence.snapshot();
-    const written = extractAnswerBlocks(result.ok ? result.answerText : "");
+    if (result.ok) {
+      await settleAnswerFigures(this.deps, created.artifacts, result.answerText, request.signal);
+    }
+    const written = extractAnswerBlocks(
+      result.ok ? result.answerText : "",
+      figureResolver(
+        created.artifacts,
+        result.ok && result.finalAnswerSource === "clean-synthesis",
+        new Set(attached.userImages.map((image) => image.handle)),
+      ),
+    );
     const presented = result.ok ? [...(created.artifacts.snapshot() ?? []), ...written.blocks] : [];
     const artifacts =
       presented.length > 0
@@ -582,21 +612,20 @@ function resolveFetchTargets(
   const addresses = [
     ...resultIds.map((resultId) =>
       typeof resultId === "string"
-        ? evidence.resolveWebResult?.(resultId)?.canonicalUrl
+        ? evidence.resolveWebResult?.(resultId.trim())?.canonicalUrl
         : undefined,
     ),
     ...urls,
   ];
-  const sites = new Set<string>();
-  for (const address of addresses) {
-    if (typeof address !== "string") continue;
+  const sites = addresses.map((address) => {
+    if (typeof address !== "string") return "";
     try {
-      sites.add(new URL(address).hostname);
+      return new URL(address).hostname;
     } catch {
-      sites.add(address);
+      return "";
     }
-  }
-  return [...sites];
+  });
+  return sites.some(Boolean) ? sites : [];
 }
 
 function resolveSearchSources(

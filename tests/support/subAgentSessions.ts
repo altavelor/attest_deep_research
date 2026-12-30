@@ -69,13 +69,16 @@ export function sourcePolicy(overrides: Partial<SubAgentSourcePolicy> = {}): Sub
 }
 
 /** Builds a fresh ready sub-agent session record with no runs. */
-export function readySubAgentRecord(sessionId = "session-1"): SubAgentSessionRecord {
+export function readySubAgentRecord(
+  sessionId = "session-1",
+  parentRunId = "parent-1",
+): SubAgentSessionRecord {
   return {
     session: {
       subAgentSessionId: sessionId,
       createRequestId: `create-${sessionId}`,
       chatSessionId: "chat-1",
-      parentRunId: "parent-1",
+      parentRunId,
       bindingGeneration: 1,
       status: "ready",
       title: "Task",
@@ -132,6 +135,15 @@ export function runToImport(
       resultSummary: `summary of ${runId}`,
     },
   ];
+}
+
+/** Builds a sub-agent session with one run in the importing state. */
+export function subAgentSessionWithRun(
+  sessionId: string,
+  parentRunId: string,
+  runId: string,
+): SubAgentSessionRecord {
+  return applyAll(readySubAgentRecord(sessionId, parentRunId), runToImport(runId));
 }
 
 /** Builds a stored map_sources batch of parent-1 over one document mapped by run-1 of session-1. */

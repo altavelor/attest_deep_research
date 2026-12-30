@@ -1,4 +1,5 @@
 import { MIN_BATCH_OUTPUT_CHARS } from "@core/web";
+import { AnswerArtifactRegistry } from "@adapters/research-tools/media/AnswerArtifactRegistry";
 import { ResearchEvidenceRegistry } from "@adapters/research-tools/ResearchEvidenceRegistry";
 import { RunChatWebPages } from "@adapters/chat-web";
 import { ReadPageRangeTool } from "@adapters/research-tools/web/PageSearchTools";
@@ -28,10 +29,22 @@ function openPageCache() {
   return new RunChatWebPages(4_000_000);
 }
 
+const pageImage = {
+  id: "page:https://example.com/figure.jpg",
+  origin: "page" as const,
+  fullUrl: "https://example.com/figure.jpg",
+  alt: "",
+  sourceUrl: "https://example.com/article",
+  sourceLabel: "example.com",
+  description: "A chart of the figures",
+  descriptionSource: "context" as const,
+};
+
 function providerOf(pages: Record<string, string>): SearchProvider {
   return {
     search: vi.fn(),
     fetchPage: vi.fn(async (url: string) => ({
+      pageImages: [pageImage],
       ok: true as const,
       url,
       finalUrl: url,
@@ -67,7 +80,13 @@ describe("fetching by task", () => {
     const provider = providerOf({ "/large": largePage, "/small": smallPage });
 
     const execution = await executeTool(
-      new WebFetchResearchTool({ provider, evidence, webPages, pageExtractor }),
+      new WebFetchResearchTool({
+        provider,
+        evidence,
+        webPages,
+        pageExtractor,
+        artifacts: new AnswerArtifactRegistry(),
+      }),
       {
         id: "fetch",
         name: "fetch_web_page",
@@ -96,6 +115,9 @@ describe("fetching by task", () => {
       hint: expect.stringContaining("short enough"),
     });
     expect(smallResult).not.toHaveProperty("extracts");
+    expect(smallResult).toMatchObject({ images: [{ description: pageImage.description }] });
+    expect(largeResult).not.toHaveProperty("images");
+    expect(largeResult).not.toHaveProperty("imageIds");
     expect(largeResult).not.toHaveProperty("content");
     expect(largeResult).not.toHaveProperty("head");
     expect(largeResult).not.toHaveProperty("outline");

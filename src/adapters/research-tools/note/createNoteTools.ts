@@ -11,6 +11,11 @@ import {
 import { NoteToolService } from "@application/research";
 import { EvidenceRegistry } from "@application/sources";
 import { SourceReference } from "@core/model";
+import { MAX_IMAGE_MENTIONS } from "@core/media";
+import type { AnswerArtifactRegistry } from "../media/AnswerArtifactRegistry";
+import { mentionImages } from "../media/mentionImages";
+import type { PdfPageListingDeps } from "../media/pdfPageListing";
+import { readingPdfPages } from "./notePdfPages";
 import { bool, defineTool, enumOf, FieldSchema, num, str, text } from "@application/sources/tools";
 
 export const NOTE_PERMISSIONS = {
@@ -32,6 +37,7 @@ interface NoteToolSpec {
 interface NoteToolDeps {
   service: NoteToolService;
   evidence?: EvidenceRegistry;
+  artifacts?: AnswerArtifactRegistry;
   evidenceBudget?: { remainingChars: number; charged: Set<string> };
 }
 
@@ -74,6 +80,11 @@ async function runNoteTool(
       context.callId,
     );
     redactUnregisteredIds(value, registered);
+  }
+
+  if (deps.artifacts && execution.images?.length && typeof value === "object" && value !== null) {
+    const images = mentionImages(deps.artifacts, execution.images, undefined, MAX_IMAGE_MENTIONS);
+    if (images.length > 0) (value as Record<string, unknown>).images = images;
   }
 
   return { ok: true, value, diagnostic: execution.diagnostic };
@@ -298,9 +309,15 @@ const NOTE_TOOLS: ReadonlyArray<new (deps: NoteToolDeps) => Tool> = [
  * evidence registry is supplied, note reads register their chunks so the model may cite
  * them by `evidenceId`, within a character budget shared by the direct reads of one run.
  */
-export function createNoteTools(service: NoteToolService, evidence?: EvidenceRegistry): Tool[] {
+export function createNoteTools(
+  service: NoteToolService,
+  evidence?: EvidenceRegistry,
+  artifacts?: AnswerArtifactRegistry,
+  pdfPages?: PdfPageListingDeps,
+): Tool[] {
   const deps: NoteToolDeps = {
     service,
+    ...(artifacts ? { artifacts } : {}),
     ...(evidence
       ? {
           evidence,
@@ -311,5 +328,10 @@ export function createNoteTools(service: NoteToolService, evidence?: EvidenceReg
         }
       : {}),
   };
-  return NOTE_TOOLS.map((NoteTool) => new NoteTool(deps));
+  return NOTE_TOOLS.map((NoteTool) => {
+    const tool = new NoteTool(deps);
+    return pdfPages && tool.definition.function.name === READ_NOTE_TOOL
+      ? readingPdfPages(tool, pdfPages)
+      : tool;
+  });
 }

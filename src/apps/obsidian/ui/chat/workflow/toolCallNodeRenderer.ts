@@ -1,8 +1,14 @@
-import { toolTitle } from "@core/agent";
-import { ChainItem } from "@core/conversation";
+import { toolCards, toolIconKey, toolTitle } from "@core/agent";
+import { toolDisplayStatus, type ChainItem } from "@core/conversation";
+import { DEFAULT_LOCALE } from "@core/i18n";
 import { describeToolCall, ToolCell } from "../toolCallView";
+import { createWaveLabel } from "./motion";
+import { DETAIL_ENTER_MS, enterNode } from "./nodeMotion";
+import { formatStepDuration } from "./stepDuration";
 import type { TimelineScope } from "./timelineResources";
+import { renderToolCards } from "./toolCards";
 import { toolKey } from "./toolKey";
+import { workflowMarker } from "./workflowMarker";
 
 type ToolCallItem = Extract<ChainItem, { kind: "tool-call" }>;
 
@@ -13,10 +19,11 @@ export function renderToolNode(
   fetchTargets?: string[],
 ): void {
   const { context } = scope;
+  const status = toolDisplayStatus(item, scope.phase);
   const view = describeToolCall({
     name: item.name,
     label: item.label,
-    status: item.status,
+    status: status === "stopped" ? "complete" : status,
     args: item.args,
     resultJson: item.resultJson,
     fetchTargets,
@@ -24,21 +31,39 @@ export function renderToolNode(
     t: context.t,
   });
   const node = listEl.createDiv({
-    cls: `attest-chat__workflow-node attest-chat__workflow-node--tool attest-chat__workflow-node--${item.status}`,
+    cls: `attest-chat__workflow-node attest-chat__workflow-node--tool attest-chat__workflow-node--${status}`,
     attr: { "data-tool-id": item.id, "data-tool-key": toolKey(scope.scopeId, item) },
   });
-  node.createSpan({ cls: "attest-chat__workflow-dot attest-chat__workflow-dot--tool" });
+  const entrance = enterNode(node, scope.motion.entrance(`tool:${item.id}`));
+  if (status === "failed" || status === "stopped") workflowMarker(node, status, status);
+  else workflowMarker(node, toolIconKey(item.name) ?? "dot", "tool");
   const body = node.createDiv({ cls: "attest-chat__workflow-body" });
   const head = body.createDiv({ cls: "attest-chat__tool-head" });
   head.createSpan({ cls: "attest-chat__tool-name", text: toolTitle(item.name) });
+  const pending = status === "pending";
   if (view.intent) {
-    if (view.fetchTargets.length > 0) {
-      renderFetchTargets(head, view.intent, view.fetchTargets, item.status === "pending", scope);
-    } else {
-      head.createSpan({ cls: "attest-chat__tool-intent", text: view.intent });
+    const cls = "attest-chat__tool-intent";
+    if (pending) createWaveLabel(head, view.intent, cls, context.locale, entrance);
+    else head.createSpan({ cls, text: view.intent });
+  }
+  const { durationMs } = item;
+  if (
+    (status === "complete" || status === "failed") &&
+    typeof durationMs === "number" &&
+    Number.isFinite(durationMs) &&
+    durationMs >= 0
+  ) {
+    const durationEl = head.createSpan({
+      cls: "attest-chat__tool-duration",
+      text: formatStepDuration(durationMs, context.locale ?? DEFAULT_LOCALE),
+    });
+    const settling = scope.motion.entrance(`tool:${item.id}:duration`, DETAIL_ENTER_MS);
+    if (settling) {
+      durationEl.classList.add("attest-chat__tool-duration--enter");
+      durationEl.style.setProperty("--attest-enter-elapsed", `${Math.round(settling.elapsedMs)}ms`);
     }
   }
-  if (item.phase && item.status === "pending") {
+  if (item.phase && pending) {
     head.createSpan({ cls: "attest-chat__tool-phase", text: item.phase });
   }
   const badge = item.badge ?? view.badge;
@@ -49,6 +74,18 @@ export function renderToolNode(
       ...(badge.tooltip ? { attr: { "aria-label": badge.tooltip, title: badge.tooltip } } : {}),
     });
   }
+  renderToolCards(
+    body,
+    toolCards({
+      name: item.name,
+      args: item.args,
+      status,
+      fetchTargets: fetchTargets ?? item.fetchTargets ?? view.fetchTargets,
+      resultJson: item.resultJson,
+    }),
+    context.t,
+    (index) => scope.motion.entrance(`tool:${item.id}:card:${index}`, DETAIL_ENTER_MS),
+  );
   if (context.isDebugMode && item.payloadState && item.payloadState !== "captured") {
     body.createDiv({
       cls: "attest-chat__tool-payload-state",
@@ -56,8 +93,7 @@ export function renderToolNode(
     });
   }
   const onOpen = (): void => scope.resources.openToolOutput(item);
-  const showCells = context.isDebugMode || view.cellsAlwaysVisible === true;
-  if (showCells && view.inCell) {
+  if (context.isDebugMode && view.inCell) {
     renderToolCell(
       body,
       `${item.id}:in`,
@@ -70,7 +106,7 @@ export function renderToolNode(
       },
     );
   }
-  if (showCells && view.outCell) {
+  if (context.isDebugMode && view.outCell) {
     renderToolCell(
       body,
       `${item.id}:out`,
@@ -92,36 +128,6 @@ export function renderToolNode(
 
 function safeCell(item: ToolCallItem, cell: ToolCell): ToolCell {
   return item.untrusted && cell.kind === "text" ? { kind: "code", text: cell.text } : cell;
-}
-
-function renderFetchTargets(
-  head: HTMLElement,
-  intent: string,
-  targets: string[],
-  animate: boolean,
-  scope: TimelineScope,
-): void {
-  head.createSpan({
-    cls: "attest-chat__tool-intent attest-chat__tool-intent--fetch",
-    text: intent,
-  });
-  const targetList = head.createSpan({
-    cls: "attest-chat__tool-fetch-targets",
-    attr: {
-      "aria-label": scope.context.t("chat.workflow.tool.fetching.aria", {
-        targets: targets.join(", "),
-      }),
-    },
-  });
-  const targetElements = targets.map((target) =>
-    targetList.createSpan({
-      cls: "attest-chat__tool-fetch-target",
-      text: target,
-      attr: { "aria-hidden": "true" },
-    }),
-  );
-  targetElements[0]?.addClass("attest-chat__tool-fetch-target--active");
-  if (animate) scope.resources.animateFetchTargets(targetList, targetElements);
 }
 
 function renderToolCell(

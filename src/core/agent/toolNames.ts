@@ -45,6 +45,8 @@ export const INDEXED_PAGE_READING: PageReadingTools = {
 
 export const IMAGE_SEARCH_TOOL = "search_images";
 export const PRESENT_IMAGE_GALLERY_TOOL = "present_image_gallery";
+export const FETCH_IMAGES_TOOL = "fetch_images";
+export const SAVE_VAULT_IMAGE_TOOL = "save_vault_image";
 export const PRESENT_CHART_TOOL = "present_chart";
 
 export const ASK_CLARIFICATION_TOOL = "ask_clarification";
@@ -104,6 +106,8 @@ export const PROMPT_TOOL_NAMES = [
   DOWNLOAD_DOCUMENT_TOOL,
   IMAGE_SEARCH_TOOL,
   PRESENT_IMAGE_GALLERY_TOOL,
+  FETCH_IMAGES_TOOL,
+  SAVE_VAULT_IMAGE_TOOL,
   PRESENT_CHART_TOOL,
   RUN_JS_TOOL,
   ...NOTE_EDIT_TOOLS,

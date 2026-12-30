@@ -1,5 +1,9 @@
 import { isSupportedContextDocumentPath } from "@shared";
 
+export function isContextDocumentPath(path: string): boolean {
+  return isSupportedContextDocumentPath(path);
+}
+
 export function isFolderAttachmentPath(path: string): boolean {
   return path.endsWith("/");
 }

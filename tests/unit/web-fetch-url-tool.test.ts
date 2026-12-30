@@ -94,18 +94,28 @@ describe("WebFetchUrlTool", () => {
     expect(evidence.snapshot().evidence[0]?.text).toBe("Snippet");
   });
 
-  it("returns the handles of images the fetched page referenced", async () => {
+  it("returns the handles of at most eight images, those with a position first, and lists the described ones", async () => {
+    const image = (name: string, extra = {}) => ({
+      id: `page:https://example.com/${name}.jpg`,
+      origin: "page" as const,
+      fullUrl: `https://example.com/${name}.jpg`,
+      alt: "A photo",
+      sourceUrl: "https://example.com/article",
+      sourceLabel: "example.com",
+      ...extra,
+    });
     const response = {
       ...pageResponse("Body with a picture."),
       pageImages: [
-        {
-          id: "page:https://example.com/photo.jpg",
-          origin: "page" as const,
-          fullUrl: "https://example.com/photo.jpg",
-          alt: "A photo",
-          sourceUrl: "https://example.com/article",
-          sourceLabel: "example.com",
-        },
+        ...Array.from({ length: 9 }, (_, index) => image(`plain-${index}`)),
+        ...Array.from({ length: 8 }, (_, index) =>
+          image(`marked-${index}`, { position: { kind: "offset", at: index } }),
+        ),
+        image("placed", {
+          position: { kind: "offset", at: 3 },
+          description: "A bridge at dusk",
+          descriptionSource: "caption",
+        }),
       ],
     };
     const provider: SearchProvider = {
@@ -125,7 +135,18 @@ describe("WebFetchUrlTool", () => {
       arguments: { url: "https://example.com/article" },
     })) as any;
 
-    expect(execution.value.imageIds).toEqual(["img_1"]);
+    expect(execution.value.imageIds).toHaveLength(8);
+    expect(execution.value.imageIds[0]).toBe(execution.value.images[0].imageId);
+    expect(artifacts.resolve("img_9")).toBeUndefined();
+    expect(execution.value.images).toEqual([
+      {
+        imageId: "img_1",
+        description: "A bridge at dusk",
+        descriptionSource: "caption",
+        sourceUrl: "https://example.com/article",
+      },
+    ]);
+    expect(artifacts.resolve("img_1")?.fullUrl).toBe("https://example.com/placed.jpg");
     expect(artifacts.resolve("img_1")?.origin).toBe("page");
   });
 

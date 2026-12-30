@@ -186,6 +186,10 @@ function formatIndexProgressDetail(t: Translate, state: IndexingState): string {
   const file = state.currentFile
     ? t("settings.indexStatus.progress.file", { file: baseName(state.currentFile) })
     : "";
+  return formatIndexProgressCounters(t, state, file);
+}
+
+export function formatIndexProgressCounters(t: Translate, state: IndexingState, file = ""): string {
   if (state.chunksTotal !== undefined && state.chunksTotal > 0) {
     return t("settings.indexStatus.progress.chunks", {
       embedded: state.chunksEmbedded ?? 0,
@@ -225,18 +229,21 @@ function formatFinishedIndexTooltip(t: Translate, state: IndexingState): string 
 
 function formatEnrichmentProgressDetail(t: Translate, state: EnrichmentProfileState): string {
   return t("settings.indexStatus.enrichmentDetail", {
-    scope:
-      state.total > 0
-        ? t("settings.indexStatus.enrichmentScope", {
-            processed: state.processed,
-            total: state.total,
-          })
-        : "",
+    scope: formatEnrichmentProgressCounters(t, state),
     file: state.currentSourcePath
       ? t("settings.indexStatus.progress.file", { file: baseName(state.currentSourcePath) })
       : "",
     phase: enrichmentPhaseLabel(t, state),
   });
+}
+
+export function formatEnrichmentProgressCounters(
+  t: Translate,
+  state: EnrichmentProfileState,
+): string {
+  return state.total > 0
+    ? t("settings.indexStatus.enrichmentScope", { processed: state.processed, total: state.total })
+    : "";
 }
 
 function enrichmentPhaseLabel(t: Translate, state: EnrichmentProfileState): string {

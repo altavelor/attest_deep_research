@@ -3,7 +3,8 @@ export {
   extractDocumentImages,
   supportsDocumentImages,
 } from "./documentImages";
-export { DocxImageExtractor, EpubImageExtractor } from "./archiveImages";
+export { DocxImageExtractor } from "./docxImages";
+export { EpubImageExtractor } from "./epubImages";
 export { extractFb2ImageRefs, Fb2ImageExtractor } from "./fb2Images";
 export {
   extractMarkdownImageRefs,

@@ -25,6 +25,10 @@ export class ChatWebPageQuota {
     if (citedIds.some((id) => this.eviction?.ids.has(id))) this.eviction?.abort();
   }
 
+  guardRemoval(id: string): void {
+    this.eviction?.ids.add(id);
+  }
+
   async size(): Promise<number> {
     return (await this.files.size()) + (await this.vectors.size());
   }
@@ -59,7 +63,7 @@ export class ChatWebPageQuota {
       );
     for (const page of candidates) {
       if (this.citations.record(page).cited) continue;
-      this.eviction?.ids.add(page.evidenceId);
+      this.guardRemoval(page.evidenceId);
       if (page.state === "indexed") await this.vectors.remove(page);
       await this.files.remove(page.evidenceId);
       removed.add(page.evidenceId);

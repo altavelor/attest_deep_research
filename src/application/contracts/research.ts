@@ -1,3 +1,4 @@
+import type { ChatAttachment } from "@core/chat/chatAttachment";
 import { RetrievalResult } from "./retrieval";
 import { RetrievalOptions, RetrievalQueryVariant } from "@core/retrieval";
 import { ResearchAnswer } from "@core/answer";
@@ -137,12 +138,21 @@ export interface FinishedReport {
   revision: number;
 }
 
+export interface RunMetrics {
+  inputTokens: number;
+  outputTokens: number;
+  cachedInputTokens: number;
+  requests: number;
+}
+
 export interface ResearchRequest {
   question: string;
   includeWebSearch?: boolean;
   searchMode?: ResearchSearchMode;
   mode?: ResearchMode;
   contextPaths?: string[];
+  attachments?: ChatAttachment[];
+  earlierAttachments?: ChatAttachment[];
   contextMode?: ContextMode;
   activeFilePath?: string;
   includeActiveFile?: boolean;
@@ -156,6 +166,7 @@ export interface ResearchRequest {
   resolveEvidence?: (revisionIds: readonly string[]) => RetrievedChunk[];
   finishedReport?: (researchId: string) => FinishedReport | null;
   signal?: AbortSignal;
+  onRunMetrics?: (metrics: RunMetrics) => void;
   subAgentDelegator?: SubAgentDelegator;
   subAgentParent?: SubAgentParentRun;
   subAgentResearch?: ResearchSubAgentContext;
@@ -170,8 +181,17 @@ export interface ResearchRequest {
   researchPlanModeOf?: (researchId: string) => ResearchPlanMode;
 }
 
+export interface RoundEvent {
+  type: "round";
+  round: number;
+  limit: number;
+  inputTokens?: number;
+  outputTokens?: number;
+}
+
 export type ResearchStreamEvent =
   | { type: "status"; message: string }
+  | RoundEvent
   | { type: "delta"; content: string }
   | { type: "reasoning"; segmentId: string; content: string }
   | { type: "checkpoint-delta"; checkpointId: string; round: number; content: string }

@@ -170,6 +170,14 @@ describe("chat session runtime streaming", () => {
   it("shows a streaming round as the provisional body and demotes it when it is not final", async () => {
     const gate = deferred();
     const harness = createHarness(async function* events() {
+      yield {
+        type: "tool-call-start",
+        id: "search",
+        name: "search_web",
+        label: "Search",
+        round: 1,
+      };
+      yield { type: "tool-call-end", id: "search", ok: true };
       yield { type: "checkpoint-delta", checkpointId: "c1", round: 1, content: "Looking around" };
       await gate.promise;
       yield { type: "checkpoint-complete", checkpointId: "c1", round: 1 };
@@ -187,6 +195,13 @@ describe("chat session runtime streaming", () => {
 
     expect(harness.state.messages.at(-1)?.content).toBe("The answer, cited");
     expect(harness.state.messages.at(-1)?.researchProgress?.chain).toEqual([
+      expect.objectContaining({
+        kind: "tool-call",
+        id: "search",
+        status: "complete",
+        startedAtMs: Date.parse("2026-01-01T00:00:00.000Z"),
+        durationMs: 0,
+      }),
       expect.objectContaining({
         kind: "checkpoint",
         id: "c1",
@@ -209,6 +224,64 @@ describe("chat session runtime streaming", () => {
     expect(harness.state.messages.at(-1)?.content).toBe("Final answer");
     expect(harness.state.messages.at(-1)?.modelName).toBe("Model Label");
     expect(harness.changes.map((change) => change.kind)).toContain("answer");
+  });
+
+  it("publishes metrics while the run is active and ignores metrics after fencing", async () => {
+    const gate = deferred();
+    const harness = createHarness(async function* events() {
+      await gate.promise;
+      yield { type: "delta", content: "Late output" };
+    });
+    await harness.start();
+    await settle();
+
+    const onRunMetrics = harness.requests[0].onRunMetrics!;
+    const first = { inputTokens: 7, outputTokens: 3, cachedInputTokens: 2, requests: 1 };
+    const second = { inputTokens: 11, outputTokens: 8, cachedInputTokens: 2, requests: 2 };
+    onRunMetrics(first);
+    expect(harness.state.runMetrics).toEqual(first);
+    expect(harness.changes.filter((change) => change.kind === "metrics")).toHaveLength(1);
+    onRunMetrics(second);
+    expect(harness.state.runMetrics).toEqual(second);
+    expect(harness.changes.filter((change) => change.kind === "metrics")).toHaveLength(2);
+
+    harness.manager.stop(harness.state.sessionId);
+    onRunMetrics({ ...second, requests: 3 });
+    gate.resolve();
+    await settle();
+
+    expect(harness.state.runMetrics).toEqual(second);
+    expect(harness.changes.filter((change) => change.kind === "metrics")).toHaveLength(2);
+  });
+
+  it("publishes round changes as metrics and retains the round until the next run", async () => {
+    const gate = deferred();
+    let firstRun = true;
+    const harness = createHarness(async function* events() {
+      if (firstRun) {
+        firstRun = false;
+        yield { type: "round", round: 2, limit: 30, inputTokens: 29, outputTokens: 4 };
+        await gate.promise;
+      }
+      yield { type: "complete", answer: answerFor("Done") };
+    });
+
+    expect(harness.state.round).toBeNull();
+    await harness.start();
+    await settle();
+
+    const round = { round: 2, limit: 30, lastInputTokens: 29, lastOutputTokens: 4 };
+    expect(harness.state.round).toEqual(round);
+    expect(harness.changes.filter(({ kind }) => kind === "metrics")).toHaveLength(1);
+
+    gate.resolve();
+    await settle();
+    expect(harness.state.status).toBe("completed");
+    expect(harness.state.round).toEqual(round);
+
+    await harness.start();
+    await settle();
+    expect(harness.state.round).toBeNull();
   });
 
   it("reports progress and research activity as progress and keeps the answer's token usage", async () => {

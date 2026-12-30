@@ -4,13 +4,16 @@ import { DiscoveredModel } from "@adapters/settings";
 import { contextLengthInputAfterDiscovery } from "@adapters/settings";
 import {
   advertisedToolCapabilities,
+  advertisedVisionCapability,
   createToolCapabilitySettings,
+  createVisionCapabilitySettings,
   ToolCapabilitySettings,
+  VisionCapabilitySettings,
 } from "@adapters/settings";
 import { MAX_PROFILE_NAME_LENGTH } from "@adapters/settings";
 import { ChatModelProfile, EmbeddingModelProfile, ServerProfile } from "@adapters/settings";
 import { createProfileId, hasDuplicateProfileName, isValidProfileName } from "@adapters/settings";
-import { CapabilityVerificationState, reasoningVerified, toolsVerified } from "@adapters/settings";
+import { CapabilityVerificationState, reasoningVerified } from "@adapters/settings";
 import { reasoningCapabilitiesFromSnapshot } from "@adapters/settings";
 import { parsePositiveInteger } from "@shared";
 import type { MessageKey, Translate } from "@adapters/i18n";
@@ -21,6 +24,7 @@ import {
   renderModelProfileCapabilityControls,
   renderModelProfileToolsControl,
 } from "./ModelProfileCapabilityControls";
+import { renderModelProfileImagesControl } from "./ModelProfileImagesControl";
 
 type ModelProfile = ChatModelProfile | EmbeddingModelProfile;
 
@@ -69,13 +73,7 @@ export class ModelProfileModal<TProfile extends ModelProfile> extends Modal {
       : "";
   private toolsEnabled =
     this.options.kind === "chat" && this.options.profile && "toolsEnabled" in this.options.profile
-      ? this.options.profile.toolsEnabled
-      : true;
-  private noteMutationAccess =
-    this.options.kind === "chat" &&
-    this.options.profile &&
-    "noteMutationAccess" in this.options.profile
-      ? this.options.profile.noteMutationAccess
+      ? (this.options.profile.toolsEnabled ?? true)
       : true;
   private reasoningMode: "off" | "on" | "auto" =
     this.options.kind === "chat" && this.options.profile && "reasoning" in this.options.profile
@@ -104,10 +102,13 @@ export class ModelProfileModal<TProfile extends ModelProfile> extends Modal {
   private contextLengthInputEl: HTMLInputElement | null = null;
   private toolCapabilitySettings: ToolCapabilitySettings =
     this.options.profile?.capabilities?.toolCalling ?? createToolCapabilitySettings(false);
+  private visionCapabilitySettings: VisionCapabilitySettings =
+    this.options.profile?.capabilities?.vision ?? createVisionCapabilitySettings();
+  private imagesEnabled =
+    (this.options.profile as ChatModelProfile | undefined)?.imagesEnabled !== false;
   private modelInputEl: HTMLInputElement | null = null;
   private modelMenuEl: HTMLElement | null = null;
   private agentVerifiedSeen = reasoningVerified(this.reasoningCapabilities);
-  private toolsVerifiedSeen = this.options.profile ? toolsVerified(this.options.profile) : false;
   private advancedOpen = false;
   private testing = false;
   private savedProfileId = this.options.profile?.id;
@@ -148,6 +149,10 @@ export class ModelProfileModal<TProfile extends ModelProfile> extends Modal {
       if (probedToolCalling?.probe) {
         this.toolCapabilitySettings = probedToolCalling;
       }
+      const probedVision = currentProfile.capabilities?.vision;
+      if (probedVision?.probe !== undefined) {
+        this.visionCapabilitySettings = probedVision;
+      }
     }
     const { contentEl } = this;
     const { t } = this.options;
@@ -182,6 +187,7 @@ export class ModelProfileModal<TProfile extends ModelProfile> extends Modal {
           this.modelName = "";
           this.reasoningCapabilities = undefined;
           this.toolCapabilitySettings = createToolCapabilitySettings(false);
+          this.visionCapabilitySettings = createVisionCapabilitySettings();
           this.reasoningMode = "auto";
           this.refreshModelControl();
         });
@@ -200,6 +206,7 @@ export class ModelProfileModal<TProfile extends ModelProfile> extends Modal {
             if (nextModelName !== this.modelName) {
               this.reasoningCapabilities = undefined;
               this.toolCapabilitySettings = createToolCapabilitySettings(false);
+              this.visionCapabilitySettings = createVisionCapabilitySettings();
             }
             this.modelName = nextModelName;
             this.renderModelMenu();
@@ -232,6 +239,7 @@ export class ModelProfileModal<TProfile extends ModelProfile> extends Modal {
 
     if (this.options.kind === "chat") {
       this.seedCapabilitiesFromDiscovery();
+      this.renderToolsControl(contentEl);
       this.renderCapabilityControls(contentEl);
       const advanced = contentEl.createEl("details", { cls: "attest-profile-modal__advanced" });
       advanced.open = this.advancedOpen;
@@ -265,7 +273,6 @@ export class ModelProfileModal<TProfile extends ModelProfile> extends Modal {
             this.contextLength = value.trim();
           });
         });
-      this.renderToolsControl(advancedContent);
     }
 
     renderModalActions(contentEl, {
@@ -413,6 +420,7 @@ export class ModelProfileModal<TProfile extends ModelProfile> extends Modal {
   private applyDiscoveredCapabilities(model: DiscoveredModel): void {
     this.applyDiscoveredReasoning(model);
     this.applyDiscoveredTools(model);
+    this.visionCapabilitySettings = advertisedVisionCapability(model);
   }
 
   private applyDiscoveredReasoning(model: DiscoveredModel): void {
@@ -449,6 +457,9 @@ export class ModelProfileModal<TProfile extends ModelProfile> extends Modal {
     }
     if (this.toolCapabilitySettings.probe === undefined) {
       this.applyDiscoveredTools(discovered);
+    }
+    if (this.visionCapabilitySettings.probe === undefined) {
+      this.visionCapabilitySettings = advertisedVisionCapability(discovered);
     }
   }
 
@@ -553,7 +564,7 @@ export class ModelProfileModal<TProfile extends ModelProfile> extends Modal {
         ? {
             ...baseProfile,
             toolsEnabled: this.toolsEnabled,
-            noteMutationAccess: this.toolsEnabled && this.noteMutationAccess,
+            ...(this.imagesEnabled ? {} : { imagesEnabled: false }),
             reasoning: {
               mode: this.reasoningMode,
               ...(this.reasoningEffort ? { effort: this.reasoningEffort } : {}),
@@ -584,7 +595,10 @@ export class ModelProfileModal<TProfile extends ModelProfile> extends Modal {
     return {
       chat: this.options.kind === "chat",
       embeddings: this.options.kind === "embedding",
-      vision: currentProfile?.capabilities?.vision,
+      vision:
+        currentProfile?.capabilities?.vision?.probe !== undefined
+          ? currentProfile.capabilities.vision
+          : this.visionCapabilitySettings,
       tools: currentProfile?.capabilities?.tools,
       toolCalling: currentProfile?.capabilities?.toolCalling?.probe
         ? currentProfile.capabilities.toolCalling
@@ -607,6 +621,7 @@ export class ModelProfileModal<TProfile extends ModelProfile> extends Modal {
 
   private renderToolsControl(containerEl: HTMLElement): void {
     renderModelProfileToolsControl(this.capabilityControlOptions(containerEl));
+    renderModelProfileImagesControl(this.capabilityControlOptions(containerEl));
   }
 
   private capabilityControlOptions(
@@ -621,10 +636,11 @@ export class ModelProfileModal<TProfile extends ModelProfile> extends Modal {
       getCapabilityStatus: this.options.getCapabilityStatus,
       reasoningCapabilities: this.reasoningCapabilities,
       toolCapabilities: this.toolCapabilitySettings,
+      visionCapabilities: this.visionCapabilitySettings,
       reasoningMode: this.reasoningMode,
       reasoningEffort: this.reasoningEffort,
       toolsEnabled: this.toolsEnabled,
-      toolsVerifiedSeen: this.toolsVerifiedSeen,
+      imagesEnabled: this.imagesEnabled,
       agentVerifiedSeen: this.agentVerifiedSeen,
       onCapabilityTest: () => void this.test(),
       onReasoningModeChange: (mode) => {
@@ -636,11 +652,11 @@ export class ModelProfileModal<TProfile extends ModelProfile> extends Modal {
       onToolsEnabledChange: (enabled) => {
         this.toolsEnabled = enabled;
       },
+      onImagesEnabledChange: (enabled) => {
+        this.imagesEnabled = enabled;
+      },
       onAgentVerifiedSeenChange: (verified) => {
         this.agentVerifiedSeen = verified;
-      },
-      onToolsVerifiedSeenChange: (verified) => {
-        this.toolsVerifiedSeen = verified;
       },
       onRequestRerender: () => this.render(),
     };

@@ -1,19 +1,19 @@
 export const settingsProfiles = {
   "settings.status.suspended": "Suspended",
+  "settings.row.more": "More actions for {name}",
+  "settings.row.edit": "Edit {name}",
+  "settings.row.delete": "Delete",
 
-  "settings.profileList.addAction": "Add {title}",
-  "settings.profileList.column.profile": "Profile",
-  "settings.profileList.column.status": "Status",
-  "settings.profileList.column.actions": "Actions",
-  "settings.profileList.editAction": "Edit profile",
   "settings.profileList.tag.agent": "Agent",
   "settings.profileList.tag.tools": "Tools",
+  "settings.profileList.tag.vision": "Vision",
   "settings.profileList.tag.instant": "Instant",
 
-  "settings.capability.status": "{tools} · {agent}",
+  "settings.capability.status": "{tools} · {agent} · {vision}",
   "settings.capability.entry": "{subject}: {phase}",
   "settings.capability.subject.tools": "Tools support",
   "settings.capability.subject.agent": "Agent mode support",
+  "settings.capability.subject.vision": "Vision support",
   "settings.capability.phase.testing": "Testing…",
   "settings.capability.phase.verified": "Verified",
   "settings.capability.phase.advertised": "Reported by provider",
@@ -21,23 +21,26 @@ export const settingsProfiles = {
   "settings.capability.phase.failed": "Failed",
   "settings.capability.phase.notTested": "Not tested",
 
-  "settings.models.heading": "Model profiles",
-  "settings.models.desc":
-    "Configure provider endpoints and the chat or embedding models that use them.",
-  "settings.models.server.title": "Server profiles",
-  "settings.models.server.deleteTooltip": "Delete server profile",
+  "settings.models.heading": "Models",
+  "settings.models.desc": "Provider endpoints and the chat or embedding models that use them.",
+  "settings.models.server.title": "Servers",
+  "settings.models.server.empty": "No servers yet",
+  "settings.models.server.addAction": "Add server",
+  "settings.models.server.status.models": "Models: {count}",
+  "settings.models.server.apiFormat.openai": "OpenAI-compatible",
   "settings.models.server.deleteBlockedTooltip": "Delete dependent model profiles first",
-  "settings.models.server.deleteBlockedNotice": "Delete dependent model profiles first.",
-  "settings.models.chat.title": "Chat model profiles",
-  "settings.models.chat.deleteTooltip": "Delete chat model profile",
+  "settings.models.chat.title": "Chat models",
+  "settings.models.chat.defaultBadge": "Default",
+  "settings.models.chat.addAction": "Add model",
+  "settings.models.chat.testAction": "Test",
+  "settings.models.chat.menuTest": "Test capabilities",
   "settings.models.chat.testingLabel": "Testing capabilities…",
   "settings.models.chat.testingNotice": "Testing capabilities for {profile}.",
-  "settings.models.embedding.title": "Embedding model profiles",
-  "settings.models.embedding.deleteTooltip": "Delete embedding model profile",
+  "settings.models.embedding.title": "Embedding models",
+  "settings.models.embedding.addAction": "Add embedding model",
+  "settings.models.embedding.empty": "No embedding models yet",
   "settings.models.embedding.deleteBlockedTooltip":
     "This embedding model is used by an index profile",
-  "settings.models.embedding.deleteBlockedNotice":
-    "This embedding model is used by an index profile.",
   "settings.models.embedding.defaultBadge": "Default",
   "settings.models.embedding.defaultBadgeTitle": "Default embedding model",
   "settings.models.embedding.defaultAction": "Default model",
@@ -46,6 +49,8 @@ export const settingsProfiles = {
   "settings.prober.capabilityDetectionFailed": "Capability detection failed for {profile}.",
   "settings.prober.toolCapabilityDetectionFailed":
     "Tool capability detection failed for {profile}.",
+  "settings.prober.visionCapabilityDetectionFailed":
+    "Vision capability detection failed for {profile}.",
   "settings.prober.agentCapabilityDetectionFailed":
     "Agent mode capability detection failed for {profile}.",
 
@@ -111,11 +116,25 @@ export const settingsProfiles = {
   "settings.capabilityControls.effort.auto": "Auto",
   "settings.capabilityControls.effort.enableAgentic":
     "Enable agentic mode to choose a reasoning effort.",
-  "settings.capabilityControls.tools.name": "Tools",
+  "settings.capabilityControls.tools.name": "Vault edit tools",
   "settings.capabilityControls.tools.desc":
-    "Let this model call note tools — read, search, and (with edit access) modify vault notes. Index and web research tools in Thinking mode are governed separately.",
+    "Allow this model to create, edit, and delete notes and save downloaded documents to the vault. Reading and searching notes are available independently.",
+  "settings.capabilityControls.images.name": "Images",
+  "settings.capabilityControls.images.desc":
+    "Let this model receive images — attached pictures, pictures found in pages and documents, and rendered PDF pages. Turn off to keep images from being sent to this provider.",
   "settings.capabilityControls.notVerified": "Not verified by the capability test.",
   "settings.capabilityControls.notTested": "Not tested yet.",
+
+  "settings.health.attention": "Needs attention: {count}",
+  "settings.health.ok": "All set",
+  "settings.health.count.servers": "Servers: {count}",
+  "settings.health.count.chat": "Chat models: {count}",
+  "settings.health.count.embedding": "Embedding models: {count}",
+  "settings.health.count.indexes": "Indexes: {count}",
+  "settings.health.lastIndexed": "last indexed {when}",
+  "settings.health.noChatModel": "No chat model",
+  "settings.health.action.test": "Test",
+  "settings.health.action.fix": "Fix",
 };
 
 export type EnSettingsProfilesMessages = Record<keyof typeof settingsProfiles, string>;

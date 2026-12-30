@@ -9,6 +9,7 @@ import {
   toolsVerified,
 } from "@adapters/settings";
 import { createToolCapabilitySettings, withProbeResults } from "@adapters/settings";
+import type { VisionCapabilitySettings } from "@adapters/settings";
 
 describe("capability presentation helpers", () => {
   const profile = () => ({
@@ -17,7 +18,6 @@ describe("capability presentation helpers", () => {
     serverProfileId: "server",
     modelName: "model",
     toolsEnabled: true,
-    noteMutationAccess: true,
     reasoning: { mode: "auto" as const, summary: "off" as const },
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
@@ -120,6 +120,17 @@ describe("capability presentation helpers", () => {
         capabilities: { tools: true, chat: true, embeddings: false, detectionSource: "probe" },
       }),
     ).toEqual(["Agent", "Tools"]);
+    expect(
+      capabilityTags({
+        ...profile(),
+        capabilities: {
+          chat: true,
+          embeddings: false,
+          detectionSource: "probe",
+          vision: { formatDefault: false, probe: true },
+        },
+      }),
+    ).toEqual(["Vision"]);
     expect(formatEffortLabel("minimal")).toBe("Minimal");
   });
 
@@ -144,6 +155,21 @@ describe("capability presentation helpers", () => {
     ).toBe("off");
   });
 
+  it("derives the vision phase from the probe first, then the advertised value", () => {
+    const phase = (vision?: VisionCapabilitySettings) =>
+      deriveCapabilityVerificationState({
+        ...profile(),
+        capabilities: { chat: true, embeddings: false, detectionSource: "probe", vision },
+      }).vision;
+
+    expect([
+      phase({ formatDefault: false, probe: true }),
+      phase({ formatDefault: false, advertised: true, probe: false }),
+      phase({ formatDefault: false, advertised: true }),
+      phase({ formatDefault: false, advertised: false }),
+    ]).toEqual(["verified", "not-verified", "advertised", "not-tested"]);
+  });
+
   it("keeps a completed channel result when the other probe fails", () => {
     const verifiedTools = applyCapabilityVerificationState(
       deriveCapabilityVerificationState({
@@ -161,6 +187,7 @@ describe("capability presentation helpers", () => {
     expect(applyCapabilityVerificationState(verifiedTools, { agent: "failed" })).toEqual({
       tools: "verified",
       agent: "failed",
+      vision: "not-tested",
     });
   });
 

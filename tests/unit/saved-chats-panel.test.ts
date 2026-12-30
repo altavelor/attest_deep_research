@@ -85,6 +85,28 @@ describe("SavedChatsPanel", () => {
     expect(onDeleteChat).toHaveBeenCalledWith("one");
   });
 
+  it("offers Fork on an idle row only and forks without opening the chat", () => {
+    const container = document.createElement("div");
+    const onOpenChat = vi.fn();
+    const onForkChat = vi.fn();
+    renderSavedChatsEmptyState(container, {
+      savedChats: [chat("idle", "Finished"), chat("busy", "Running")],
+      t,
+      onOpenChat,
+      onViewAll: vi.fn(),
+      onForkChat,
+      getChatStatus: (id) => (id === "busy" ? "running" : "completed"),
+    });
+
+    const forks = container.querySelectorAll<HTMLButtonElement>(
+      '[aria-label="chat.savedChats.fork:"]',
+    );
+    expect(forks).toHaveLength(1);
+    forks[0]?.click();
+    expect(onForkChat).toHaveBeenCalledWith("idle");
+    expect(onOpenChat).not.toHaveBeenCalled();
+  });
+
   it("reports no matches after a search and restores an edit cancelled with Escape", () => {
     const container = document.createElement("div");
     const onSearchQueryChange = vi.fn();

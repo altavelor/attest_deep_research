@@ -1,5 +1,5 @@
 import { linkChatWebPageRead } from "@adapters/chat-web";
-import { validatePublicWebUrl, webEvidenceId } from "@application/sources";
+import { citedChatWebEvidenceIds, validatePublicWebUrl, webEvidenceId } from "@application/sources";
 import {
   CHAT_PAGE_READ_CONCURRENCY,
   ChatPageReader,
@@ -23,7 +23,12 @@ import {
   WebSourceHealthTracker,
 } from "@application/web";
 import { createObsidianRequestFetch, obsidianRequestFetch } from "@apps/obsidian/obsidianFetch";
-import { DUCKDUCKGO_DESCRIPTOR, isWebSourceActive } from "@core/web";
+import {
+  DUCKDUCKGO_DESCRIPTOR,
+  isWebSourceActive,
+  MOBILE_PDF_RESPONSE_BYTES,
+  PDF_RESPONSE_BYTES,
+} from "@core/web";
 import { AttestSettings } from "@adapters/settings";
 import { ConcurrencyLimiter } from "@shared";
 
@@ -32,6 +37,8 @@ const foregroundPageFetch = createObsidianRequestFetch(
   15_000,
 );
 const foregroundPageReads = new ConcurrencyLimiter(CHAT_PAGE_READ_CONCURRENCY);
+const desktopPdfReads = new ConcurrencyLimiter(2);
+const mobilePdfReads = new ConcurrencyLimiter(1);
 
 export interface WebSearchFactoryOptions {
   settings: AttestSettings;
@@ -40,6 +47,7 @@ export interface WebSearchFactoryOptions {
   cache?: WebSearchCache;
 
   intentClassifier?: WebQueryIntentClassifier;
+  isMobile?: boolean;
 }
 
 /** Creates the research web-search planner and its page-fetch fallback chain. */
@@ -57,6 +65,7 @@ export function createWebSearchProvider(
     ...runtime,
     fetchSupportsManualRedirects: false,
     pdfParser: new PdfJsTextParser(),
+    pdfReads: options.isMobile ? mobilePdfReads : desktopPdfReads,
   });
   const hubSources = createWebSearchSources(options.settings.webSources, runtime);
   const pool: WebSearchSource[] = [
@@ -84,23 +93,6 @@ export function createWebSearchProvider(
       options.logger.logError(error, { url: `source:${sourceId}` }),
   });
   return planner;
-}
-
-/** Resolves the stored page IDs for web citations, including citations used only by artifacts. */
-export function citedChatWebEvidenceIds(registry: ConversationSourceRegistry): string[] {
-  const ids = new Set<string>();
-  for (const source of registry.sources) {
-    if (source.identity.kind !== "web") continue;
-    for (const revision of source.revisions) {
-      if (!revision.usages.length) continue;
-      for (const { source: chunkSource } of revision.chunks) {
-        if (chunkSource.kind !== "web") continue;
-        const safe = validatePublicWebUrl(chunkSource.url);
-        if (safe.ok) ids.add(webEvidenceId(safe.url));
-      }
-    }
-  }
-  return [...ids];
 }
 
 /**
@@ -131,12 +123,14 @@ export function createChatPageReader(
   logger: PluginDebugLogger,
   pages: ChatWebPages,
   registry: ConversationSourceRegistry,
+  isMobile = false,
 ): ChatPageReader {
   const runtime = { fetch: foregroundPageFetch, logger };
   const primary = new DuckDuckGoSearchProvider({
     ...runtime,
     fetchSupportsManualRedirects: false,
     pdfParser: new PdfJsTextParser(),
+    pdfReads: isMobile ? mobilePdfReads : desktopPdfReads,
   });
   const chain = createPageFetchChain(primary, settings, runtime);
   const citedUrls = new Set(
@@ -156,6 +150,7 @@ export function createChatPageReader(
           evidenceId,
           signal: read.signal,
           cited: citedUrls.has(chatSourceWebKey(safe.url)),
+          maxPdfResponseBytes: isMobile ? MOBILE_PDF_RESPONSE_BYTES : PDF_RESPONSE_BYTES,
         }),
     };
   }, foregroundPageReads);
@@ -167,11 +162,12 @@ export function openChatWebSources(
   logger: PluginDebugLogger,
   pages: ChatWebPages,
   registry: ConversationSourceRegistry,
+  isMobile = false,
 ): { pages: ChatWebPages; limitMb: number; reader: ChatPageReader } {
   return {
     pages,
     limitMb: settings.webIndex.chatLimitMb,
-    reader: createChatPageReader(settings, logger, pages, registry),
+    reader: createChatPageReader(settings, logger, pages, registry, isMobile),
   };
 }
 

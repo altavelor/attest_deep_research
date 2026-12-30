@@ -1,14 +1,14 @@
 import type AttestPlugin from "@apps/obsidian/main";
-import { IndexProfile, formatIndexSize } from "@adapters/indexing";
+import type { IndexProfile } from "@adapters/indexing";
 import { MAX_INDEX_PROFILE_COUNT, getActiveIndexProfile } from "@adapters/settings";
 import { App, Notice, Platform, Setting } from "obsidian";
 import type { Translate } from "@adapters/i18n";
 import { IndexProfileModal } from "./IndexProfileModal";
 import { IndexReportModal } from "./IndexReportModal";
 import { IndexRunModal } from "./IndexRunModal";
-import { resolveIndexProfileColumnStatus, resolveIndexStatusBadge } from "./indexProfileStatus";
 import type { EnrichmentPendingAction, IndexPendingAction } from "./indexProfileStatus";
-import { createIconButton, formatEnrichmentStatus } from "./shared";
+import { indexRowStatus } from "./indexRowStatus";
+import { renderGroupHeader, renderSettingRow } from "./settingRow";
 
 export class IndexProfilesSection {
   private unsubscribeIndexing: (() => void) | null = null;
@@ -33,33 +33,20 @@ export class IndexProfilesSection {
     this.unsubscribeEnrichment = null;
   }
 
-  render(containerEl: HTMLElement): void {
+  render(host: HTMLElement, options?: { heading?: boolean }): void {
+    this.dispose();
     const t = this.t;
-    new Setting(containerEl).setName(t("settings.indexing.heading")).setHeading();
-    const section = containerEl.createDiv({ cls: "attest-settings-profile-section" });
-    const header = section.createDiv({ cls: "attest-settings-profile-section__header" });
-    header.createEl("h3", { text: t("settings.indexProfiles.title") });
-    createIconButton(header, {
-      icon: "plus",
-      label: t("settings.indexProfiles.addAction"),
-      disabled: this.plugin.settings.indexProfiles.length >= MAX_INDEX_PROFILE_COUNT,
-      onClick: () => this.openAddModal(),
+    if (options?.heading !== false)
+      new Setting(host).setName(t("settings.indexing.heading")).setHeading();
+    renderGroupHeader(host, {
+      title: t("settings.indexProfiles.group"),
+      action: {
+        label: t("settings.indexProfiles.add"),
+        disabled: this.plugin.settings.indexProfiles.length >= MAX_INDEX_PROFILE_COUNT,
+        onClick: () => this.openAddModal(),
+      },
     });
-    const table = section.createDiv({
-      cls: "attest-settings-profile-table attest-settings-index-table",
-    });
-    const tableHeader = table.createDiv({
-      cls: "attest-settings-profile-table__header attest-settings-index-table__header",
-      attr: { role: "row" },
-    });
-    for (const title of [
-      t("settings.indexProfiles.column.index"),
-      t("settings.indexProfiles.column.size"),
-      t("settings.indexProfiles.column.status"),
-      t("settings.indexProfiles.column.actions"),
-    ])
-      tableHeader.createSpan({ text: title });
-    const rows = table.createDiv({ cls: "attest-settings-profile-list" });
+    const rows = host.createDiv();
     const renderRows = () => {
       rows.empty();
       this.renderRows(rows);
@@ -69,149 +56,125 @@ export class IndexProfilesSection {
     this.unsubscribeEnrichment = this.plugin.enrichment.subscribeAll(renderRows);
   }
 
-  private renderRows(containerEl: HTMLElement): void {
+  private renderRows(host: HTMLElement): void {
     const t = this.t;
     const busy = this.plugin.indexing.getBusyProfileId();
+    const locale = this.plugin.getTranslator().locale;
+    const nowMs = Date.now();
     for (const profile of this.plugin.settings.indexProfiles) {
-      const indexing = this.plugin.indexing.getState(profile.id);
-      const enrichment = this.plugin.enrichment.getState(profile.id);
-      this.syncPending(profile.id, indexing.status, indexing.activeOperation, enrichment.status);
-      const pendingIndexAction = this.pendingIndexActions.get(profile.id);
-      const pendingEnrichmentAction = this.pendingEnrichmentActions.get(profile.id);
-      const row = containerEl.createDiv({
-        cls: "attest-settings-profile-list__item attest-settings-index-list__item",
+      const id = profile.id;
+      const indexing = this.plugin.indexing.getState(id);
+      const enrichment = this.plugin.enrichment.getState(id);
+      this.syncPending(id, indexing.status, indexing.activeOperation, enrichment.status);
+      const pendingIndexAction = this.pendingIndexActions.get(id);
+      const pendingEnrichmentAction = this.pendingEnrichmentActions.get(id);
+      const pending = this.isPending(id);
+      const busyElsewhere = busy !== undefined && busy !== id;
+      const action = this.primaryAction(profile, {
+        indexing: indexing.status,
+        enriching: enrichment.status === "running",
+        busyElsewhere,
+        pending,
       });
-      const name = row.createDiv({ cls: "attest-settings-profile-list__name" });
-      name.createDiv({ cls: "attest-settings-index-list__title", text: profile.name });
-      const columnStatus = resolveIndexProfileColumnStatus({
+
+      renderSettingRow(host, {
         t,
-        indexing,
-        enrichment,
-        pendingIndexAction,
-        pendingEnrichmentAction,
-      });
-      const paths =
-        profile.mode === "wholeVault" ? profile.excludeGlobs.length : profile.includeFolders.length;
-      name.createDiv({
-        cls: columnStatus
-          ? [
-              "attest-settings-index-list__meta",
-              "attest-settings-index-list__status",
-              columnStatus.kind,
-              columnStatus.animated ? "is-animated" : "",
-            ]
-              .filter(Boolean)
-              .join(" ")
-          : "attest-settings-index-list__meta",
-        text:
-          columnStatus?.label ??
-          t("settings.indexProfiles.meta", {
-            mode:
-              profile.mode === "wholeVault"
-                ? t("settings.indexProfiles.mode.wholeVault")
-                : t("settings.indexProfiles.mode.selected"),
-            paths,
-          }),
-        attr: columnStatus
-          ? { "aria-label": columnStatus.tooltip, "data-tooltip": columnStatus.tooltip }
-          : undefined,
-      });
-      if (enrichment.status !== "idle" && !columnStatus)
-        name.createDiv({
-          cls: "attest-settings-index-list__meta",
-          text: formatEnrichmentStatus(t, enrichment),
-        });
-      row.createDiv({
-        cls: "attest-settings-index-list__size",
-        text: t("settings.indexProfiles.size", {
-          size: formatIndexSize(indexing.indexSizeBytes ?? profile.indexSizeBytes ?? 0),
-          files: indexing.indexedFiles + indexing.skippedFiles || profile.indexedFileCount || 0,
+        id: `index:${id}`,
+        name: profile.name,
+        status: indexRowStatus(t, {
+          profile,
+          indexing,
+          enrichment,
+          pendingIndexAction,
+          pendingEnrichmentAction,
+          locale,
+          nowMs,
         }),
-      });
-      const status = resolveIndexStatusBadge({
-        t,
-        profile,
-        indexing,
-        enrichment,
-        pendingEnrichmentAction,
-      });
-      if (status)
-        row.createSpan({
-          cls: `attest-settings-profile-list__status ${status.kind}`,
-          text: status.label,
-          attr: { title: status.title },
-        });
-      else row.createSpan({ cls: "attest-settings-profile-list__status-placeholder" });
-      this.renderActions(row.createDiv({ cls: "attest-settings-profile-list__actions" }), profile, {
-        busy,
-        indexing,
-        enrichment,
-        pendingIndexAction,
-        pendingEnrichmentAction,
+        control: (setting) =>
+          setting.addButton((button) => {
+            button
+              .setButtonText(action.text)
+              .setTooltip(action.label)
+              .setDisabled(action.disabled)
+              .onClick(action.onClick);
+          }),
+        menu: [
+          {
+            title: t("settings.indexProfiles.menuReport"),
+            icon: "file-text",
+            disabled: pending,
+            onClick: async () => {
+              if (!this.isPending(id)) await this.openReportModal(profile);
+            },
+          },
+          {
+            title: t("settings.row.delete"),
+            icon: "trash",
+            destructive: true,
+            disabled: pending,
+            onClick: async () => {
+              if (!this.isPending(id)) await this.delete(id);
+            },
+          },
+        ],
+        editDisabled: pending,
+        onEdit: () => {
+          if (!this.isPending(id)) this.openEditModal(profile);
+        },
       });
     }
   }
 
-  private renderActions(
-    actions: HTMLElement,
+  private primaryAction(
     profile: IndexProfile,
     state: {
-      busy: string | undefined;
-      indexing: ReturnType<AttestPlugin["indexing"]["getState"]>;
-      enrichment: ReturnType<AttestPlugin["enrichment"]["getState"]>;
-      pendingIndexAction: IndexPendingAction | undefined;
-      pendingEnrichmentAction: EnrichmentPendingAction | undefined;
+      indexing: ReturnType<AttestPlugin["indexing"]["getState"]>["status"];
+      enriching: boolean;
+      busyElsewhere: boolean;
+      pending: boolean;
     },
-  ): void {
+  ): { text: string; label: string; disabled: boolean; onClick: () => void } {
     const t = this.t;
-    const pending = Boolean(state.pendingIndexAction || state.pendingEnrichmentAction);
-    const busyElsewhere = state.busy !== undefined && state.busy !== profile.id;
-    const running = state.indexing.status === "indexing";
-    const paused = state.indexing.status === "paused";
-    if (running || paused)
-      createIconButton(actions, {
-        icon: paused ? "play" : "pause",
-        label: paused
-          ? t("settings.indexProfiles.action.continueIndexing")
-          : t("settings.indexProfiles.action.pauseIndexing"),
-        disabled: busyElsewhere || pending,
-        onClick: () =>
-          paused ? void this.plugin.indexing.resume(profile.id) : this.pause(profile.id),
-      });
-    else if (this.plugin.enrichment.isRunning(profile.id))
-      createIconButton(actions, {
-        icon: "circle-x",
-        label: t("settings.indexProfiles.action.stopMetadata"),
-        disabled: pending,
-        onClick: () => this.stopEnrichment(profile.id),
-      });
-    else
-      createIconButton(actions, {
-        icon: profile.lastIndexedAt ? "history" : "play",
-        label: profile.lastIndexedAt
-          ? t("settings.indexProfiles.action.updateIndex")
-          : t("settings.indexProfiles.action.startIndexing"),
-        disabled: profile.isSuspended === true || busyElsewhere || pending,
-        onClick: () => void this.openRunModal(profile),
-      });
-    createIconButton(actions, {
-      icon: "file-text",
-      label: t("settings.indexProfiles.action.showReport"),
-      disabled: pending,
-      onClick: () => void this.openReportModal(profile),
-    });
-    createIconButton(actions, {
-      icon: "pencil",
-      label: t("settings.indexProfiles.action.edit"),
-      disabled: pending,
-      onClick: () => this.openEditModal(profile),
-    });
-    createIconButton(actions, {
-      icon: "trash",
-      label: t("settings.indexProfiles.action.delete"),
-      disabled: pending,
-      onClick: () => void this.delete(profile.id),
-    });
+    const id = profile.id;
+    if (state.enriching) {
+      const label = t("settings.indexProfiles.action.stopMetadata");
+      return {
+        text: label,
+        label,
+        disabled: state.pending,
+        onClick: () => this.stopEnrichment(id),
+      };
+    }
+
+    const paused = state.indexing === "paused";
+    const busy = state.busyElsewhere || state.pending;
+    if (state.indexing === "indexing" || paused) {
+      return {
+        text: t(paused ? "settings.indexProfiles.continue" : "settings.indexProfiles.pause"),
+        label: t(
+          paused
+            ? "settings.indexProfiles.action.continueIndexing"
+            : "settings.indexProfiles.action.pauseIndexing",
+        ),
+        disabled: busy,
+        onClick: () => (paused ? void this.plugin.indexing.resume(id) : this.pause(id)),
+      };
+    }
+
+    return {
+      text: t(profile.lastIndexedAt ? "settings.indexRun.update" : "settings.indexRun.start"),
+      label: t(
+        profile.lastIndexedAt
+          ? "settings.indexProfiles.action.updateIndex"
+          : "settings.indexProfiles.action.startIndexing",
+      ),
+      disabled: profile.isSuspended === true || busy,
+      onClick: () => void this.openRunModal(profile),
+    };
+  }
+
+  private isPending(id: string): boolean {
+    return this.pendingIndexActions.has(id) || this.pendingEnrichmentActions.has(id);
   }
 
   private syncPending(

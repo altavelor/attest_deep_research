@@ -1,6 +1,7 @@
 import {
   fetchAvailableModels,
   fetchModelContextLength,
+  fetchOllamaVision,
   modelRoleCountMessage,
   verifyEmbeddingCapability,
 } from "@adapters/settings";
@@ -513,5 +514,25 @@ describe("model discovery", () => {
       "http://localhost:11434/api/show",
       expect.objectContaining({ method: "POST" }),
     );
+  });
+
+  it("reads image support from the Ollama capabilities list and stays silent otherwise", async () => {
+    const ask = async (response: Response | Error, baseUrl = "http://localhost:11434/v1") => {
+      const fetchMock = vi.fn().mockImplementation(async () => {
+        if (response instanceof Error) throw response;
+        return response;
+      });
+      const vision = await fetchOllamaVision(server({ baseUrl }), "llava", { fetch: fetchMock });
+      return { vision, requests: fetchMock.mock.calls.length };
+    };
+
+    expect((await ask(jsonResponse({ capabilities: ["completion", "vision"] }))).vision).toBe(true);
+    expect((await ask(jsonResponse({ capabilities: ["completion"] }))).vision).toBe(false);
+    expect((await ask(jsonResponse({ model_info: {} }))).vision).toBeUndefined();
+    expect((await ask(new Error("offline"))).vision).toBeUndefined();
+    expect(await ask(jsonResponse({}), "http://localhost:11434")).toEqual({
+      vision: undefined,
+      requests: 0,
+    });
   });
 });

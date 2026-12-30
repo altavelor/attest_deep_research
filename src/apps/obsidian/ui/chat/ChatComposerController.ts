@@ -1,7 +1,8 @@
-import { setIcon } from "obsidian";
+import { Notice, setIcon } from "obsidian";
 
 import type { ResearchSearchMode } from "@application/use-cases/research";
 import type { SavedChatDeepResearch, SavedChatSettings } from "@core/chat/savedChat";
+import type { ChatAttachment } from "@core/chat/chatAttachment";
 import type { ContextMode } from "@core/diagnostics";
 import { DEFAULT_RESEARCH_PRESET, type ResearchPreset } from "@core/research/deepResearch";
 import type { ResearchMode } from "@core/research";
@@ -15,8 +16,13 @@ import {
   renderChatComposer,
 } from "./ChatComposer";
 import { composerDepth } from "./chatResearchDepthDropdown";
-import { contextWindowStatus } from "./chatViewStatus";
-import type { ContextWindowUsage } from "./contextWindowUsage";
+import {
+  disposeAttachmentThumbnails,
+  renderAttachmentThumbnails,
+  type AttachmentThumbnailOptions,
+} from "./attachments/attachmentThumbnails";
+import { listenForComposerFiles } from "./attachments/composerImageInput";
+import type { RunStatusLine } from "./RunStatusLine";
 
 export interface ChatComposerControllerOptions {
   getSettings: () => SavedChatSettings;
@@ -34,13 +40,21 @@ export interface ChatComposerControllerOptions {
   isLocked?: () => boolean;
   getDraft: () => string;
   onDraftChange: (draft: string) => void;
-  getContextWindowUsage: () => ContextWindowUsage | null;
+  onContextWindowChanged: () => void;
   getSearchUnavailableMessage: () => string | null;
   t: Translate;
   onSubmit: () => void;
   onStop: () => void;
   onOpenContextPicker: () => void;
   onRemoveContextPath: (path: string) => void;
+  getAttachments: () => readonly ChatAttachment[];
+  /** Called with the pictures pasted into the question or dropped on the composer. */
+  onAddImages: (files: readonly File[]) => void;
+  /** Called with the other files dropped on the composer. */
+  onAddFiles: (files: readonly File[]) => void;
+  onRemoveAttachment: (id: string) => void;
+  supportsImages: () => boolean;
+  getThumbnailOptions: () => AttachmentThumbnailOptions;
   onUpdateModel: (model: string) => void;
   onUpdateIndex: (indexProfileId: string) => void;
   onUpdateContextMode: (contextMode: ContextMode) => void;
@@ -54,11 +68,17 @@ export interface ChatComposerControllerOptions {
 /** Owns chat-composer DOM references, rendering, and submit availability. */
 export class ChatComposerController {
   private refs: ChatComposerRefs | null = null;
+  private listeners: AbortController | null = null;
 
   constructor(private readonly options: ChatComposerControllerOptions) {}
 
+  get statusLine(): RunStatusLine | undefined {
+    return this.refs?.statusLine;
+  }
+
   render(containerEl: HTMLElement, sessionId: string): void {
     const draft = this.options.getDraft();
+    this.dispose();
     this.refs = renderChatComposer(containerEl, {
       settings: this.options.getSettings(),
       availableModels: this.options.getAvailableModels(),
@@ -88,9 +108,42 @@ export class ChatComposerController {
       onOpenSubAgents: () => this.options.onOpenSubAgents(),
     });
     this.refs.textareaEl.value = draft;
+    this.listenForFiles(this.refs);
+    this.renderAttachments();
     this.renderAttachedContext();
     this.setFormRunning(this.options.isRunning());
     this.updateSubAgentsButton();
+  }
+
+  renderAttachments(): void {
+    const refs = this.refs;
+    if (!refs) return;
+    renderAttachmentThumbnails(
+      refs.imagesEl,
+      this.isLocked() ? [] : this.options.getAttachments(),
+      { ...this.options.getThumbnailOptions(), onRemove: this.options.onRemoveAttachment },
+    );
+  }
+
+  /** Removes the listeners of the composer and releases its pictures. */
+  dispose(): void {
+    this.listeners?.abort();
+    this.listeners = null;
+    if (this.refs) disposeAttachmentThumbnails(this.refs.formEl);
+  }
+
+  private listenForFiles(refs: ChatComposerRefs): void {
+    this.listeners = new AbortController();
+    listenForComposerFiles({
+      textareaEl: refs.textareaEl,
+      panelEl: refs.panelEl,
+      signal: this.listeners.signal,
+      supportsImages: this.options.supportsImages,
+      isAccepting: () => !refs.textareaEl.disabled,
+      onAddImages: this.options.onAddImages,
+      onAddFiles: this.options.onAddFiles,
+      onFolderRefused: () => new Notice(this.options.t("chat.files.folderRefused")),
+    });
   }
 
   /** Shows the agents button right after the research-mode selector once the chat has runs, or removes it from the DOM. */
@@ -103,8 +156,8 @@ export class ChatComposerController {
       return;
     }
     refs.updateSubAgentCount(this.options.getActiveSubAgentCount());
-    if (buttonEl.nextElementSibling !== refs.contextIndicatorEl) {
-      refs.contextIndicatorEl.before(buttonEl);
+    if (buttonEl.nextElementSibling !== refs.modelRowSpacerEl) {
+      refs.modelRowSpacerEl.before(buttonEl);
     }
   }
 
@@ -183,7 +236,7 @@ export class ChatComposerController {
   }
 
   setProgressStatus(message: string | null): void {
-    this.refs?.progressStatusEl.setText(message ?? "");
+    this.refs?.statusLine.setNotice(message);
   }
 
   setFormRunning(running: boolean): void {
@@ -259,7 +312,7 @@ export class ChatComposerController {
       return;
     }
 
-    this.updateContextWindowIndicator();
+    this.options.onContextWindowChanged();
 
     if (this.options.isRunning()) {
       this.setSubmitButtonAvailability(this.options.t("chat.composer.submit.stop"), false, "stop");
@@ -273,28 +326,6 @@ export class ChatComposerController {
     }
 
     this.setSubmitButtonAvailability(this.options.t("chat.composer.submit.ask"), false, "ask");
-  }
-
-  private updateContextWindowIndicator(): void {
-    const contextIndicatorEl = this.refs?.contextIndicatorEl;
-    if (!contextIndicatorEl) {
-      return;
-    }
-
-    const usage = this.options.getContextWindowUsage();
-    if (!usage) {
-      const unknown = this.options.t("chat.status.contextWindow.unknown");
-      contextIndicatorEl.setCssProps({ "--attest-context-used": "0%" });
-      contextIndicatorEl.setAttr("title", unknown);
-      contextIndicatorEl.setAttr("aria-label", unknown);
-      return;
-    }
-
-    const status = contextWindowStatus(usage.estimatedTokens, usage.limitTokens, this.options.t);
-    contextIndicatorEl.setCssProps({ "--attest-context-used": `${status.usedPercent}%` });
-    contextIndicatorEl.toggleClass("is-warning", status.isWarning);
-    contextIndicatorEl.setAttr("title", status.title);
-    contextIndicatorEl.setAttr("aria-label", status.ariaLabel);
   }
 
   private setSubmitButtonAvailability(

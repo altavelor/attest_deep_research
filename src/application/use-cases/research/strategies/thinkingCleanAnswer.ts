@@ -16,6 +16,7 @@ import type {
 } from "../ThinkingResearchRunner";
 import type { ThinkingRoundHooks } from "../subAgentRoundHooks";
 import { dedupeEvidence } from "./citations";
+import { NO_PICTURES_IN_VIEW } from "./thinkingImages";
 import {
   forcedAnswerEvidenceMessage,
   synthesizeBoundedAnswer,
@@ -43,6 +44,7 @@ export interface CleanAnswerInput {
   reasoning?: ModelRoundRequest["reasoning"];
   signal?: AbortSignal;
   translate?: AnswerTranslate;
+  picturesOutOfView?: boolean;
   onDelta(delta: ModelRoundDelta, round: number): void;
   onRoundClassified(round: number, classification: "intermediate" | "final"): void;
 }
@@ -125,6 +127,9 @@ export async function answerFromCleanContext(
         messages: [
           ...input.messages,
           ...childResults.map((content): ChatMessage => ({ role: "user", content })),
+          ...(input.picturesOutOfView
+            ? [{ role: "user", content: NO_PICTURES_IN_VIEW } satisfies ChatMessage]
+            : []),
           forcedAnswerEvidenceMessage(
             forcedAnswerExcerpts(snapshot, excerptChars, input.pageToolSet),
           ),

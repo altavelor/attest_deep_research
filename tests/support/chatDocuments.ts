@@ -118,6 +118,10 @@ export class ScriptedChatRepository implements ChatRepository {
     return release;
   }
 
+  reserveChatId(): string {
+    return "chat-reserved";
+  }
+
   async commitChatDocument(change: ChatDocumentChange): Promise<ChatDocumentCommit> {
     this.commits.push(change);
     const gate = this.gate;

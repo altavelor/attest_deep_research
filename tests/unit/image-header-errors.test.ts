@@ -1,5 +1,6 @@
 import { hasDecodableDimensions, readImageDimensions } from "@core/media";
 import type { EligibleImageFormat } from "@core/media";
+import { webpLossyBytes } from "../support/imageBytes";
 
 function png(width: number, height: number): Uint8Array {
   const data = new Uint8Array(24);
@@ -151,6 +152,8 @@ describe("readImageDimensions rejects malformed headers", () => {
     expect(readImageDimensions(gif(0, 48), "gif")).toBeUndefined();
     expect(readImageDimensions(jpegSegments([jpegFrame(0xc0, 0, 100)]), "jpeg")).toBeUndefined();
     expect(readImageDimensions(avif(ispeBox(0, 100)), "avif")).toBeUndefined();
+    expect(readImageDimensions(webpLossyBytes(0x4000, 16), "webp")).toBeUndefined();
+    expect(readImageDimensions(webpLossyBytes(16, 0x4000), "webp")).toBeUndefined();
   });
 
   it("stops at JPEG entropy-coded data and invalid segment lengths", () => {
@@ -200,6 +203,12 @@ describe("readImageDimensions rejects malformed headers", () => {
     ]);
 
     expect(readImageDimensions(avif(nested), "avif")).toEqual({ width: 640, height: 480 });
+
+    const decoy = box("meta", [
+      ...new Array(4).fill(0),
+      ...box("iprp", box("ipco", [...ispeBox(16, 16), ...ispeBox(16384, 16384)])),
+    ]);
+    expect(readImageDimensions(avif(decoy), "avif")).toEqual({ width: 16384, height: 16384 });
   });
 
   it("stops scanning an ISOBMFF box whose declared size overflows the file", () => {

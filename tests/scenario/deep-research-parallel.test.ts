@@ -3,21 +3,29 @@ import type { ResearchServiceOptions } from "@application/use-cases/research";
 import type { SubAgentSessionManagerContext } from "@application/ports/subAgent";
 import { ResearchScopeRouter } from "@application/use-cases/research/deep-research";
 import type { SavedChatSettings } from "@core/chat/savedChat";
+import {
+  createConversationSourceRegistry,
+  registerConversationEvidence,
+} from "@core/chat/sourceRegistry";
 import { researchBranch, researchPlan } from "../support/deepResearch";
 import { collectAsync, eventually, settle } from "../support/async";
+import { chatInput } from "../support/chatDocuments";
 import { realSubAgentChat, startResearchTurn } from "../support/chatSubAgentWiring";
 import {
   BranchModelRounds,
   CitingReportModel,
+  collectedResearch,
   MemoryResearchState,
   deepResearchService,
   gatheringResearch,
+  researchTurn,
   tidesNoteTools,
 } from "../support/deepResearch";
 import { markdownSource, retrieved } from "../support/factories";
 import { MemoryFileSystem } from "../support/memoryFileSystem";
 import { FakeRetriever } from "../support/researchFakes";
 import {
+  DEEP_RESEARCH_SCHEMA,
   splitBranchTask,
   validateResearchSection,
   type ResearchState,
@@ -223,6 +231,102 @@ describe("deep research branches as child sessions", () => {
         ?.sessionId,
     ).toBe(earlier);
     expect(await second.request.subAgentParent!.listSessions!()).toHaveLength(2);
+  });
+
+  it("builds a report in a fork when a copied branch references a missing child session", async () => {
+    const { manager, repository, research } = realSubAgentChat(new MemoryFileSystem());
+    const state = {
+      ...gatheringResearch(researchPlan([researchBranch(1), researchBranch(2)], "balanced")),
+      sessionByBranch: { "branch-1": "prior-child-session" },
+    };
+    const source = await repository.saveChat(
+      chatInput({
+        chatSettings: SETTINGS,
+        researchSection: { schema: DEEP_RESEARCH_SCHEMA, active: state, history: [] },
+      }),
+    );
+    const fork = await manager.forkChat({ chatId: source.id }, "Fork");
+    if (!fork.ok) throw fork;
+    const stored = (await repository.loadChat(fork.chatId))!;
+    const session = manager.adoptChat(stored, SETTINGS);
+    const copied =
+      stored.deepResearch?.status === "ready" ? stored.deepResearch.section.active! : null;
+    expect(copied?.sessionByBranch).toEqual(state.sessionByBranch);
+
+    const { request, index } = await startResearchTurn(
+      { manager, repository, research },
+      session.sessionId,
+      state.researchId,
+    );
+    const run = researchRun(request, copied!, new BranchModelRounds());
+    await run.events;
+    research.end(index);
+    await settle();
+    const final = run.port.commits.at(-1)!;
+    expect(final.report?.completedBranches).toHaveLength(2);
+    expect(final.sessionByBranch["branch-1"]).toBeTruthy();
+    expect(final.sessionByBranch["branch-1"]).not.toBe("prior-child-session");
+  });
+
+  it("writes a full report from copied findings whose stored run reference has no child", async () => {
+    const { manager, repository, research } = realSubAgentChat(new MemoryFileSystem());
+    const at = "2026-05-15T00:00:00.000Z";
+    const chunk = retrieved("tides", markdownSource("Notes/tides.md"), "The moon causes tides.");
+    const { registry, revisionIdByEvidenceId } = registerConversationEvidence(
+      createConversationSourceRegistry(),
+      [chunk],
+      at,
+    );
+    const citation = revisionIdByEvidenceId.get("tides")!;
+    const collected = collectedResearch("balanced");
+    const runRef = { sessionId: "prior-child-session", runId: "prior-run", resultRevision: 1 };
+    const state: ResearchState = {
+      ...collected,
+      phase: "gathering",
+      sessionByBranch: { "branch-1": runRef.sessionId },
+      executions: collected.executions.map((execution) => ({
+        ...execution,
+        path: "sub-agent",
+        runRef,
+        finding: {
+          text: `The moon causes tides [${citation}].`,
+          citationTokens: [citation],
+          partial: false,
+        },
+      })),
+    };
+    const source = await repository.saveChat(
+      chatInput({
+        chatSettings: SETTINGS,
+        sourceRegistry: registry,
+        researchSection: { schema: DEEP_RESEARCH_SCHEMA, active: state, history: [] },
+      }),
+    );
+    const fork = await manager.forkChat({ chatId: source.id }, "Fork");
+    if (!fork.ok) throw fork;
+    const stored = (await repository.loadChat(fork.chatId))!;
+    const copied =
+      stored.deepResearch?.status === "ready" ? stored.deepResearch.section.active! : null;
+    expect(copied?.executions[0]?.runRef).toEqual(runRef);
+    expect(stored.subAgents).toBeUndefined();
+
+    const session = manager.adoptChat(stored, SETTINGS);
+    await manager.start(
+      session.sessionId,
+      researchTurn("Write a report", {
+        type: "report",
+        researchId: state.researchId,
+      }),
+    );
+    await settle();
+    const run = researchRun(research.requests[0]!, copied!, new BranchModelRounds());
+    await run.events;
+    research.end(0);
+    await settle();
+
+    const report = run.port.commits.at(-1)?.report;
+    expect(report?.completedBranches).toHaveLength(1);
+    expect(report?.markdown).toContain(`Fact [${citation}].`);
   });
 
   it("stops the children of both branch scopes on a user stop", async () => {

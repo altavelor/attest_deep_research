@@ -3,49 +3,20 @@ import { Setting, setIcon } from "obsidian";
 import { EnrichmentProfileState, IndexingState } from "@adapters/indexing";
 import type { Translate } from "@adapters/i18n";
 
-export interface ProfileStatus {
-  kind: "is-default" | "is-suspended";
-  label: string;
-  title: string;
-}
-
 export function renderCategoryHeading(
   containerEl: HTMLElement,
   name: string,
   description?: string,
+  id?: string,
 ): void {
   const setting = new Setting(containerEl).setName(name).setHeading();
+  if (id !== undefined) setting.settingEl.dataset.attestRow = id;
 
   if (description) {
     setting.setDesc(description);
   }
 
   setting.settingEl.addClass("attest-settings__category-heading");
-}
-
-export function renderSubcategoryHeading(containerEl: HTMLElement, name: string): void {
-  new Setting(containerEl)
-    .setName(name)
-    .setHeading()
-    .settingEl.addClass("attest-settings__subcategory-heading");
-}
-
-export function statusForProfile(
-  t: Translate,
-  profile: {
-    isSuspended?: boolean;
-    suspendedReason?: string;
-  },
-): ProfileStatus | null {
-  if (profile.isSuspended) {
-    return {
-      kind: "is-suspended",
-      label: t("settings.status.suspended"),
-      title: profile.suspendedReason ?? t("settings.status.suspended"),
-    };
-  }
-
-  return null;
 }
 
 export function formatIndexRowProgress(t: Translate, state: IndexingState): string {
@@ -141,6 +112,15 @@ export function renderModalActions(
     );
 }
 
+export function optionalNumber(value: string): number | undefined {
+  if (!value.trim()) {
+    return undefined;
+  }
+
+  const parsed = Number.parseFloat(value.replace(",", "."));
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
 export function createIconButton(
   containerEl: HTMLElement,
   options: {
@@ -168,13 +148,4 @@ export function createIconButton(
     button.addEventListener("click", () => options.onClick());
   }
   return button;
-}
-
-export function optionalNumber(value: string): number | undefined {
-  if (!value.trim()) {
-    return undefined;
-  }
-
-  const parsed = Number.parseFloat(value.replace(",", "."));
-  return Number.isFinite(parsed) ? parsed : undefined;
 }

@@ -3,7 +3,6 @@ import { Setting } from "obsidian";
 import { LOCALE_NATIVE_NAMES, SUPPORTED_LOCALES, isLocalePreference } from "@core/i18n";
 import type { LocalePreference } from "@core/i18n";
 import type { Translate } from "@adapters/i18n";
-import { renderCategoryHeading } from "./shared";
 
 export interface LanguageSettingsSectionOptions {
   t: Translate;
@@ -25,7 +24,6 @@ export class LanguageSettingsSection {
 
   render(containerEl: HTMLElement): void {
     const { t } = this.options;
-    renderCategoryHeading(containerEl, t("settings.language.heading"));
     new Setting(containerEl)
       .setName(t("settings.language.name"))
       .setDesc(t("settings.language.desc"))

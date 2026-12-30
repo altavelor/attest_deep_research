@@ -9,6 +9,8 @@ import {
 } from "@core/agent";
 import {
   DOWNLOAD_DOCUMENT_TOOL,
+  FETCH_IMAGES_TOOL,
+  SAVE_VAULT_IMAGE_TOOL,
   FIND_IN_PAGES_TOOL,
   READ_INDEX_CHUNK_TOOL,
   READ_INDEX_SECTION_TOOL,
@@ -142,6 +144,7 @@ export function uncachedTool(name: string): boolean {
   return (
     mutationTool(name) ||
     pageStateTool(name) ||
+    name === FETCH_IMAGES_TOOL ||
     name === WEB_PAGE_LINKS_TOOL ||
     name === SUB_AGENT_RESULT_TOOL ||
     name === SUB_AGENT_WAIT_TOOL
@@ -149,7 +152,12 @@ export function uncachedTool(name: string): boolean {
 }
 
 export function mutationTool(name: string): boolean {
-  return name === "create_note" || name === "update_note" || name === "delete_note";
+  return (
+    name === "create_note" ||
+    name === "update_note" ||
+    name === "delete_note" ||
+    name === SAVE_VAULT_IMAGE_TOOL
+  );
 }
 
 export function stableJson(value: Record<string, unknown>): string {

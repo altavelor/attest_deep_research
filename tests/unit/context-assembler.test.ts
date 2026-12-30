@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { MarkdownExtractor } from "@adapters/extractors";
+import { FileAttachedFileStore } from "@adapters/filesystem/FileAttachedFileStore";
+import { AttachedFilesContextProvider } from "@adapters/obsidian/AttachedFilesContextProvider";
+import { MemoryFileSystem } from "../support/memoryFileSystem";
 import { PdfExtractor, PdfPageTextParser } from "@adapters/extractors";
 import { PdfTextCache } from "@adapters/extractors";
 import { ContextAssembler } from "@application/use-cases/chat";
@@ -385,6 +388,41 @@ describe("ContextAssembler", () => {
 
     expect(parseCalls).toBe(1);
     expect(second.explicitEvidence[0].text).toBe("Explicit PDF answer.");
+  });
+});
+
+describe("ContextAssembler with files from disk", () => {
+  it("reads a stored Markdown and PDF file through the unscoped extractors of the chat", async () => {
+    const store = new FileAttachedFileStore({ fileSystem: new MemoryFileSystem() });
+    const owner = { kind: "chat" as const, id: "chat-1" };
+    await store.save(owner, "note", "Plan.md", new TextEncoder().encode("# Plan\n\nDisk note."));
+    await store.save(owner, "scan", "Spec.pdf", new Uint8Array([1, 2, 3]));
+    const parser: PdfPageTextParser = {
+      async *parsePages() {
+        yield { pageNumber: 1, text: "Disk PDF answer." };
+      },
+    };
+    const assembler = new ContextAssembler({
+      extractors: [new MarkdownExtractor(), new PdfExtractor({ parser })],
+      generateId: stableId,
+      files: new AttachedFilesContextProvider({
+        vault: { listPaths: async () => [], readFile: async () => "" },
+        store,
+        getOwner: () => owner,
+      }),
+    });
+
+    const result = await assembler.assemble({
+      question: "What do the files say?",
+      contextMode: "include",
+      contextPaths: ["attest-file:note/Plan.md", "attest-file:scan/Spec.pdf"],
+      evidenceLimit: 4,
+    });
+
+    expect(result.explicitEvidence.map((chunk) => chunk.source)).toMatchObject([
+      { kind: "markdown", path: "attest-file:note/Plan.md", title: "Plan.md" },
+      { kind: "pdf", path: "attest-file:scan/Spec.pdf" },
+    ]);
   });
 });
 

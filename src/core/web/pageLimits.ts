@@ -3,6 +3,8 @@ import type { PageToolSet } from "@core/agent/tool";
 export const MAX_STORED_PAGE_CHARS = 4_000_000;
 export const MOBILE_STORED_PAGE_CHARS = 1_000_000;
 export const STORED_PAGE_TTL_MS = 86_400_000;
+export const PDF_RESPONSE_BYTES = 32 * 1024 * 1024;
+export const MOBILE_PDF_RESPONSE_BYTES = 16 * 1024 * 1024;
 
 export const PAGE_INLINE_CHARS = 24_000;
 export const MAX_FETCH_TASK_CHARS = 300;

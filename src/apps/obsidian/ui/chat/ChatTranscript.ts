@@ -1,20 +1,16 @@
+import { attachedDisplayPath, isAttachedFilePath } from "@core/chat/attachedFile";
 import { App, Component, setIcon } from "obsidian";
 
 import { ResearchAnswer } from "@core/answer";
-import {
-  ChainItem,
-  ChatDisplayMessage,
-  messageMarkdownContent,
-  shouldShowAnswerNoteActions,
-} from "@core/conversation";
+import { ChainItem, ChatDisplayMessage } from "@core/conversation";
 import type { DocumentImageResolver } from "@application/ports";
 import { RetrievedChunk } from "@core/model";
 import type { Translate } from "@adapters/i18n";
 import { DEFAULT_LOCALE } from "@core/i18n";
 import type { LocaleCode } from "@core/i18n";
 import type { TextDirection } from "@core/i18n";
-import { copyToClipboard } from "@apps/obsidian/ui/shared/clipboard";
 import {
+  type AssistantPatchOptions,
   patchAssistantMessageContent,
   renderAssistantMessageContent,
 } from "./assistantMessageRenderer";
@@ -25,8 +21,11 @@ import {
 } from "./citations/CitationPopover";
 import { citationEvidence } from "./citations/citationEvidence";
 import { messageDisplayContent } from "./conversationFormatting";
-import { disposeAnswerArtifacts } from "./artifacts";
+import { renderMessageActions } from "./messageActions";
+import { renderMessageTotals } from "./messageTotals";
+import { disposeAnswerArtifacts, type StoredChatImages } from "./artifacts";
 import { disposeWorkflowNodes } from "./workflowRenderer";
+import type { WorkflowUiStore } from "./workflow/index";
 import { renderSubAgentTimelineItem, subAgentEventOptions } from "./subAgentEvents";
 import { applyScrollAnchor, captureScrollAnchor } from "./transcriptScroll";
 import { buildChatTimeline } from "@core/chat/subAgentTimeline";
@@ -36,8 +35,11 @@ import type { SubAgentDispatchEntry, SubAgentNoticeEntry } from "@core/research"
 import type { ResearchCardContext } from "./deep-research/researchPlanCard";
 import { disposePlanObservers } from "./deep-research/researchPlanObservers";
 import { disposePlanEditors } from "./deep-research/researchPlanEditor";
-import { isIntermediateResearchMessage } from "./deep-research/researchMessageActions";
 import type { ClarificationCardContext } from "./clarificationCard";
+import {
+  disposeAttachmentThumbnails,
+  renderAttachmentThumbnails,
+} from "./attachments/attachmentThumbnails";
 
 export interface ChatTranscriptOptions {
   app: App;
@@ -61,26 +63,44 @@ export interface ChatTranscriptOptions {
   onHighlightCitation: (key: string, highlighted: boolean) => void;
   onSaveAnswerToNewNote: (answer: ResearchAnswer) => void;
   onAppendAnswerToActiveNote: (answer: ResearchAnswer) => void;
+  forkAction?: () => void;
+  forkOrigin?: { beforeSequence: number; render: (containerEl: HTMLElement) => void };
+  rollbackAction?: { disabledReason: string | null; onRollback: () => void };
 
   documentImages?: DocumentImageResolver;
+  chatImages?: StoredChatImages;
   subAgentDispatches?: readonly SubAgentDispatchEntry[];
   subAgentNotices?: readonly SubAgentNoticeEntry[];
   onOpenSubAgentSession?: (sessionId: string) => void;
+  workflowUiStore?: WorkflowUiStore;
+  foldFinishedRuns?: boolean;
+  requestRender?: () => void;
   research?: ResearchCardContext;
   clarification?: ClarificationCardContext;
+  answerReveal?: (message: ChatDisplayMessage) => { text: string; fadeOffset: number } | undefined;
 }
 
 export function renderChatTranscript(
   transcriptEl: HTMLElement,
   options: ChatTranscriptOptions,
 ): void {
+  try {
+    renderTranscriptContent(transcriptEl, options);
+  } finally {
+    options.workflowUiStore?.clearToggled();
+  }
+}
+
+function renderTranscriptContent(transcriptEl: HTMLElement, options: ChatTranscriptOptions): void {
   disposeChatTranscript(transcriptEl);
   const scroll = captureScrollAnchor(transcriptEl);
+  if (options.workflowUiStore?.toggledScope() !== undefined) scroll.stickToBottom = false;
   transcriptEl.empty();
   const visibleMessages = options.messages
     .map((message, index) => ({ message, index }))
     .filter(({ message }) => message.kind !== "compact-summary");
   if (visibleMessages.length === 0) {
+    options.forkOrigin?.render(transcriptEl);
     options.renderEmptyState(transcriptEl);
     return;
   }
@@ -94,7 +114,12 @@ export function renderChatTranscript(
   });
   const events = subAgentEventOptions(options.t, options.onOpenSubAgentSession);
   const notices = options.subAgentNotices ?? [];
+  let forkOrigin = options.forkOrigin;
   for (const item of timeline) {
+    if (forkOrigin && item.sequence >= forkOrigin.beforeSequence) {
+      forkOrigin.render(transcriptEl);
+      forkOrigin = undefined;
+    }
     if (item.kind === "message") {
       renderMessage(transcriptEl, item.message, indexes.get(item.message)!, options);
     } else if (item.kind === "agent-dispatch") {
@@ -103,6 +128,7 @@ export function renderChatTranscript(
       renderSubAgentTimelineItem(transcriptEl, item, events);
     }
   }
+  forkOrigin?.render(transcriptEl);
   applyScrollAnchor(transcriptEl, scroll);
 }
 
@@ -125,39 +151,11 @@ function renderMessage(
   } else if (message.role === "assistant") {
     renderAssistantMessageContent(contentEl, message, options);
   } else {
-    renderUserMessageContent(contentEl, message, options.t);
+    renderUserMessageContent(contentEl, message, options);
   }
   renderMessageActions(messageEl, message, index, options);
   renderMessageCitationBlocks(messageEl, message, options);
-  renderMessageUsage(messageEl, message, options);
-}
-
-/**
- * Renders the tokens an answer used as a faint line at the end of its message, replacing an
- * earlier one; stored counts that are not non-negative integers are not shown.
- */
-function renderMessageUsage(
-  messageEl: HTMLElement,
-  message: ChatDisplayMessage,
-  options: ChatTranscriptOptions,
-): void {
-  messageEl.querySelector(".attest-chat__message-usage")?.remove();
-  const usage: unknown = message.role === "assistant" ? message.usage : undefined;
-  if (typeof usage !== "object" || usage === null) return;
-  const { inputTokens, outputTokens } = usage as Record<string, unknown>;
-  if (!isTokenCount(inputTokens) || !isTokenCount(outputTokens)) return;
-  const format = new Intl.NumberFormat(options.locale);
-  messageEl.createDiv({
-    cls: "attest-chat__message-usage",
-    text: options.t("chat.message.tokens", {
-      input: format.format(inputTokens),
-      output: format.format(outputTokens),
-    }),
-  });
-}
-
-function isTokenCount(value: unknown): value is number {
-  return Number.isSafeInteger(value) && (value as number) >= 0;
+  renderMessageTotals(messageEl, message, options);
 }
 
 function renderMessageHeader(
@@ -205,8 +203,9 @@ function renderMessageCitationBlocks(
 function renderUserMessageContent(
   containerEl: HTMLElement,
   message: ChatDisplayMessage,
-  t: Translate,
+  options: ChatTranscriptOptions,
 ): void {
+  const { t } = options;
   const contextPaths = message.contextPaths ?? [];
   if (contextPaths.length > 0) {
     const contextEl = containerEl.createDiv({
@@ -216,14 +215,14 @@ function renderUserMessageContent(
     for (const path of contextPaths) {
       const itemEl = contextEl.createDiv({
         cls: "attest-chat__message-context-item",
-        attr: { role: "listitem", title: path },
+        attr: { role: "listitem", title: attachedDisplayPath(path) },
       });
       setIcon(
         itemEl.createSpan({
           cls: "attest-chat__message-context-icon",
           attr: { "aria-hidden": "true" },
         }),
-        path.endsWith("/") ? "folder" : "file-text",
+        path.endsWith("/") ? "folder" : isAttachedFilePath(path) ? "monitor" : "file-text",
       );
       itemEl.createSpan({
         cls: "attest-chat__message-context-name",
@@ -235,6 +234,9 @@ function renderUserMessageContent(
     cls: "attest-chat__message-text",
     text: userMessageText(message, t),
   });
+  if (message.attachments?.length) {
+    renderAttachmentThumbnails(containerEl.createDiv(), message.attachments, options);
+  }
 }
 
 function userMessageText(message: ChatDisplayMessage, t: Translate): string {
@@ -248,94 +250,10 @@ function attachmentDisplayName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 }
 
-/**
- * Renders the per-message actions: editing and copying for a question, and copying, note actions,
- * and the diagnostic report for an answer. An answer that follows a workflow timeline carries them
- * at the top of its final answer block; every other message carries them in its header row.
- */
-function renderMessageActions(
-  messageEl: HTMLElement,
-  message: ChatDisplayMessage,
-  index: number,
-  options: ChatTranscriptOptions,
-): void {
-  messageEl.querySelector(".attest-chat__message-actions")?.remove();
-  if (isIntermediateResearchMessage(message, options.research)) return;
-  const answerHeader = messageEl.querySelector<HTMLElement>(".attest-chat__answer-header");
-  const host =
-    answerHeader?.parentElement ??
-    messageEl.querySelector<HTMLElement>(".attest-chat__message-header");
-  if (!host) return;
-  let actions: HTMLElement | null = null;
-  const ensureActions = (): HTMLElement => {
-    if (actions) return actions;
-    actions = host.createDiv({ cls: "attest-chat__message-actions" });
-    answerHeader?.after(actions);
-    return actions;
-  };
-  const createCopyButton = (): void => {
-    createMessageIconButton(
-      ensureActions(),
-      "copy",
-      options.t("chat.message.copy"),
-      "attest-chat__message-copy",
-      () => {
-        void copyToClipboard(messageDisplayContent(message), options.t);
-      },
-    );
-  };
-  if (message.role === "user") {
-    createMessageIconButton(
-      ensureActions(),
-      "pencil",
-      options.t("chat.message.edit"),
-      "attest-chat__message-edit",
-      () => options.onEditQuestion(index),
-    );
-    createCopyButton();
-  } else if (messageMarkdownContent(message).trim().length > 0) {
-    createCopyButton();
-  }
-  if (message.role === "assistant" && shouldShowAnswerNoteActions(message)) {
-    createMessageIconButton(
-      ensureActions(),
-      "file-plus-2",
-      options.t("chat.answer.saveToNewNote"),
-      "attest-chat__message-save-answer",
-      () => options.onSaveAnswerToNewNote(message.answer!),
-    );
-    createMessageIconButton(
-      ensureActions(),
-      "file-input",
-      options.t("chat.answer.appendToActiveNote"),
-      "attest-chat__message-append-answer",
-      () => options.onAppendAnswerToActiveNote(message.answer!),
-    );
-  }
-}
-
-function createMessageIconButton(
-  containerEl: HTMLElement,
-  icon: string,
-  label: string,
-  className: string,
-  onClick: () => void,
-): HTMLButtonElement {
-  const button = containerEl.createEl("button", {
-    cls: className,
-    attr: { type: "button", "aria-label": label, title: label },
-  });
-  setIcon(button, icon);
-  button.addEventListener("click", (event) => {
-    event.stopPropagation();
-    onClick();
-  });
-  return button;
-}
-
 export function patchActiveAssistantMessage(
   transcriptEl: HTMLElement,
   options: ChatTranscriptOptions,
+  patch: AssistantPatchOptions = {},
 ): boolean {
   const scroll = captureScrollAnchor(transcriptEl);
   const index = lastVisibleMessageIndex(options.messages);
@@ -344,10 +262,10 @@ export function patchActiveAssistantMessage(
   const messageElements = transcriptEl.querySelectorAll<HTMLElement>(".attest-chat__message");
   const messageEl = messageElements.item(messageElements.length - 1);
   if (!messageEl?.classList.contains("attest-chat__message--assistant")) return false;
-  if (!patchAssistantMessageContent(messageEl, message, options)) return false;
+  if (!patchAssistantMessageContent(messageEl, message, options, patch)) return false;
   renderMessageActions(messageEl, message, index, options);
   renderMessageCitationBlocks(messageEl, message, options);
-  renderMessageUsage(messageEl, message, options);
+  renderMessageTotals(messageEl, message, options);
   applyScrollAnchor(transcriptEl, scroll);
   return true;
 }
@@ -363,6 +281,7 @@ function lastVisibleMessageIndex(messages: ChatDisplayMessage[]): number {
 export function disposeChatTranscript(transcriptEl: HTMLElement): void {
   disposeWorkflowNodes(transcriptEl);
   disposeAnswerArtifacts(transcriptEl);
+  disposeAttachmentThumbnails(transcriptEl);
   disposePlanObservers(transcriptEl);
   disposePlanEditors(transcriptEl);
 }

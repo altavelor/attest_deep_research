@@ -38,6 +38,7 @@ import {
   type PageReadingDiagnostic,
 } from "./loadedPageQuotes";
 import { webPageCancelledFailure } from "./loadRegisteredWebPage";
+import { pdfFetchOptions, type PdfFetchPolicy } from "./pdfFetchOptions";
 import type { PageQuestionReader } from "./PageQuestionReader";
 import { fittedOutline } from "./pageViews";
 import { registerRequestedPage } from "./registeredPage";
@@ -108,7 +109,12 @@ function parseLoadWebPagesInput(
 }
 
 /** Opens the time one call may wait, which also ends when the run is cancelled. */
-function openLoadWindow(run: AbortSignal, pages: number, maxPageChars: number) {
+function openLoadWindow(
+  run: AbortSignal,
+  pages: number,
+  maxPageChars: number,
+  pdfFetch: PdfFetchPolicy | undefined,
+) {
   const deadline = new AbortController();
   const timer = scheduleTimeout(() => deadline.abort(), PAGE_LOAD_TIMEOUT_MS);
   const linked = linkAbortSignals(deadline.signal, run);
@@ -118,6 +124,7 @@ function openLoadWindow(run: AbortSignal, pages: number, maxPageChars: number) {
       ...(pages > 1 ? BATCH_FETCH_TIMING : LONE_PAGE_TIMING),
       maxContentChars: maxPageChars,
       maxResponseBytes: responseBytesForBatch(pages, true),
+      ...pdfFetchOptions(pdfFetch),
     },
     signal: linked.signal,
     deadline: deadline.signal,
@@ -269,6 +276,7 @@ export const LoadWebPagesTool = defineTool<LoadWebPagesDeps, LoadWebPagesInput, 
         context.signal,
         requested,
         deps.webPages.maxPageChars,
+        deps.pdfFetch,
       );
       const maxExtracts = extractsPerPage(requested);
       const load = (resultId: string, url?: string): Promise<PageOutcome> =>

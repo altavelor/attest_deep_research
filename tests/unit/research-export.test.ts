@@ -82,12 +82,17 @@ describe("research export", () => {
           { ...webSource("https://example.org/?q=`x%%%20"), title: "``<iframe></iframe>` %%" },
           "d",
         ),
+        retrieved(
+          "disk-chunk",
+          { ...markdownSource("attest-file:one/Disk.md"), title: "Disk.md" },
+          "e",
+        ),
       ],
       "2026-03-04T00:00:00.000Z",
     );
     const id = (chunk: string) => registered.revisionIdByEvidenceId.get(chunk)!;
     const sources = new Map(
-      ["note-chunk", "web-chunk", "bad-chunk", "code-chunk"].map((chunk) => [
+      ["note-chunk", "web-chunk", "bad-chunk", "code-chunk", "disk-chunk"].map((chunk) => [
         id(chunk),
         registered.registry.sources
           .flatMap((source) => source.revisions)
@@ -96,7 +101,7 @@ describe("research export", () => {
     );
     const text = serializeResearchExport({
       report: finishedReport(
-        `A [${id("note-chunk")}] B [${id("web-chunk")}] C [${id("bad-chunk")}] D [unknown-token-1] E [${id("code-chunk")}]`,
+        `A [${id("note-chunk")}] B [${id("web-chunk")}] C [${id("bad-chunk")}] D [unknown-token-1] E [${id("code-chunk")}] F [${id("disk-chunk")}]`,
       ),
       chatId: 'chat"\n---\nevil: 1',
       researchId: "research-1",
@@ -116,6 +121,7 @@ describe("research export", () => {
     expect(text).toContain("A [[Notes/tides.md|Tides x]] B");
     expect(text).toContain("B [Site \\]\\(x)](https://example.org/a%20b%28c%29) C");
     expect(text).toContain("C Bad D [unknown-token-1]");
+    expect(text).toContain("F Disk.md\n");
     expect(text).toContain(
       "E [&#96;&#96;&lt;iframe>&lt;/iframe>&#96; &#37;&#37;](https://example.org/?q=%60x%25%25%20)",
     );

@@ -12,6 +12,7 @@ import {
 import { createTranslator } from "@adapters/i18n";
 import { isIntermediateResearchMessage } from "@apps/obsidian/ui/chat/deep-research/researchMessageActions";
 import { installObsidianDomHelpers, resetDom } from "../support/domHarness";
+import { takeNotices } from "../support/obsidian";
 import { pendingResearch } from "../support/deepResearch";
 import { planReviewControls } from "../support/researchCards";
 
@@ -42,6 +43,81 @@ function options(overrides: Partial<ChatTranscriptOptions> = {}): ChatTranscript
 describe("ChatTranscript", () => {
   beforeEach(() => installObsidianDomHelpers());
   afterEach(() => resetDom());
+
+  it("puts Fork after a separator on the last conversation message only", () => {
+    const createdAt = "2026-01-01T00:00:00.000Z";
+    const transcript = document.createElement("div");
+    const forkAction = vi.fn();
+    const messages: ChatTranscriptOptions["messages"] = [
+      { role: "user", content: "Question", createdAt },
+      { role: "assistant", content: "Answer", createdAt },
+      { role: "assistant", content: "Stopped", createdAt, kind: "notice" },
+    ];
+    const forks = () => transcript.querySelectorAll(".attest-chat__message-fork");
+    const separators = () => transcript.querySelectorAll(".attest-chat__message-actions-separator");
+
+    renderChatTranscript(transcript, options({ messages, forkAction }));
+    expect(forks()).toHaveLength(1);
+    expect(forks()[0]?.closest(".attest-chat__message")?.textContent).toContain("Answer");
+    expect(forks()[0]?.previousElementSibling).toBe(separators()[0]);
+    transcript.querySelector<HTMLButtonElement>(".attest-chat__message-fork")?.click();
+    expect(forkAction).toHaveBeenCalledOnce();
+
+    renderChatTranscript(
+      transcript,
+      options({ messages: [{ role: "assistant", content: "", createdAt }], forkAction }),
+    );
+    expect(forks()).toHaveLength(1);
+    expect(separators()).toHaveLength(0);
+
+    renderChatTranscript(transcript, options({ messages }));
+    expect(forks()).toHaveLength(0);
+
+    const onRollback = vi.fn();
+    const rollback = () =>
+      transcript.querySelector<HTMLButtonElement>(".attest-chat__message-rollback");
+    const rollbackAction = { disabledReason: null, onRollback };
+    renderChatTranscript(transcript, options({ messages, forkAction, rollbackAction }));
+    expect(rollback()?.previousElementSibling).toBe(forks()[0]);
+    rollback()?.click();
+    expect(onRollback).toHaveBeenCalledOnce();
+
+    takeNotices();
+    renderChatTranscript(
+      transcript,
+      options({ messages, rollbackAction: { disabledReason: "Too early", onRollback } }),
+    );
+    expect(rollback()?.getAttribute("aria-disabled")).toBe("true");
+    expect(rollback()?.getAttribute("title")).toBe("Too early");
+    rollback()?.click();
+    expect(onRollback).toHaveBeenCalledOnce();
+    expect(takeNotices().map((notice) => notice.message)).toEqual(["Too early"]);
+  });
+
+  it("keeps the fork origin between the copied history and the new messages", () => {
+    const createdAt = "2026-01-01T00:00:00.000Z";
+    const transcript = document.createElement("div");
+    renderChatTranscript(
+      transcript,
+      options({
+        messages: [
+          { role: "user", content: "Copied question", createdAt, timelineSequence: 4 },
+          { role: "assistant", content: "Copied answer", createdAt, timelineSequence: 6 },
+          { role: "user", content: "New question", createdAt, timelineSequence: 10 },
+        ],
+        forkOrigin: {
+          beforeSequence: 10,
+          render: (el) => {
+            el.createDiv({ cls: "fork-divider" });
+          },
+        },
+      }),
+    );
+
+    const divider = transcript.querySelector(".fork-divider");
+    expect(divider?.previousElementSibling?.textContent).toContain("Copied answer");
+    expect(divider?.nextElementSibling?.textContent).toContain("New question");
+  });
 
   it("shows the empty state when only internal compaction markers remain", () => {
     const transcript = document.createElement("div");
@@ -269,36 +345,54 @@ describe("ChatTranscript", () => {
     ).toEqual([true, true, false, true, false]);
   });
 
-  it("ends an answer with its token usage and skips counts that are not token counts", () => {
+  it("titles an answer header with its token usage and duration and skips other messages and counts that are not token counts", () => {
     const transcript = document.createElement("div");
     const at = "2026-01-01T12:34:00.000Z";
-    renderChatTranscript(
-      transcript,
-      options({
-        locale: "en",
-        t: ((key: string, params?: Record<string, unknown>) =>
-          `${key} ${JSON.stringify(params)}`) as never,
-        messages: [
-          {
-            role: "assistant",
-            content: "A",
-            createdAt: at,
-            usage: { inputTokens: 12345, outputTokens: 6 },
-          },
-          {
-            role: "assistant",
-            content: "B",
-            createdAt: at,
-            usage: { inputTokens: -1, outputTokens: 6 },
-          },
-        ],
-      }),
-    );
-    const messages = [...transcript.querySelectorAll(".attest-chat__message")];
-    expect(messages.map((el) => el.lastElementChild?.textContent)).toEqual([
-      'chat.message.tokens {"input":"12,345","output":"6"}',
-      expect.not.stringContaining("chat.message.tokens"),
+    const answer = (inputTokens: number, durationMs?: number) =>
+      ({
+        role: "assistant",
+        content: "A",
+        createdAt: at,
+        usage: { inputTokens, outputTokens: 6 },
+        researchProgress: {
+          phase: "complete",
+          reasoning: { phase: "complete", segments: [], durationMs },
+          chain: [],
+        },
+      }) as never;
+    const transcriptOptions = options({
+      locale: "de",
+      t: ((key: string, params?: Record<string, unknown>) =>
+        `${key} ${JSON.stringify(params)}`) as never,
+      messages: [
+        answer(12345, 21000),
+        answer(12345, -1),
+        answer(-1),
+        answer(1.5),
+        {
+          role: "user",
+          content: "C",
+          createdAt: at,
+          usage: { inputTokens: 1, outputTokens: 2 },
+        },
+        answer(2 ** 53),
+      ],
+    });
+    renderChatTranscript(transcript, transcriptOptions);
+    const headers = [...transcript.querySelectorAll(".attest-chat__message-header")];
+    expect(headers.map((el) => el.getAttribute("title"))).toEqual([
+      'chat.message.tokens {"input":"12.345","output":"6"} · 21 Sek.',
+      'chat.message.tokens {"input":"12.345","output":"6"}',
+      null,
+      null,
+      null,
+      null,
     ]);
+    expect(transcript.querySelector(".attest-chat__message-usage")).toBeNull();
+
+    headers[5].setAttribute("title", "stale");
+    expect(patchActiveAssistantMessage(transcript, transcriptOptions)).toBe(true);
+    expect(headers[5].getAttribute("title")).toBeNull();
   });
 
   it("renders no diagnostic action for a debug assistant response and preserves its model label", () => {
@@ -357,6 +451,7 @@ describe("ChatTranscript", () => {
         phase: "complete",
         reasoning: {
           phase: "complete",
+          durationMs: 0,
           segments: [{ id: "summary-1", kind: "summary", content: "Weighing the plan." }],
         },
         chain: [],
@@ -385,9 +480,40 @@ describe("ChatTranscript", () => {
       transcript.querySelector(".attest-chat__message-header .attest-chat__message-actions"),
     ).toBeNull();
     expect(transcript.querySelectorAll(".attest-chat__message-actions")).toHaveLength(1);
-    expect(transcript.querySelector(".attest-chat__message")?.lastElementChild?.className).toBe(
-      "attest-chat__message-usage",
+    expect(transcript.querySelector(".attest-chat__message-header")?.getAttribute("title")).toBe(
+      "chat.message.tokens · 0.0 s",
     );
+  });
+
+  it("leaves the timeline untouched when a patch is limited to the answer and rebuilds it otherwise", () => {
+    const transcript = document.createElement("div");
+    const message = (content: string) =>
+      ({
+        role: "assistant",
+        content,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        researchProgress: {
+          phase: "streaming",
+          reasoning: {
+            phase: "streaming",
+            segments: [{ id: "thinking-1", kind: "summary", content: "Weighing the plan." }],
+          },
+          chain: [],
+        },
+      }) as never;
+    renderChatTranscript(transcript, options({ messages: [message("A")] }));
+    const timeline = transcript.querySelector(".attest-chat__research-progress-host")!;
+    const node = timeline.firstElementChild;
+    expect(node).not.toBeNull();
+
+    patchActiveAssistantMessage(transcript, options({ messages: [message("AB")] }), {
+      workflow: false,
+    });
+    expect(timeline.firstElementChild).toBe(node);
+    expect(transcript.querySelector(".attest-chat__answer-content")?.textContent).toContain("AB");
+
+    patchActiveAssistantMessage(transcript, options({ messages: [message("ABC")] }));
+    expect(timeline.firstElementChild).not.toBe(node);
   });
 
   it("keeps readers at their position unless they are already near the transcript bottom", () => {

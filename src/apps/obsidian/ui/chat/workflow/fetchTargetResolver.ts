@@ -30,18 +30,16 @@ export function fetchTargetsFor(
   const resultIds: unknown[] = Array.isArray(item.args?.resultIds) ? item.args.resultIds : [];
   const urls: unknown[] = Array.isArray(item.args?.urls) ? item.args.urls : [];
   const targets = [
-    ...resultIds.flatMap((id) =>
-      typeof id === "string" && targetsById.has(id) ? [targetsById.get(id)!] : [],
-    ),
-    ...urls.flatMap((url) => (typeof url === "string" ? [siteName(url)] : [])),
+    ...resultIds.map((id) => (typeof id === "string" ? (targetsById.get(id.trim()) ?? "") : "")),
+    ...urls.map((url) => (typeof url === "string" ? siteName(url) : "")),
   ];
-  return targets.length > 0 ? targets : undefined;
+  return targets.some(Boolean) ? targets : undefined;
 }
 
 function siteName(url: string): string {
   try {
     return new URL(url).hostname;
   } catch {
-    return url;
+    return "";
   }
 }

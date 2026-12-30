@@ -5,6 +5,15 @@ import { readStyles } from "../../support/readStyles";
 const styles = readStyles();
 
 describe("mobile stylesheet contract", () => {
+  it("wraps settings rows in a narrow container and sizes their touch targets", () => {
+    expect(styles).toMatch(
+      /@container\s*\(max-width: 520px\)\s*\{\s*\.attest-setting-row\s*\{[^}]*flex-wrap:\s*wrap/,
+    );
+    expect(styles).toMatch(
+      /@media \(hover: none\), \(pointer: coarse\)\s*\{[\s\S]*?\.attest-setting-row \.clickable-icon[^{]*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px/,
+    );
+  });
+
   it("declares the narrow-screen, coarse-pointer, viewport and wrapping rules", () => {
     expect(styles).toContain("@media (max-width: 600px)");
     expect(styles).toMatch(

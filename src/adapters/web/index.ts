@@ -6,11 +6,14 @@ export type { FetchUrlStatusCheckerOptions } from "./FetchUrlStatusChecker";
 
 export {
   extractPageMetadata,
+  extractReadablePage,
   extractReadableText,
   isDuckDuckGoChallengePage,
   parseDuckDuckGoResults,
 } from "./DuckDuckGoParser";
-export type { DuckDuckGoResult, PageMetadata } from "./DuckDuckGoParser";
+export type { DuckDuckGoResult, PageMetadata, ReadablePage } from "./DuckDuckGoParser";
+export { anchorFor, stripImageAnchors } from "./images/imageAnchors";
+export type { ImageTagSink, PageImageTag } from "./images/imageAnchors";
 export { cleanMarkdown } from "./mainContent";
 
 export {
@@ -39,6 +42,12 @@ export {
 export type { ImageSourceHttpOptions } from "./images/imageSourceHttp";
 export { extractPageImages } from "./images/pageImages";
 export type { PageImageExtractionInput } from "./images/pageImages";
+
+export { createPdfDocumentFetcher, WebPdfDocumentSource } from "./WebPdfDocumentSource";
+export { WebImageDownloader } from "./images/WebImageDownloader";
+export type { WebImageDownloaderOptions } from "./images/WebImageDownloader";
+export { createImageFetcher } from "./images/imageFetcher";
+export type { ImageTransport } from "./images/imageFetcher";
 
 export { createFetchFallbackProviders } from "./fetch/fallbacks";
 export { JinaReaderFetchProvider } from "./fetch/JinaReaderFetchProvider";

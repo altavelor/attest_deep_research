@@ -5,7 +5,11 @@ import type {
   ChatWebSearchOptions,
   ChatWebSearchResult,
 } from "@application/ports";
-import type { ChatWebPageInput, ChatWebPageRecord } from "@core/chat/chatWebPage";
+import {
+  matchesPruneCandidate,
+  type ChatWebPageInput,
+  type ChatWebPageRecord,
+} from "@core/chat/chatWebPage";
 import { findInText, hostAllowed } from "@core/web";
 import { ChatWebPageJobs } from "./ChatWebPageJobs";
 
@@ -114,6 +118,18 @@ export class RunChatWebPages implements ChatWebPages {
 
   async remove(evidenceId: string): Promise<void> {
     this.pages.delete(evidenceId);
+  }
+
+  async pruneUnchanged(candidates: readonly ChatWebPageRecord[]): Promise<number> {
+    let removed = 0;
+    for (const candidate of candidates) {
+      const page = this.pages.get(candidate.evidenceId)?.record;
+      if (page && !this.pending(page.evidenceId) && matchesPruneCandidate(page, candidate)) {
+        this.pages.delete(page.evidenceId);
+        removed += 1;
+      }
+    }
+    return removed;
   }
 
   async clear(): Promise<void> {

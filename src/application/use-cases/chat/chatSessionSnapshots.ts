@@ -6,6 +6,17 @@ import { parseSubAgentDirective } from "@core/research";
 import type { ResearchMode } from "@core/research";
 import type { ChatRunRequest, ChatSessionState } from "./chatSessionTypes";
 
+interface AdoptedChatSettings {
+  stored: SavedChatSettings;
+  resolved: SavedChatSettings;
+}
+
+const adoptedChatSettings = new WeakMap<ChatSessionState, AdoptedChatSettings>();
+
+export function adoptedSettingsOf(state: ChatSessionState): AdoptedChatSettings | undefined {
+  return adoptedChatSettings.get(state);
+}
+
 export function createIdleSessionState(
   sessionId: string,
   chatSettings: SavedChatSettings,
@@ -23,6 +34,8 @@ export function createIdleSessionState(
     draft: "",
     progressLabel: null,
     researchActivity: null,
+    runMetrics: null,
+    round: null,
     startedAt: null,
     completedAt: null,
     unreadCompletion: false,
@@ -48,9 +61,15 @@ export function sessionStateFromSavedChat(
     subAgentNotices: chat.subAgentNotices ?? [],
     timelineSequence: chat.timelineSequence ?? 0,
   });
-  return {
+  const state: ChatSessionState = {
     ...createIdleSessionState(sessionId, chatSettings),
     chatId: chat.id,
+    ...(chat.forkedFromChatId
+      ? {
+          forkedFromChatId: chat.forkedFromChatId,
+          forkedAtTimelineSequence: chat.forkedAtTimelineSequence ?? timeline.timelineSequence,
+        }
+      : {}),
     status: terminalStatusOf(chat),
     messages: timeline.messages,
     subAgentDispatches: timeline.subAgentDispatches,
@@ -67,6 +86,11 @@ export function sessionStateFromSavedChat(
     diagnosticJournal: chat.diagnosticJournal ?? emptyJournal(),
     ...(chat.deepResearch ? { deepResearch: chat.deepResearch } : {}),
   };
+  adoptedChatSettings.set(state, {
+    stored: structuredClone(chat.chatSettings),
+    resolved: structuredClone(chatSettings),
+  });
+  return state;
 }
 
 /**

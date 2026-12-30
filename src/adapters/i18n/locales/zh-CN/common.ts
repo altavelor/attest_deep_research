@@ -5,6 +5,8 @@ export const common: EnCommonMessages = {
   "common.save": "保存",
   "common.close": "关闭",
   "common.advanced": "高级",
+  "common.on": "开",
+  "common.off": "关",
   "common.unknownError": "未知错误",
   "common.copiedToClipboard": "已复制到剪贴板。",
   "common.pdfPage": "第 {page} 页",

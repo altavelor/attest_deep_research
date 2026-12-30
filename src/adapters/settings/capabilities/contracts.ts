@@ -1,4 +1,4 @@
-import { ChatApiProtocol, ToolCallingCapabilities } from "@core/agent";
+import { ApiFormat, ChatApiProtocol, ToolCallingCapabilities } from "@core/agent";
 import { ToolCapabilityProbeAudit } from "@core/diagnostics";
 
 export type ToolCapabilitySource = "format-default" | "probe";
@@ -10,6 +10,22 @@ export interface ToolCapabilitySettings {
   probe?: ToolCapabilityLayer;
 
   probeAudit?: ToolCapabilityProbeAudit;
+}
+
+export interface VisionProbeAudit {
+  ranAt: string;
+  modelName: string;
+  apiFormat: ApiFormat;
+  outcome: "supported" | "unsupported-rejected" | "unsupported-ignored";
+  expected: string[];
+  reply: string;
+}
+
+export interface VisionCapabilitySettings {
+  formatDefault: boolean;
+  advertised?: boolean;
+  probe?: boolean;
+  probeAudit?: VisionProbeAudit;
 }
 
 export interface EffectiveToolCapabilities {
@@ -47,6 +63,7 @@ export interface ModelCapabilitySnapshot {
     visibleOutput: CapabilityState;
   };
   tools: CapabilityState;
+  vision?: CapabilityState;
   toolControls?: ToolControlSupport;
   continuation: CapabilityState;
   summary: CapabilityState;

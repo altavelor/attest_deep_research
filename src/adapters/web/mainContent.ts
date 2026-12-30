@@ -1,6 +1,12 @@
 import { normalizeInlineWhitespace } from "@shared";
 
 import { decodeHtmlEntities, hasSelfClosingSlash, PageTagReader, VOID_TAG } from "./htmlText";
+import {
+  hasForgeableAnchor,
+  ImageTagList,
+  visibleLength,
+  type PageImageTag,
+} from "./images/imageAnchors";
 import { OpenTags } from "./openTags";
 import {
   CHROME_TAG,
@@ -283,24 +289,59 @@ function projectHtml(
   return pieces.join("");
 }
 
-export function readableMainContent(html: string): string {
-  if (!CONTENT_SCAN.test(html)) return textWithoutTables(html);
+export interface ReadableMain {
+  text: string;
+  tags: PageImageTag[];
+}
+
+function rendered(
+  render: (sink: ImageTagList | undefined) => string,
+  anchored: boolean,
+): ReadableMain {
+  const sink = anchored ? new ImageTagList() : undefined;
+  return { text: render(sink), tags: sink?.tags ?? [] };
+}
+
+function visibleChars({ text, tags }: ReadableMain): number {
+  return tags.length ? visibleLength(text) : text.length;
+}
+
+/**
+ * Renders the main content with an anchor in the text for each visible image, listed in `tags`. A
+ * page that already holds an anchor character is rendered without anchors, so its text is untouched.
+ */
+export function readableMainContent(html: string): ReadableMain {
+  const anchored = !hasForgeableAnchor(html);
+  if (!CONTENT_SCAN.test(html)) {
+    return rendered((sink) => textWithoutTables(html, sink), anchored);
+  }
   const { root, nodes, hardJunk, useHeuristics } = scanElements(html);
-  if (!useHeuristics) return textWithTables(hardJunk ? projectHtml(html, nodes, true) : html);
+  if (!useHeuristics) {
+    return rendered(
+      (sink) => textWithTables(hardJunk ? projectHtml(html, nodes, true) : html, sink),
+      anchored,
+    );
+  }
   markJunk(root, nodes);
   const main = findMain(root, nodes);
-  const text = textWithTables(projectHtml(html, nodes, false, main));
+  const first = rendered(
+    (sink) => textWithTables(projectHtml(html, nodes, false, main), sink),
+    anchored,
+  );
   if (
-    text.length >= MIN_CLEAN_TEXT_LENGTH ||
+    visibleChars(first) >= MIN_CLEAN_TEXT_LENGTH ||
     (!main &&
       !nodes.some(
         (node) => "name" in node && (node.dropped === "chrome" || node.dropped === "links"),
       ))
   ) {
-    return text;
+    return first;
   }
-  const fallback = textWithTables(projectHtml(html, nodes, true));
-  return fallback.length > text.length ? fallback : text;
+  const fallback = rendered(
+    (sink) => textWithTables(projectHtml(html, nodes, true), sink),
+    anchored,
+  );
+  return visibleChars(fallback) > visibleChars(first) ? fallback : first;
 }
 
 export { cleanMarkdown } from "./markdownContent";

@@ -7,15 +7,22 @@ import {
   type AnswerArtifact,
 } from "@core/media";
 import { markdownBlockLines } from "../markdownBlockLines";
+import {
+  ANSWER_FIGURE_FENCE,
+  figureReader,
+  type FigureResolver,
+  type FigureState,
+} from "./answerFigures";
 import { answerBlockFallback } from "./answerBlockFallback";
 import { readReportBlock, type ReportBlockChecks } from "./reportBlockContent";
-import { stripReportFences, type ReportFenceReader } from "./reportFences";
+import { MAX_REPORT_BLOCK_CHARS, stripReportFences, type ReportFenceReader } from "./reportFences";
+
+export { MAX_REPORT_BLOCK_CHARS };
 import { groundingOf, UNCHECKED_FIGURES } from "./reportGrounding";
 
 export const REPORT_CHART_FENCE = "attest-chart";
 export const REPORT_BLOCK_FENCE = "attest-block";
 export const MAX_REPORT_BLOCKS = 6;
-export const MAX_REPORT_BLOCK_CHARS = 8_000;
 
 const PLAIN_JSON_FENCE = "json";
 const BLOCK_TYPES: readonly unknown[] = ["metrics", "timeline", "table"];
@@ -54,17 +61,22 @@ export function extractReportBlocks(
 /**
  * Turns the chart and block fences of a chat answer into artifacts. Figures are not checked against
  * sources, as for chat charts, and cited ids stay as written for the source registry to resolve.
- * A fence that cannot be drawn leaves its entries as a table.
+ * A fence that cannot be drawn leaves its entries as a table. Image figure fences become one-image
+ * galleries only when a resolver is given; without one the fence is removed.
  */
-export function extractAnswerBlocks(markdown: string): ExtractedBlocks {
-  return extractFences(markdown, {
-    grounding: UNCHECKED_FIGURES,
-    resolveCitations: (ids) => [...ids],
-    fallback: answerBlockFallback,
-  });
+export function extractAnswerBlocks(markdown: string, figures?: FigureResolver): ExtractedBlocks {
+  return extractFences(
+    markdown,
+    {
+      grounding: UNCHECKED_FIGURES,
+      resolveCitations: (ids) => [...ids],
+      fallback: answerBlockFallback,
+    },
+    figures,
+  );
 }
 
-/** Removes chart and block fences, an unclosed one too, from an answer that is still streaming. */
+/** Removes chart, block and figure fences, an unclosed one too, from an answer that is still streaming. */
 export function hideBlockFences(markdown: string): string {
   const hidden: ReportFenceReader = { read: () => "" };
   return stripReportFences(
@@ -72,6 +84,7 @@ export function hideBlockFences(markdown: string): string {
     new Map([
       [REPORT_CHART_FENCE, hidden],
       [REPORT_BLOCK_FENCE, hidden],
+      [ANSWER_FIGURE_FENCE, hidden],
     ]),
   );
 }
@@ -88,7 +101,11 @@ export function keepingPlacedMarkers(markdown: string, extracted: string): strin
   return same ? markdown : removeArtifactMarkers(markdown);
 }
 
-function extractFences(markdown: string, checks: ReportBlockChecks): ExtractedBlocks {
+function extractFences(
+  markdown: string,
+  checks: ReportBlockChecks,
+  figures: FigureResolver = () => undefined,
+): ExtractedBlocks {
   const blocks: AnswerArtifact[] = [];
   let considered = 0;
   let rejected = 0;
@@ -113,12 +130,21 @@ function extractFences(markdown: string, checks: ReportBlockChecks): ExtractedBl
   });
   const chartReader = reader("chart");
   const blockReader = reader("block");
+  const state: FigureState = {
+    accepted: 0,
+    nextId: () => `${REPORT_CHART_ID_PREFIX}${blocks.length + 1}`,
+    push: (artifact) => blocks.push(artifact),
+  };
   const stripped = stripReportFences(
     removeForgedMarkers(markdown),
     new Map([
       [REPORT_CHART_FENCE, chartReader],
       [REPORT_BLOCK_FENCE, blockReader],
       [PLAIN_JSON_FENCE, plainJsonReader(chartReader, blockReader)],
+      [
+        ANSWER_FIGURE_FENCE,
+        { maxBodyChars: MAX_REPORT_BLOCK_CHARS, ...figureReader(figures, state) },
+      ],
     ]),
   );
   return { markdown: stripped, blocks, rejected };

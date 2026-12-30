@@ -35,6 +35,7 @@ function controller(chats: () => unknown[] = () => []) {
     onDeleteChat: vi.fn(),
     getChatStatus: () => "idle" as const,
     onStopChat: vi.fn(),
+    onForkChat: vi.fn(),
     refreshSavedChats,
   });
   return { instance, host, refreshSavedChats };
@@ -112,6 +113,28 @@ describe("SavedChatsPopoverController", () => {
       outside.remove();
       state.instance.close();
     }
+  });
+
+  it("keeps the chosen history size after reopening and resets it with Home", async () => {
+    const { instance, host } = controller();
+    const anchor = document.createElement("button");
+    const popover = () => host.firstElementChild as HTMLElement;
+    const grip = () => popover().querySelector<HTMLButtonElement>(".attest-chat__history-resize")!;
+    const press = (key: string) => grip().dispatchEvent(new KeyboardEvent("keydown", { key }));
+    await instance.toggle(anchor);
+    Object.defineProperties(popover(), {
+      offsetWidth: { value: 320 },
+      offsetHeight: { value: 240 },
+    });
+
+    press("ArrowLeft");
+    instance.close();
+    await instance.toggle(anchor);
+    expect(popover().style.getPropertyValue("--attest-history-width")).toBe("336px");
+
+    press("Home");
+    expect(popover().style.getPropertyValue("--attest-history-width")).toBe("");
+    instance.close();
   });
 
   it("rerenders with the selected tab when panel interaction changes it", async () => {

@@ -17,14 +17,13 @@ import {
   resolveChatModelProfile,
   resolveEffectiveChatApiProtocol,
   resolveEffectiveReasoning,
-  resolveEffectiveTools,
   resolvePageReaderModel,
   resolveWebIndexModel,
   updateActiveIndexProfile,
 } from "@adapters/settings";
 import { isIndexProfileSelectable } from "@adapters/settings";
 import { createToolCapabilitySettings, withProbeResults } from "@adapters/settings";
-import { AttestSettings } from "@adapters/settings";
+import { AttestSettings, ChatModelProfile } from "@adapters/settings";
 import { normalizeSettingsState } from "@adapters/settings/state/normalization";
 
 describe("Attest settings", () => {
@@ -174,7 +173,6 @@ describe("Attest settings", () => {
             serverProfileId: "server-openrouter",
             modelName: "openai/gpt-4.1",
             toolsEnabled: true,
-            noteMutationAccess: true,
             reasoning: { mode: "off", summary: "off" },
             createdAt: "2026-06-01T00:00:00.000Z",
             updatedAt: "2026-06-01T00:00:00.000Z",
@@ -210,6 +208,36 @@ describe("Attest settings", () => {
     expect(settings).not.toHaveProperty("forceEagerResearch");
     expect(settings).not.toHaveProperty("showChatIndexControl");
     expect(settings).not.toHaveProperty("legacyIndexFolder");
+  });
+
+  it("migrates the old write permission into the single vault edit switch", () => {
+    const profile = {
+      id: "m",
+      name: "Model",
+      serverProfileId: "s",
+      modelName: "model",
+      toolsEnabled: true,
+      reasoning: { mode: "off" as const, summary: "off" as const },
+      createdAt: "2026-06-01T00:00:00.000Z",
+      updatedAt: "2026-06-01T00:00:00.000Z",
+    };
+    const profiles = [false, true].map((noteMutationAccess, index) => ({
+      ...profile,
+      id: `legacy-${index}`,
+      noteMutationAccess,
+    }));
+
+    const settings = readSettings(currentSettings({ chatModelProfiles: [...profiles, profile] }));
+
+    expect(settings.chatModelProfiles.map(({ toolsEnabled }) => toolsEnabled)).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    expect(settings.chatModelProfiles[0]).not.toHaveProperty("noteMutationAccess");
+
+    settings.chatModelProfiles[0].toolsEnabled = true;
+    expect(readSettings(settings).chatModelProfiles[0].toolsEnabled).toBe(true);
   });
 
   it("defaults query expansion on for settings saved before it became toggleable", () => {
@@ -267,7 +295,6 @@ describe("Attest settings", () => {
           serverProfileId: "s",
           modelName: "model",
           toolsEnabled: true,
-          noteMutationAccess: true,
           reasoning: { mode: "auto", summary: "off" },
           reasoningCapabilities: {
             source: "probe",
@@ -290,12 +317,114 @@ describe("Attest settings", () => {
       ],
     }).chatModelProfiles[0];
 
-    expect(resolveEffectiveTools(profile)).toBe(true);
     expect(resolveEffectiveChatApiProtocol(profile)).toBe("responses");
     expect(resolveEffectiveReasoning(profile, "responses")).toEqual({
       enabled: true,
       effort: "medium",
       summary: "off",
+    });
+  });
+
+  it("drops the legacy boolean vision flag on load and round-trips vision layers and imagesEnabled", () => {
+    const base = {
+      serverProfileId: "s",
+      modelName: "model",
+      toolsEnabled: true,
+      reasoning: { mode: "off" as const, summary: "off" as const },
+      createdAt: "2026-06-01T00:00:00.000Z",
+      updatedAt: "2026-06-01T00:00:00.000Z",
+    };
+    const audit = {
+      ranAt: "2026-06-01T00:00:00.000Z",
+      modelName: "model",
+      apiFormat: "openai-compatible" as const,
+      outcome: "supported" as const,
+      expected: ["red", "green", "blue", "white"],
+      reply: "red, green, blue, white",
+    };
+    const vision = { formatDefault: false, advertised: false, probe: true, probeAudit: audit };
+    const profiles = readSettings(
+      currentSettings({
+        chatModelProfiles: [
+          {
+            ...base,
+            id: "legacy",
+            name: "Legacy",
+            capabilities: { chat: true, embeddings: false, vision: true, detectionSource: "probe" },
+          },
+          {
+            ...base,
+            id: "current",
+            name: "Current",
+            imagesEnabled: false,
+            capabilities: { chat: true, embeddings: false, vision, detectionSource: "probe" },
+          },
+          ...[
+            { ...audit, expected: "red" },
+            { ...audit, outcome: "bogus" },
+            { ...audit, apiFormat: "other" },
+            { ...audit, reply: 5 },
+          ].map((probeAudit, index) => ({
+            ...base,
+            id: `malformed-${index}`,
+            name: `Malformed ${index}`,
+            capabilities: {
+              chat: true,
+              embeddings: false,
+              vision: { probe: false, probeAudit },
+              detectionSource: "probe",
+            },
+          })),
+          {
+            ...base,
+            id: "hostile",
+            name: "Hostile",
+            imagesEnabled: "false",
+            capabilities: {
+              chat: true,
+              embeddings: false,
+              vision: {
+                formatDefault: "yes",
+                advertised: "true",
+                probe: true,
+                injected: "x",
+                probeAudit: {
+                  ...audit,
+                  injected: "secret",
+                  ranAt: "t".repeat(1000),
+                  modelName: "m".repeat(1000),
+                  reply: "r".repeat(1000),
+                  expected: ["red", 5, "w".repeat(100), "a", "b", "c"],
+                },
+              },
+              detectionSource: "probe",
+            },
+          },
+        ] as unknown as ChatModelProfile[],
+      }),
+    ).chatModelProfiles;
+    const [legacy, current] = profiles;
+    const hostile = profiles.at(-1)!;
+    const malformed = profiles.slice(2, -1);
+
+    expect(legacy.capabilities?.vision).toBeUndefined();
+    expect(current.capabilities?.vision).toEqual(vision);
+    expect(current.capabilities?.vision?.probeAudit?.expected).not.toBe(audit.expected);
+    expect(current.imagesEnabled).toBe(false);
+    expect(malformed.map((profile) => profile.capabilities?.vision)).toEqual(
+      Array(4).fill({ formatDefault: false, probe: false }),
+    );
+    expect(hostile.imagesEnabled).toBeUndefined();
+    expect(hostile.capabilities?.vision).toEqual({
+      formatDefault: false,
+      probe: true,
+      probeAudit: {
+        ...audit,
+        ranAt: "t".repeat(200),
+        modelName: "m".repeat(200),
+        reply: "r".repeat(300),
+        expected: ["red", "w".repeat(32), "a", "b"],
+      },
     });
   });
 
@@ -334,7 +463,6 @@ describe("Attest settings", () => {
             serverProfileId: "server-a",
             modelName: "model-a",
             toolsEnabled: true,
-            noteMutationAccess: true,
             reasoning: { mode: "off", summary: "off" },
             createdAt: "2026-06-01T00:00:00.000Z",
             updatedAt: "2026-06-01T00:00:00.000Z",
@@ -629,7 +757,6 @@ describe("legacy API format migration", () => {
             serverProfileId: "server-legacy",
             modelName: "model",
             toolsEnabled: true,
-            noteMutationAccess: false,
             reasoning: { mode: "on", summary: "off" },
             ...timestamps,
           },

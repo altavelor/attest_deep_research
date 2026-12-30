@@ -269,7 +269,7 @@ describe("SubAgentRunner", () => {
           noteMutationAccess: false,
         },
         searchProvider: new FakeSearchProvider([]),
-        documentImageCandidates: vi.fn(async () => []),
+        documentImages: vi.fn(async () => []),
         answerMedia: true,
       },
     });
