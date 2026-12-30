@@ -1,5 +1,4 @@
 import { renderGroupHeader, renderSettingRow } from "./settingRow";
-import { createIconButton } from "./shared";
 import { webSourcesSummary } from "./webSourceStatus";
 import type { WebSourcesSectionContext } from "./webSourcesContext";
 import { WebSourcesManagerModal } from "./WebSourcesManagerModal";
@@ -25,12 +24,8 @@ export class WebSourcesSection {
       id: "web-sources",
       name: t("settings.webSources.count", { enabled: summary.enabled, total: summary.total }),
       status: summary.status,
-      control: (setting) =>
-        createIconButton(setting.controlEl, {
-          icon: "arrow-left",
-          label: t("settings.webSources.manage"),
-          onClick: () => new WebSourcesManagerModal(this.ctx.app, this.ctx).open(),
-        }),
+      editLabel: t("settings.webSources.manage"),
+      onEdit: () => new WebSourcesManagerModal(this.ctx.app, this.ctx).open(),
     });
     rowEl.title = t("settings.webSources.desc");
   }

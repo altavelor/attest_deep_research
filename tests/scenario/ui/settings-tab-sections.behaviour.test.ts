@@ -467,8 +467,7 @@ describe("settings tab sections", () => {
   it("does not redraw a hidden tab when a dialog opened from it closes", () => {
     const tab = createTab();
     tab.containerEl
-      .querySelector<HTMLElement>('[data-attest-row="web-sources"]')!
-      .querySelector("button")!
+      .querySelector<HTMLElement>('[data-attest-row="web-sources"] [role="button"]')!
       .click();
     const dialog = document.body.querySelector<HTMLElement>('[data-attest-modal="web-sources"]')!;
     tab.hide();
