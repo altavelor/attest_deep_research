@@ -75,6 +75,8 @@ export interface SavedChat {
   unreadCompletion: boolean;
 
   isFavorite?: boolean;
+  forkedFromChatId?: string;
+  forkedAtTimelineSequence?: number;
   lastRun?: SavedChatRunState;
   subAgents?: SavedChatSubAgents;
   deepResearch?: SavedChatDeepResearch;
@@ -106,6 +108,8 @@ export interface SavedChatSummary {
 
 export interface SaveChatInput {
   id?: string;
+  forkedFromChatId?: string;
+  forkedAtTimelineSequence?: number;
   title?: string;
   createdAt?: string;
   messages: ChatDisplayMessage[];
@@ -135,6 +139,14 @@ export function normalizeTitle(title: string): string {
 
 export function isSafeChatId(id: string): boolean {
   return SAFE_CHAT_ID.test(id);
+}
+
+export function readForkedFromChatId(value: unknown, chatId: string): string | undefined {
+  return typeof value === "string" &&
+    isSafeChatId(value) &&
+    value.toLowerCase() !== chatId.toLowerCase()
+    ? value
+    : undefined;
 }
 
 export function isSavedChat(value: unknown): value is SavedChat {
@@ -171,12 +183,16 @@ export function parseSavedChat(value: unknown): SavedChat | null {
     subAgents: _subAgents,
     deepResearch: _deepResearch,
     recoveredFrom: _recoveredFrom,
+    forkedFromChatId: storedOrigin,
+    forkedAtTimelineSequence: storedForkSequence,
     subAgentDispatches: _subAgentDispatches,
     subAgentNotices: _subAgentNotices,
     timelineSequence: _timelineSequence,
     diagnosticJournal: _diagnosticJournal,
     ...rest
   } = chat;
+  const forkedFromChatId = readForkedFromChatId(storedOrigin, chat.id!);
+  const forkedAtTimelineSequence = parseTimelineSequence(storedForkSequence);
   const subAgents = parseSavedChatSubAgents((value as { subAgents?: unknown }).subAgents, chat.id!);
   const deepResearch = parseSavedChatDeepResearch(
     (value as { deepResearch?: unknown }).deepResearch,
@@ -203,6 +219,8 @@ export function parseSavedChat(value: unknown): SavedChat | null {
         : sanitizeConversationSourceRegistry(chat.sourceRegistry),
     unreadCompletion: isCurrent && chat.unreadCompletion === true,
     ...(lastRun ? { lastRun } : {}),
+    ...(forkedFromChatId ? { forkedFromChatId } : {}),
+    ...(forkedFromChatId && forkedAtTimelineSequence ? { forkedAtTimelineSequence } : {}),
     ...(subAgents ? { subAgents } : {}),
     ...(deepResearch ? { deepResearch } : {}),
     ...(timeline ?? {}),

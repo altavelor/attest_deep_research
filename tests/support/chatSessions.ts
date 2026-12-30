@@ -25,7 +25,7 @@ export interface TestSessionManagerOptions {
   createResearchService?: ChatSessionEnvironment["createResearchService"];
   repository?: ChatRepository;
   now?: () => Date;
-  persistDiagnostics?: boolean;
+  persistDiagnostics?: boolean | (() => boolean);
   logError?(error: unknown): void;
   createSubAgentSessionManager?: SubAgentSessionManagerFactory;
   webPages?: ChatSessionEnvironment["webPages"];
@@ -44,7 +44,10 @@ export function createTestSessionManager(options: TestSessionManagerOptions = {}
   let sequence = 0;
   const manager = new ChatSessionManager({
     repository,
-    persistDiagnostics: () => options.persistDiagnostics === true,
+    persistDiagnostics: () =>
+      typeof options.persistDiagnostics === "function"
+        ? options.persistDiagnostics()
+        : options.persistDiagnostics === true,
     environment: {
       createResearchService:
         options.createResearchService ??

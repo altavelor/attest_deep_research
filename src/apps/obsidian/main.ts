@@ -438,7 +438,7 @@ export default class AttestPlugin extends Plugin {
     this.onboardingModal = undefined;
     void this.chatSessionManager?.dispose();
     this.chatSessionManager = undefined;
-    this.webPages?.dispose();
+    void this.webPages?.dispose();
     this.webPages = undefined;
     this.chatFiles = undefined;
     this.mobileIndexingLifecycle?.dispose();

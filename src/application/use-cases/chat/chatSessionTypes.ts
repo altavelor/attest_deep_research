@@ -26,6 +26,8 @@ import type {
 export interface ChatSessionState {
   sessionId: string;
   chatId: string | null;
+  forkedFromChatId?: string;
+  forkedAtTimelineSequence?: number;
   status: ChatSessionStatus;
   activeRunId: string | null;
   messages: ChatDisplayMessage[];

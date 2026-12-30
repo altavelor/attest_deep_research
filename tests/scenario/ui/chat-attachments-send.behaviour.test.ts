@@ -92,6 +92,63 @@ describe("sending pictures", () => {
     expect(urls.live()).toEqual([]);
   });
 
+  it("restores a rolled-back picture to its chat alongside the current draft and pictures", async () => {
+    const { chat, stored, paste, remove } = await openSentChat();
+    await paste("original.png");
+    await chat.send("Look at this again");
+    const [original] = chat.research.requests[1]!.attachments!;
+    chat.research.end(1);
+    await settle();
+
+    await chat.paste([imageFile("one.png"), imageFile("two.png"), imageFile("three.png")]);
+    chat.one<HTMLButtonElement>(".attest-chat__message-rollback").click();
+    await settle();
+
+    const entered = deferred<void>();
+    const released = deferred<void>();
+    const commit = chat.repository.commitChatDocument.bind(chat.repository);
+    vi.spyOn(chat.repository, "commitChatDocument").mockImplementationOnce(async (change) => {
+      entered.resolve();
+      await released.promise;
+      return commit(change);
+    });
+    chat.one<HTMLButtonElement>("button.mod-warning", document.body).click();
+    await entered.promise;
+    await paste("four.png");
+    chat.textarea().value = "Also check the labels";
+    chat.textarea().dispatchEvent(new Event("input"));
+    chat.one<HTMLButtonElement>('[aria-label="New chat"]').click();
+    released.resolve();
+    await settle();
+
+    expect([chat.pending(), chat.textarea().value, chat.sent()]).toEqual([[], "", []]);
+    chat.one<HTMLButtonElement>(".attest-chat__saved-open").click();
+    await settle();
+    expect(chat.sent()).toEqual([]);
+    expect(chat.textarea().value).toBe("Look at this again\n\nAlso check the labels");
+    expect(chat.pending()).toEqual(["original.png", "one.png", "two.png", "three.png", "four.png"]);
+    expect(chat.one('[aria-label="original.png"] img').getAttribute("src")).toMatch(/^blob:/);
+    expect(stored("original.png")).toBe(1);
+
+    takeNotices();
+    await chat.send(chat.textarea().value);
+    expect(chat.research.requests).toHaveLength(2);
+    expect(takeNotices().map((notice) => notice.message)).toEqual([
+      "A question takes at most 4 images.",
+    ]);
+    await remove("four.png");
+    expect(stored("four.png")).toBe(0);
+    await chat.send(chat.textarea().value);
+    expect(chat.research.requests[2]!.attachments).toEqual([
+      original,
+      expect.objectContaining({ name: "one.png" }),
+      expect.objectContaining({ name: "two.png" }),
+      expect.objectContaining({ name: "three.png" }),
+    ]);
+    expect(chat.pending()).toEqual([]);
+    await chat.view.onClose();
+  });
+
   it("keeps the file of a picture removed while its question is being sent", async () => {
     const { chat, stored, paste, remove, holdSave } = await openSentChat();
 
@@ -116,6 +173,47 @@ describe("sending pictures", () => {
 
     await chat.view.onClose();
     expect(urls.live()).toEqual([]);
+  });
+
+  it("deletes a restored source picture while its independent fork is sending it", async () => {
+    const { chat, paste, remove, holdSave } = await openSentChat();
+    await paste("shared-id.png");
+    await chat.send("A picture copied into both chats");
+    chat.research.end(1);
+    await settle();
+    const source = (await chat.repository.listChats())[0]!;
+    chat.one<HTMLButtonElement>(".attest-chat__message-fork").click();
+    await settle();
+    const fork = (await chat.repository.listChats()).find(({ id }) => id !== source.id)!;
+    const rollback = async () => {
+      chat.one<HTMLButtonElement>(".attest-chat__message-rollback").click();
+      await settle();
+      chat.one<HTMLButtonElement>("button.mod-warning", document.body).click();
+      await settle();
+    };
+    const open = async (title: string) => {
+      chat.one<HTMLButtonElement>('[aria-label^="Chats history"]').click();
+      await settle();
+      const row = Array.from(
+        document.body.querySelectorAll<HTMLButtonElement>(".attest-chat__saved-open"),
+      ).find((button) => button.querySelector(".attest-chat__saved-title")?.textContent === title);
+      row!.click();
+      await settle();
+    };
+    await rollback();
+    await open(source.title);
+    await rollback();
+    await open(fork.title);
+    const saving = holdSave();
+    await chat.send("Resending only in the fork");
+    await open(source.title);
+    await remove("shared-id.png");
+    expect(chat.storedImages()).toEqual([expect.stringContaining(`/${fork.id}/`)]);
+    saving.resolve();
+    await settle();
+    chat.research.end(2);
+    await settle();
+    await chat.view.onClose();
   });
 
   it("deletes a picture removed during a send that did not start, and keeps the others", async () => {

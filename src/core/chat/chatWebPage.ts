@@ -66,6 +66,17 @@ export type ChatWebPageInput = Pick<
   | "status"
 > & { text: string };
 
+export function matchesPruneCandidate(
+  page: ChatWebPageRecord,
+  candidate: ChatWebPageRecord,
+): boolean {
+  return (
+    page.fetchedAt === candidate.fetchedAt &&
+    page.version === candidate.version &&
+    (!page.cited || candidate.cited)
+  );
+}
+
 function isCount(value: unknown, min: number, max: number): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
 }

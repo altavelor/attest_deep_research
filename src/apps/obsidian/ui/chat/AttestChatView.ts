@@ -1,4 +1,4 @@
-import { ItemView, Notice, WorkspaceLeaf, Platform } from "obsidian";
+import { ItemView, Notice, WorkspaceLeaf, Platform, setIcon } from "obsidian";
 
 import {
   SavedChat,
@@ -47,6 +47,10 @@ import {
   renderChatTranscript,
   renderFollowUps as renderChatFollowUps,
 } from "./ChatTranscript";
+import { RollbackLastTurnModal } from "./RollbackLastTurnModal";
+import { rollbackRefusalText } from "./rollbackRefusalText";
+import { lastTurnRefusal } from "@core/chat/lastTurn";
+import { ChatTurnActionsController } from "./ChatTurnActionsController";
 import type { ChatTranscriptOptions } from "./ChatTranscript";
 import { ClarificationDrafts } from "./clarificationDrafts";
 import { CitationPopoverController } from "./citations/CitationPopover";
@@ -189,6 +193,7 @@ export class AttestChatView extends ItemView {
   private readonly savedChatSession: SavedChatSessionController;
   private activePanel: AttestPanel = "chat";
   private editingMessageIndex: number | null = null;
+  private readonly turnActions: ChatTurnActionsController;
   private unsubscribeSessions: (() => void) | null = null;
   private detachSessionView: (() => void) | null = null;
   private selectedSessionId: string | null = null;
@@ -288,7 +293,42 @@ export class AttestChatView extends ItemView {
       onDeleteChat: (id) => void this.deleteSavedChat(id),
       getChatStatus: (id) => this.chatStatus(id),
       onStopChat: (id) => this.stopChat(id),
+      onForkChat: (id) => void this.turnActions.fork({ chatId: id }),
       refreshSavedChats: () => this.savedChatSession.refresh(),
+    });
+    this.turnActions = new ChatTurnActionsController({
+      sessions: this.sessions,
+      isDisplayed: (sessionId) => this.isSessionDisplayed(sessionId),
+      t: this.t,
+      notify: (message) => new Notice(message),
+      chatTitle: (source) =>
+        "sessionId" in source
+          ? this.chatTitleOf(source.sessionId)
+          : (this.savedChatSession.savedChats.find((chat) => chat.id === source.chatId)?.title ??
+            ""),
+      refreshSavedChats: async () => {
+        await this.savedChatSession.refresh();
+        this.refreshSavedChatsDisplay();
+      },
+      openFork: (chatId) => this.loadSavedChat(chatId, true),
+      closeSubAgents: (sessionId) => this.subAgents.closeForChat(sessionId),
+      restoreAttachments: (sessionId, attachments) => this.images?.restore(sessionId, attachments),
+      resetViewState: () => {
+        this.resetSessionViewState();
+        this.editingMessageIndex = null;
+      },
+      renderAll: () => this.render(),
+      focusComposer: () => {
+        this.composer.resizeQuestionInput();
+        this.composer.focusQuestionInput();
+      },
+      openRollbackModal: (preview, onConfirm) =>
+        new RollbackLastTurnModal(this.app, {
+          t: this.t,
+          direction: this.services.getTranslator().direction,
+          preview,
+          onConfirm,
+        }).open(),
     });
     this.subAgents = new SubAgentSessionsHost({
       app: this.app,
@@ -494,15 +534,19 @@ export class AttestChatView extends ItemView {
   private selectSession(sessionId: string): void {
     const previous = this.selectedSessionId;
     if (previous !== sessionId) {
-      this.researchRegenerate.close();
-      this.runStatus.resetForChat();
-      this.answerReveal.clear();
-      this.workflowUiStore.clear();
+      this.resetSessionViewState();
     }
     this.selectedSessionId = sessionId;
     if (previous && previous !== sessionId) this.clearIdleResearchTurnMarks(previous);
     this.subAgents.select(sessionId);
     this.sessions.noteDisplayed(sessionId);
+  }
+
+  private resetSessionViewState(): void {
+    this.researchRegenerate.close();
+    this.runStatus.resetForChat();
+    this.answerReveal.clear();
+    this.workflowUiStore.clear();
   }
 
   get displayedSession(): ChatSessionState | undefined {
@@ -687,8 +731,9 @@ export class AttestChatView extends ItemView {
     }
   }
 
-  private render(): void {
+  private render(animateFork = false): void {
     this.diagnosticModal.close();
+    this.closeHistoryPopover();
     if (this.transcriptEl) {
       disposeChatTranscript(this.transcriptEl);
     }
@@ -713,7 +758,7 @@ export class AttestChatView extends ItemView {
     renderChatWindowActions(this.toolbarEl, this.headerOptions());
 
     this.transcriptEl = chatPanel.createDiv({
-      cls: "attest-chat__transcript",
+      cls: animateFork ? "attest-chat__transcript is-fork-opening" : "attest-chat__transcript",
       attr: { role: "log", "aria-live": "polite" },
     });
 
@@ -734,6 +779,21 @@ export class AttestChatView extends ItemView {
     this.renderMessages();
     this.renderAnswerDetails();
     this.runStatus.refresh();
+  }
+
+  private renderForkOrigin(transcript: HTMLElement, parentId: string): void {
+    const previous = transcript.lastElementChild;
+    if (previous?.classList.contains("attest-chat__message--assistant")) {
+      previous.classList.add("is-before-fork-origin");
+    }
+    const origin = transcript.createDiv({ cls: "attest-chat__fork-origin" });
+    const button = origin.createEl("button", { attr: { type: "button" } });
+    const icon = button.createSpan({ attr: { "aria-hidden": "true" } });
+    setIcon(icon, "git-fork");
+    button.createSpan({ text: this.t("chat.fork.origin") });
+    const parent = this.savedChatSession.savedChats.find((chat) => chat.id === parentId);
+    if (parent) button.title = parent.title;
+    button.addEventListener("click", () => void this.loadSavedChat(parentId));
   }
 
   private renderToolbarActions(): void {
@@ -919,7 +979,7 @@ export class AttestChatView extends ItemView {
 
   private transcriptOptions(): ChatTranscriptOptions {
     this.composer.syncResearchDepth();
-    const { sessionId, deepResearch } = this.session;
+    const { sessionId, deepResearch, forkedFromChatId, forkedAtTimelineSequence } = this.session;
     this.clearIdleResearchTurnMarks(sessionId);
     const { sentTurns, sentDecisions } = this.researchTurnsOf(sessionId);
     const researchTurnInProgress = () => this.researchTurnInProgress(sessionId);
@@ -941,6 +1001,15 @@ export class AttestChatView extends ItemView {
       locale: this.services.getTranslator().locale,
       getDirection: () => this.services.getTranslator().direction,
       renderEmptyState: (containerEl) => this.renderEmptyChatState(containerEl),
+      ...(forkedFromChatId && forkedAtTimelineSequence
+        ? {
+            forkOrigin: {
+              beforeSequence: forkedAtTimelineSequence,
+              render: (containerEl: HTMLElement) =>
+                this.renderForkOrigin(containerEl, forkedFromChatId),
+            },
+          }
+        : {}),
       onEditQuestion: (index) => {
         this.editingMessageIndex = index >= 0 ? index : null;
         this.renderMessages();
@@ -1000,6 +1069,14 @@ export class AttestChatView extends ItemView {
       onHighlightCitation: (key, highlighted) =>
         this.citationPopover.setHighlight(key, highlighted),
       onSaveAnswerToNewNote: (answer) => void this.saveAnswerToNewNote(answer),
+      forkAction:
+        !this.isRunning && this.session.chatId !== null
+          ? () => void this.turnActions.fork({ sessionId })
+          : undefined,
+      rollbackAction: this.rollbackActionOf(
+        sessionId,
+        activeResearch ? activeResearch.updatedAt : null,
+      ),
       onAppendAnswerToActiveNote: (answer) => void this.appendAnswerToActiveNote(answer),
       ...(this.services.resolveDocumentImage
         ? {
@@ -1010,6 +1087,18 @@ export class AttestChatView extends ItemView {
           }
         : {}),
       chatImages: { read: (id) => this.sessions.readChatImage(this.session.sessionId, id) },
+    };
+  }
+
+  private rollbackActionOf(
+    sessionId: string,
+    researchUpdatedAt: string | null,
+  ): ChatTranscriptOptions["rollbackAction"] {
+    if (this.isRunning || this.session.chatId === null) return undefined;
+    const refusal = lastTurnRefusal(this.messages, researchUpdatedAt);
+    return {
+      disabledReason: refusal ? rollbackRefusalText(refusal, this.t) : null,
+      onRollback: () => void this.turnActions.rollback(sessionId),
     };
   }
 
@@ -1037,6 +1126,7 @@ export class AttestChatView extends ItemView {
       onDeleteChat: (id) => this.deleteSavedChat(id),
       getChatStatus: (id) => this.chatStatus(id),
       onStopChat: (id) => this.stopChat(id),
+      onForkChat: (id) => this.turnActions.fork({ chatId: id }),
     });
   }
 
@@ -1119,7 +1209,7 @@ export class AttestChatView extends ItemView {
     this.savedChatsPopover.close();
   }
 
-  private async loadSavedChat(id: string): Promise<void> {
+  private async loadSavedChat(id: string, animateFork = false): Promise<void> {
     const existing = this.sessions.getSessionByChatId(id);
     if (!existing) {
       const chat = await this.savedChatSession.load(id);
@@ -1147,7 +1237,7 @@ export class AttestChatView extends ItemView {
     this.closeHistoryPopover();
     await this.sessions.markViewed(this.session.sessionId);
     await this.savedChatSession.refresh();
-    this.render();
+    this.render(animateFork && this.session.chatId === id);
   }
 
   private chatStatus(chatId: string): ChatSessionStatus {

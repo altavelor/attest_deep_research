@@ -24,6 +24,23 @@ export class FileChatFilesLifecycle implements ChatFilesLifecycle {
     return move;
   }
 
+  async copy(source: ChatImageOwner, chatId: string): Promise<() => Promise<void>> {
+    const cleanImages = await this.stores.images.copy(source, chatId);
+    try {
+      const cleanFiles = await this.stores.files.copy(source, chatId);
+      return async () => {
+        await Promise.all([cleanImages(), cleanFiles()]);
+      };
+    } catch (error) {
+      try {
+        await cleanImages();
+      } catch (cleanupError) {
+        throw new AggregateError([error, cleanupError], "The chat file copy and cleanup failed.");
+      }
+      throw error;
+    }
+  }
+
   delete(owner: ChatImageOwner): Promise<void> {
     return this.each((store) => store.delete(owner));
   }

@@ -245,7 +245,7 @@ describe("background chat sessions", () => {
     const render = vi.spyOn(MarkdownRenderer, "render");
     const harness = createHarness();
     const { leaf, view } = await openLeaf(harness.app);
-    const text = "word ".repeat(80).trim();
+    const text = "word ".repeat(36).trim();
     const framesIn = async (ms: number) => {
       const before = render.mock.calls.length;
       await advanceTime(ms);
