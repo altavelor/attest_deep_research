@@ -42,6 +42,14 @@ vi.mock("@adapters/settings", async (importOriginal) => {
   };
 });
 
+function clickMcpRowAction(container: HTMLElement, label: string): void {
+  container.querySelector<HTMLElement>('[data-attest-row^="mcp:"] [aria-haspopup="menu"]')!.click();
+  const menu = Array.from(document.body.querySelectorAll<HTMLElement>(".menu")).at(-1)!;
+  Array.from(menu.querySelectorAll<HTMLElement>(".menu-item"))
+    .find((item) => item.textContent === label)!
+    .click();
+}
+
 function serverProfile(): ServerProfile {
   return {
     id: "server",
@@ -160,9 +168,12 @@ describe("settings tab sections", () => {
     const plugin = (tab as unknown as { plugin: AttestPlugin }).plugin;
     vi.spyOn(plugin, "saveSettings").mockResolvedValue(undefined);
     const refreshed = vi.spyOn(plugin, "refreshChatViews").mockImplementation(() => {});
-    Array.from(tab.containerEl.querySelectorAll("button"))
-      .find((button) => button.textContent?.trim() === "Add MCP server")!
-      .click();
+    const add = tab.containerEl.querySelector<HTMLButtonElement>(
+      'button[aria-label="Add MCP server"]',
+    )!;
+    expect(add.textContent).toBe("");
+    expect(add.getAttribute("data-icon")).toBe("plus");
+    add.click();
     const modal = document.body.querySelector<HTMLElement>(".attest-profile-modal")!;
     for (const [name, value] of [
       ["Name", "Tracker"],
@@ -213,7 +224,7 @@ describe("settings tab sections", () => {
       { id: "mcp-a", name: "Tracker", transport: { kind: "stdio", command: "npx" } },
     ]);
     tab.display();
-    tab.containerEl.querySelector<HTMLButtonElement>('button[aria-label="Delete server"]')!.click();
+    clickMcpRowAction(tab.containerEl, "Delete server");
     const confirm = document.body.querySelector<HTMLElement>(".attest-profile-modal")!;
     expect(confirm.textContent).toContain("Delete the MCP server “Tracker”?");
     expect(plugin.settings.mcpServers).toHaveLength(1);
@@ -260,9 +271,7 @@ describe("settings tab sections", () => {
     plugin.settings.mcpServers = [stored];
     tab.display();
     const check = async (count: number) => {
-      tab.containerEl
-        .querySelector<HTMLButtonElement>('button[aria-label="Check connection"]')!
-        .click();
+      clickMcpRowAction(tab.containerEl, "Check connection");
       await eventually(() => expect(plugin.mcp.client.inspect).toHaveBeenCalledTimes(count));
       await eventually(() => expect(plugin.mcp.catalog.isChecking("mcp-a")).toBe(false));
       await settle();
@@ -316,10 +325,7 @@ describe("settings tab sections", () => {
       Array.from(tab.containerEl.querySelectorAll('[data-attest-row^="mcp:"]'))
         .map((item) => item.textContent ?? "")
         .find((text) => text.includes("Tracker")) ?? "";
-    const check = () =>
-      tab.containerEl
-        .querySelector<HTMLButtonElement>('button[aria-label="Check connection"]')!
-        .click();
+    const check = () => clickMcpRowAction(tab.containerEl, "Check connection");
 
     expect(status()).toContain("HTTP · Database");
     check();
@@ -372,9 +378,7 @@ describe("settings tab sections", () => {
       },
     ]);
     tab.display();
-    tab.containerEl
-      .querySelector<HTMLButtonElement>('button[aria-label="Check connection"]')!
-      .click();
+    clickMcpRowAction(tab.containerEl, "Check connection");
     await settle();
 
     tab.hide();

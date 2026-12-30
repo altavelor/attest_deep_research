@@ -1,7 +1,8 @@
-import { Menu, Setting, setIcon, type ExtraButtonComponent } from "obsidian";
+import { Menu, Setting, type ExtraButtonComponent } from "obsidian";
 
 import type { Translate } from "@adapters/i18n";
 import type { RowStatus } from "./rowStatus";
+import { createIconButton } from "./shared";
 
 export interface RowMenuItem {
   title: string;
@@ -129,11 +130,7 @@ export function renderGroupHeader(
   const header = host.createDiv({ cls: "attest-setting-group-header" });
   header.createSpan({ text: title });
   if (action) {
-    const button = header.createEl("button", { attr: { type: "button" } });
-    setIcon(button.createSpan({ attr: { "aria-hidden": "true" } }), "plus");
-    button.append(action.label);
-    button.disabled = action.disabled ?? false;
-    button.addEventListener("click", action.onClick);
+    createIconButton(header, { icon: "plus", ...action });
   }
   return header;
 }

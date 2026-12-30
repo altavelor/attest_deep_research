@@ -61,9 +61,12 @@ function summaryRow(container: HTMLElement): HTMLElement {
 }
 
 function openManager(container: HTMLElement): HTMLElement {
-  Array.from(summaryRow(container).querySelectorAll("button"))
-    .find((button) => button.textContent === "Manage…")!
-    .click();
+  const button = summaryRow(container).querySelector<HTMLButtonElement>(
+    'button[aria-label="Manage…"]',
+  )!;
+  expect(button.getAttribute("data-icon")).toBe("arrow-left");
+  expect(button.textContent).toBe("");
+  button.click();
   return document.body.querySelector<HTMLElement>('[data-attest-modal="web-sources"]')!;
 }
 

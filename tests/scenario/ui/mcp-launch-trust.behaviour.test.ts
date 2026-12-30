@@ -148,7 +148,10 @@ describe("MCP launch confirmation on this device", () => {
     view.typeInto("Files", "Renamed");
     view.save();
     await eventually(() => expect(view.settings.mcpServers[0]!.name).toBe("Renamed"));
-    view.button("Check connection").click();
+    view.button("More actions for Renamed").click();
+    const check = document.querySelector<HTMLElement>('.menu-item[data-icon="flask-conical"]')!;
+    expect(check.getAttribute("aria-disabled")).toBe("true");
+    check.click();
 
     expect(mcpLaunchConfirmed(view.trust, view.settings.mcpServers[0]!)).toBe(false);
     expect([...view.app.localStorage.values()]).toEqual([]);
@@ -172,7 +175,11 @@ describe("MCP launch confirmation on this device", () => {
     const saved = view.settings.mcpServers[0]!;
     expect(mcpLaunchConfirmed(view.trust, saved)).toBe(true);
 
-    view.button("Delete server").click();
+    view.button(`More actions for ${saved.name}`).click();
+    const menu = Array.from(document.body.querySelectorAll(".menu")).at(-1)!;
+    const remove = menu.querySelector<HTMLElement>('.menu-item[data-icon="trash"]')!;
+    expect(remove.classList.contains("is-warning")).toBe(true);
+    remove.click();
     view.button("Delete").click();
 
     await eventually(() => expect(view.settings.mcpServers).toEqual([]));

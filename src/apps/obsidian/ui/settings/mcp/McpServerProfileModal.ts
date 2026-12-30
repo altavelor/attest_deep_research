@@ -18,7 +18,7 @@ import {
 import type { McpClientPort, McpLaunchTrustPort } from "@application/ports";
 import { confirmMcpLaunch, mcpLaunchConfirmed } from "@adapters/mcp";
 import type { MessageKey, Translate } from "@adapters/i18n";
-import { renderModalActions } from "../shared";
+import { createIconButton, renderModalActions } from "../shared";
 import { McpCatalogBlock } from "./McpCatalogBlock";
 import { renderMcpEntryList } from "./mcpEntryList";
 import { renderMcpLaunchNotice } from "./mcpLaunchNotice";
@@ -276,7 +276,7 @@ export class McpServerProfileModal extends Modal {
     const { t } = this.options;
     const setting = new Setting(containerEl).setName(t(name)).setDesc(t(desc));
     if (this.readOnly) return;
-    setting.addButton((button) => button.setButtonText(t(addLabel)).onClick(onAdd));
+    createIconButton(setting.controlEl, { icon: "plus", label: t(addLabel), onClick: onAdd });
   }
 
   private renderEntries(host: HTMLElement, field: "headers" | "env", rerender: () => void): void {

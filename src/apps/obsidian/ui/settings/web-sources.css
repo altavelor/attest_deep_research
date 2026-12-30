@@ -130,6 +130,9 @@
   width: 2rem;
   height: 2rem;
   padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
 }
 
 .attest-settings__icon-button:disabled {

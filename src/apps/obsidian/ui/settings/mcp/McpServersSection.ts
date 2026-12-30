@@ -15,7 +15,7 @@ import type { TextDirection } from "@core/i18n";
 import type { AttestSettings } from "@adapters/settings";
 import type { Translate } from "@adapters/i18n";
 import { renderGroupHeader, renderSettingRow } from "../settingRow";
-import { createIconButton, renderCategoryHeading } from "../shared";
+import { renderCategoryHeading } from "../shared";
 import type { RowStatus } from "../rowStatus";
 import { McpDeleteConfirmModal } from "./McpDeleteConfirmModal";
 import { mcpErrorText } from "@apps/obsidian/ui/shared/mcpErrorText";
@@ -84,18 +84,21 @@ export class McpServersSection {
           this.replace({ ...profile, enabledByDefault: !enabled, updatedAt: now() });
           void this.saveAndRedisplay();
         });
-        createIconButton(setting.controlEl, {
-          icon: "flask-conical",
-          label: t("mcp.settings.check"),
-          disabled: this.options.checks.isChecking(profile.id) || !this.launchConfirmed(profile),
-          onClick: () => void this.check(profile),
-        });
-        createIconButton(setting.controlEl, {
-          icon: "trash",
-          label: t("mcp.settings.deleteTooltip"),
-          onClick: () => this.confirmDelete(profile),
-        });
       },
+      menu: [
+        {
+          icon: "flask-conical",
+          title: t("mcp.settings.check"),
+          disabled: this.options.checks.isChecking(profile.id) || !this.launchConfirmed(profile),
+          onClick: () => this.check(profile),
+        },
+        {
+          icon: "trash",
+          title: t("mcp.settings.deleteTooltip"),
+          destructive: true,
+          onClick: () => this.confirmDelete(profile),
+        },
+      ],
       editLabel: t("mcp.serverModal.editTitle"),
       onEdit: () => this.openModal(profile),
     });

@@ -1,4 +1,5 @@
 import { renderGroupHeader, renderSettingRow } from "./settingRow";
+import { createIconButton } from "./shared";
 import { webSourcesSummary } from "./webSourceStatus";
 import type { WebSourcesSectionContext } from "./webSourcesContext";
 import { WebSourcesManagerModal } from "./WebSourcesManagerModal";
@@ -6,7 +7,7 @@ import { WebSourcesManagerModal } from "./WebSourcesManagerModal";
 export type { WebSourcesSectionContext } from "./webSourcesContext";
 
 /**
- * "External sources" summary: one row with the enabled count and names, and a Manage button that
+ * "External sources" summary: one row with the enabled count and names, and an arrow that
  * opens the dialog where every source is set up and switched.
  */
 export class WebSourcesSection {
@@ -25,11 +26,11 @@ export class WebSourcesSection {
       name: t("settings.webSources.count", { enabled: summary.enabled, total: summary.total }),
       status: summary.status,
       control: (setting) =>
-        setting.addButton((button) =>
-          button
-            .setButtonText(t("settings.webSources.manage"))
-            .onClick(() => new WebSourcesManagerModal(this.ctx.app, this.ctx).open()),
-        ),
+        createIconButton(setting.controlEl, {
+          icon: "arrow-left",
+          label: t("settings.webSources.manage"),
+          onClick: () => new WebSourcesManagerModal(this.ctx.app, this.ctx).open(),
+        }),
     });
     rowEl.title = t("settings.webSources.desc");
   }
