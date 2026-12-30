@@ -54,11 +54,11 @@ export function requireServerProfile(
   return profile;
 }
 
-export function resolveIndexProfileForUse(
+/** Picks the built index profile a turn reads, or undefined when none can be used. */
+export function findIndexProfileForUse(
   settings: AttestSettings,
-  translate: Translate,
   profileId?: string,
-): IndexProfile {
+): IndexProfile | undefined {
   const requested = profileId
     ? settings.indexProfiles.find(
         (profile) =>
@@ -73,14 +73,36 @@ export function resolveIndexProfileForUse(
     return requested ?? active;
   }
 
-  const firstIndexed = settings.indexProfiles.find(
-    (profile) => profile.isSuspended !== true && Boolean(profile.lastIndexedAt),
+  return (
+    requested ??
+    settings.indexProfiles.find(
+      (profile) => profile.isSuspended !== true && Boolean(profile.lastIndexedAt),
+    )
   );
-  if (!requested && !firstIndexed) {
+}
+
+export function resolveIndexProfileForUse(
+  settings: AttestSettings,
+  translate: Translate,
+  profileId?: string,
+): IndexProfile {
+  const profile = findIndexProfileForUse(settings, profileId);
+  if (!profile) {
     throw invalidSettings(translate("profile.error.indexNotBuilt"));
   }
+  return profile;
+}
 
-  return requested ?? firstIndexed!;
+/** Picks the built index profile a turn may read when it can also run without one, or undefined. */
+export function findOptionalIndexProfile(
+  settings: AttestSettings,
+  profileId?: string,
+): IndexProfile | undefined {
+  const indexProfiles = settings.indexProfiles.filter((profile) => {
+    const embedding = resolveEmbeddingModelProfile(settings, profile.embeddingModelProfileId);
+    return embedding !== undefined && resolveServerProfile(settings, embedding.serverProfileId);
+  });
+  return findIndexProfileForUse({ ...settings, indexProfiles }, profileId);
 }
 
 export function requireIndexProfile(

@@ -1,4 +1,3 @@
-import type { Translate } from "@adapters/i18n";
 import {
   sendsIndexResultsToWeb,
   type PlanReviewChoice,
@@ -41,7 +40,7 @@ export function renderPlanReview(
     const listEl = renderGroup(reviewEl, t("chat.deepResearch.review.steps"));
     for (const step of add) {
       const { branchId, title } = step.branch;
-      renderStep(renderChoice(listEl, branchId, title, excluded), plan, step, t);
+      renderStep(renderChoice(listEl, branchId, title, excluded), plan, step, context);
     }
   }
   if (cancel.length > 0) {
@@ -119,7 +118,7 @@ function renderStep(
   itemEl: HTMLElement,
   plan: ResearchPlan,
   step: ProposedStep,
-  t: Translate,
+  { t, showBranchScope }: ResearchCardContext,
 ): void {
   const { branch, evidence } = step;
   if (step.mayCarryNotes || sendsIndexResultsToWeb(plan, branch)) renderHandoffWarning(itemEl, t);
@@ -142,7 +141,9 @@ function renderStep(
   if (evidence.sites.length > 0) {
     renderNote(itemEl, t("chat.deepResearch.review.sites", { sites: evidence.sites.join(", ") }));
   }
-  renderNote(itemEl, t(`chat.deepResearch.review.scope.${branch.sourceScope}`));
+  if (showBranchScope !== false) {
+    renderNote(itemEl, t(`chat.deepResearch.review.scope.${branch.sourceScope}`));
+  }
 }
 
 /** Adds a muted line of plain text to a proposal item. */

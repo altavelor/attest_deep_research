@@ -125,10 +125,11 @@ describe("research plan review request", () => {
     ]);
   });
 
-  it("keeps the named sites within what a stored proposal can hold", async () => {
+  it("keeps the named sites within what a stored proposal can hold and names no MCP server as a site", async () => {
     const paths = ["p".repeat(4001), ...Array.from({ length: 8 }, (_, index) => `${index}.md`)];
     const many = () => [
       retrieved("file", webSource("file:///tides"), "No host"),
+      retrieved("mcp", webSource("mcp://tracker/0a1b"), "From a server"),
       ...paths.map((path) => retrieved(path, markdownSource(path), "Note")),
     ];
     const model = new ReviewModel([reviewReply(reviewStep("branch-2"))]);

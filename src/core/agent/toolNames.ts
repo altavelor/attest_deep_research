@@ -22,6 +22,7 @@ export const WEB_FETCH_SECTION_TOOL = "fetch_web_section";
 export const WEB_PAGE_METADATA_TOOL = "get_page_metadata";
 export const WEB_PAGE_LINKS_TOOL = "list_page_links";
 export const WEB_LOAD_TOOL = "load_web_pages";
+export const INDEX_ADD_TOOL = "add_to_index";
 export const FIND_IN_PAGES_TOOL = "find_in_pages";
 export const READ_PAGE_RANGE_TOOL = "read_page_range";
 
@@ -124,6 +125,7 @@ export const CATALOGUE_TOOL_NAMES: ReadonlySet<string> = new Set([
   ...PROMPT_TOOL_NAMES,
   LIST_INDEX_SOURCES_TOOL,
   LIST_INDEX_CHUNKS_TOOL,
+  INDEX_ADD_TOOL,
   FIND_IN_INDEX_TOOL,
   SUMMARIZE_INDEX_SOURCE_TOOL,
   GET_INDEX_SOURCE_OUTLINE_TOOL,

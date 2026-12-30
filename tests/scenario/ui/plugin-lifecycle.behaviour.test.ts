@@ -20,6 +20,10 @@ import { cloneIndexProfile, DEFAULT_INDEX_PROFILE, DEFAULT_SETTINGS } from "@ada
 import { ATTEST_CHAT_VIEW_TYPE } from "@apps/obsidian/ui/chat/AttestChatView";
 import { createContainer, resetDom, restoreDomTimers } from "../../support/domHarness";
 import { eventually, settle } from "../../support/async";
+import { createFakeNodeChild } from "../../support/mcpFakeProcess";
+import { confirmMcpLaunch } from "@adapters/mcp";
+import { mcpProfileWithTools, mcpStdioProfile } from "../../support/mcpProfiles";
+import { createTranslator } from "@adapters/i18n";
 
 const FOREIGN_VIEW_TYPE = "foreign-view";
 
@@ -413,6 +417,29 @@ describe("Attest vault warm-up caches", () => {
     resetDom();
   });
 
+  it("stops a started MCP server process when the plugin unloads", async () => {
+    const node = createFakeNodeChild(7);
+    const host = window as unknown as { require?: unknown };
+    host.require = () => ({ spawn: () => node.child });
+    try {
+      const desktopPlugin = createPlugin(app);
+      await desktopPlugin.onload();
+      const files = mcpStdioProfile("files");
+      confirmMcpLaunch(desktopPlugin.mcp.launchTrust, files);
+      void desktopPlugin.mcp.client
+        .callTool(files, "read", {}, new AbortController().signal)
+        .catch(() => undefined);
+
+      desktopPlugin.unload();
+
+      expect(node.written).toHaveLength(1);
+      expect(node.child.kill).toHaveBeenCalledWith("SIGTERM");
+    } finally {
+      delete host.require;
+      plugin.unload();
+    }
+  });
+
   it("releases its vault subscriptions when the plugin unloads", () => {
     expect(app.vault.listenerCount("create")).toBe(1);
     expect(app.vault.listenerCount("delete")).toBe(1);
@@ -524,6 +551,29 @@ describe("Attest chat session ownership", () => {
     expect(manager.getSession(session.sessionId)).toBe(session);
 
     await second.detach();
+
+    plugin.settings.mcpServers = [mcpProfileWithTools("tracker", "Tracker", ["search"])];
+    const turn = manager.createSession({
+      chatModelProfileId: "model",
+      searchMode: "indexOnly",
+      researchMode: "thinking",
+    });
+    await manager.start(turn.sessionId, {
+      question: "Which issues are open?",
+      chatHistory: [],
+      appendQuestion: true,
+      contextPaths: [],
+      activeFilePath: undefined,
+      includeActiveFile: false,
+      includeContextDiagnostics: false,
+      modelLabel: "Model",
+    });
+    await eventually(() => {
+      expect(manager.getSession(turn.sessionId)?.messages.at(-1)?.content).toBe(
+        createTranslator("en").t("profile.error.chatModelMissing"),
+      );
+    });
+
     plugin.unload();
 
     expect(manager.listSessions()).toEqual([]);
@@ -592,7 +642,7 @@ describe("Attest chat session ownership", () => {
       [...document.querySelectorAll(selector)].map((node) => node.textContent);
     await eventually(() => expect(shown("tr .attest-chat-index__tag-list")).toEqual(["Read"]));
     expect(shown(".attest-chat-index__mode")).toEqual([
-      "Web index: not used in Instant",
+      "External sources index: not used in Instant",
       `Vault search: on for this chat · index “${DEFAULT_INDEX_PROFILE.name}”`,
     ]);
   });

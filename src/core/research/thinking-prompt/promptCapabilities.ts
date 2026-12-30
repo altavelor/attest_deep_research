@@ -24,6 +24,8 @@ import type { PageToolScope, PageToolSet } from "@core/agent/tool";
 
 export type ToolSet = ReadonlySet<string>;
 
+export type PageContent = "web" | "mcp";
+
 export interface PromptCapabilities {
   tools: ToolSet;
   web: boolean;
@@ -46,6 +48,8 @@ export interface PromptCapabilities {
   calculations: boolean;
 
   parallelToolCalls: boolean;
+
+  pageContent?: PageContent;
 }
 
 export interface PromptCapabilityInput {
@@ -56,6 +60,8 @@ export interface PromptCapabilityInput {
   pageScope?: PageToolScope;
 
   pageToolSet?: PageToolSet;
+
+  pageContent?: PageContent;
 }
 
 /** Derives the capability flags the prompt branches on from the registered tool names. */
@@ -90,6 +96,7 @@ export function resolvePromptCapabilities(input: PromptCapabilityInput): PromptC
     clarification: tools.has(ASK_CLARIFICATION_TOOL),
     calculations: tools.has(RUN_JS_TOOL),
     parallelToolCalls: input.parallelToolCalls === true,
+    ...(input.pageContent ? { pageContent: input.pageContent } : {}),
   };
 }
 

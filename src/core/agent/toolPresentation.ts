@@ -13,6 +13,7 @@ import {
   GET_SOURCE_METADATA_TOOL,
   GET_SOURCE_SUMMARY_TOOL,
   IMAGE_SEARCH_TOOL,
+  INDEX_ADD_TOOL,
   INDEX_SEARCH_TOOL,
   LIST_INDEX_CHUNKS_TOOL,
   LIST_INDEX_SOURCES_TOOL,
@@ -126,6 +127,10 @@ export const TOOL_PRESENTATIONS: Readonly<Record<string, ToolPresentation>> = {
         ? `Searching the index for ${quoted(query)}${scope}`
         : `Searching the index${scope}`;
     },
+  },
+  [INDEX_ADD_TOOL]: {
+    title: "Save to index",
+    intent: () => "Saving an MCP result to the index",
   },
   [SEARCH_NOTES_TOOL]: {
     title: "Search notes",

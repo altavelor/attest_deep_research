@@ -142,6 +142,13 @@ export class SubAgentRunner implements SubAgentPort {
         parallelToolCalls: SUB_AGENT_POLICY.parallelToolCalls,
         pageScope: created.tools.pageScope(INDEX_SEARCH_TOOL),
         pageToolSet: created.tools.pageToolSet(),
+        ...(created.tools.pageContent() ? { pageContent: created.tools.pageContent() } : {}),
+        ...(toolsetOptions.mcp
+          ? {
+              mcpSources: toolsetOptions.mcp.sources(),
+              ...(toolsetOptions.mcpEvidence === true ? { mcpEvidence: true } : {}),
+            }
+          : {}),
       },
     });
     messages.splice(1, 0, {
@@ -149,6 +156,7 @@ export class SubAgentRunner implements SubAgentPort {
       content: buildSubAgentFraming({
         maxSearches,
         ...(input.resources ? { resources: input.resources } : {}),
+        ...(toolsetOptions.mcp && !created.tools.has("search_web") ? { webSearchTool: false } : {}),
       }),
     });
 

@@ -1,3 +1,4 @@
+import type { McpTurnToolset } from "@application/ports";
 import {
   AgentRunDiagnosticCollector,
   type ResearchStreamEvent,
@@ -41,7 +42,7 @@ import {
 } from "@core/chat/sourceRegistry";
 import { artifactCitationIds } from "@core/chat/artifactCitations";
 import type { ChatFileBaseline, ChatRepository, ChatStorageError } from "@application/ports/chat";
-import { validatePublicWebUrl, webEvidenceId } from "@application/sources";
+import { citedWebEvidenceId } from "@application/sources";
 import type { SubAgentInspectionPort } from "@application/ports/subAgent";
 import { isNonTerminalChatSessionStatus } from "@core/chat/chatSession";
 import { boundResearchDepth, type SaveChatInput, type SavedChat } from "@core/chat/savedChat";
@@ -240,6 +241,7 @@ export class ChatSessionRuntime {
         this.controller.signal,
         { mode, thinkingLevel },
       );
+      const mcp = this.turnMcpToolset();
       let completed = false;
 
       for await (const raw of service.answer({
@@ -268,6 +270,7 @@ export class ChatSessionRuntime {
         resolveEvidence: (revisionIds) =>
           resolveConversationEvidence(this.state.sourceRegistry, revisionIds),
         signal: this.controller.signal,
+        ...(mcp ? { mcp } : {}),
         onRunMetrics: createRunMetricsSink({
           state: this.state,
           isFenced: () => this.isFenced(runId),
@@ -332,6 +335,13 @@ export class ChatSessionRuntime {
     }
   }
 
+  private turnMcpToolset(): McpTurnToolset | undefined {
+    return this.host.environment.createMcpTurnToolset?.({
+      chatSessionId: this.state.sessionId,
+      settings: this.state.chatSettings,
+    });
+  }
+
   /** Counts a flushed or coalesced presentation update against the active run. */
   recordRender(kind: "markdown" | "coalesced"): void {
     if (kind === "markdown") this.diagnostics?.recordMarkdownRender();
@@ -380,8 +390,8 @@ export class ChatSessionRuntime {
       const cited = new Set<string>();
       for (const chunk of boundAnswer.evidence ?? []) {
         if (chunk.source.kind !== "web") continue;
-        const url = validatePublicWebUrl(chunk.source.url);
-        if (url.ok) cited.add(webEvidenceId(url.url));
+        const id = citedWebEvidenceId(chunk.source);
+        if (id) cited.add(id);
       }
       if (cited.size > 0) {
         void environment.webPages

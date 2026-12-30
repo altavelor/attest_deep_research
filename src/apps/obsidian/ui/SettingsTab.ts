@@ -1,4 +1,4 @@
-import { App, Notice, PluginSettingTab, Setting, setIcon } from "obsidian";
+import { App, Notice, Platform, PluginSettingTab, Setting, setIcon } from "obsidian";
 import type { SettingDefinitionItem, SettingGroup } from "obsidian";
 
 import type AttestPlugin from "@apps/obsidian/main";
@@ -9,6 +9,7 @@ import { GeneralSettingsSection } from "./settings/GeneralSettingsSection";
 import { SettingsCapabilityProber } from "./settings/SettingsCapabilityProber";
 import { IndexProfilesSection } from "./settings/IndexProfilesSection";
 import { ModelProfilesSection } from "./settings/ModelProfilesSection";
+import { McpServersSection } from "./settings/mcp";
 import { NewChatDefaultsSection } from "./settings/NewChatDefaultsSection";
 import { RetrievalSettingsSection } from "./settings/RetrievalSettingsSection";
 import { renderCategoryHeading } from "./settings/shared";
@@ -24,6 +25,7 @@ import { revealRow } from "./settings/revealRow";
 /** Thin Obsidian settings-tab composition root for focused settings sections. */
 export class AttestSettingTab extends PluginSettingTab {
   private unsubscribeCapabilityProbes: (() => void) | null = null;
+  private unsubscribeMcpChecks: (() => void) | null = null;
   private readonly fetchedModelsByServerId = new Map<string, DiscoveredModel[]>();
   private metadataRefreshStarted = false;
   private readonly prober: SettingsCapabilityProber;
@@ -90,6 +92,12 @@ export class AttestSettingTab extends PluginSettingTab {
         this.redisplay();
       }, 0);
     });
+    const stopChecks = this.plugin.mcp.catalog.subscribe(() => this.redisplay());
+    const stopChanges = this.plugin.mcp.changes.subscribe(() => this.redisplay());
+    this.unsubscribeMcpChecks = () => {
+      stopChecks();
+      stopChanges();
+    };
     normalizeSettingsState(this.plugin.settings);
     containerEl.empty();
     containerEl.addClass("attest-settings");
@@ -105,6 +113,20 @@ export class AttestSettingTab extends PluginSettingTab {
       settings: this.plugin.settings,
       fetchedModelsByServerId: this.fetchedModelsByServerId,
       prober: this.prober,
+      saveSettings: () => this.saveSettings(),
+      requestRedisplay: () => this.redisplay(),
+    }).render(containerEl);
+    const mcpHeadingIndex = containerEl.childElementCount;
+    new McpServersSection({
+      app: this.app,
+      t: this.plugin.translate,
+      getDirection: () => this.plugin.getTranslator().direction,
+      settings: this.plugin.settings,
+      desktop: Platform.isDesktop,
+      checks: this.plugin.mcp.catalog,
+      client: this.plugin.mcp.client,
+      approvals: this.plugin.mcp.approvals,
+      launchTrust: this.plugin.mcp.launchTrust,
       saveSettings: () => this.saveSettings(),
       requestRedisplay: () => this.redisplay(),
     }).render(containerEl);
@@ -127,6 +149,9 @@ export class AttestSettingTab extends PluginSettingTab {
     }).render(containerEl);
     this.renderGeneralSettings(containerEl);
     this.containerEl.scrollTop = scrollTop;
+    if (this.plugin.takeRequestedSettingsSection() === "mcp") {
+      containerEl.children[mcpHeadingIndex]?.scrollIntoView({ block: "start" });
+    }
 
     if (!this.metadataRefreshStarted) {
       this.metadataRefreshStarted = true;
@@ -147,6 +172,8 @@ export class AttestSettingTab extends PluginSettingTab {
     this.revealTimers.clear();
     this.unsubscribeCapabilityProbes?.();
     this.unsubscribeCapabilityProbes = null;
+    this.unsubscribeMcpChecks?.();
+    this.unsubscribeMcpChecks = null;
     this.indexProfiles.dispose();
   }
 

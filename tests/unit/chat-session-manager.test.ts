@@ -15,7 +15,7 @@ import { createTestSessionManager, type TestSessionManagerOptions } from "../sup
 import { settle } from "../support/async";
 import { webEvidenceId } from "@application/sources";
 import { fakeChatWebPages, fakeChatWebPagesStore } from "../support/chatWebPagesFake";
-import { retrieved, webSource } from "../support/factories";
+import { mcpWebSource, retrieved, webSource } from "../support/factories";
 
 const settings: SavedChatSettings = {
   chatModelProfileId: "model-id",
@@ -1209,9 +1209,11 @@ describe("chat session manager lifecycle", () => {
 
     const cited = retrieved("web:cited", webSource("https://example.com/cited"), "Cited text.");
     const unused = retrieved("web:unused", webSource("https://example.com/unused"), "Unused text.");
+    const mcpSource = mcpWebSource();
+    const fromMcp = retrieved("web:mcp", mcpSource, "Text an MCP server supplied.");
     const answer = gated.requests[0]!.finalizeAnswer!({
-      ...answerFor("A claim [web:cited]."),
-      evidence: [cited, unused],
+      ...answerFor("A claim [web:cited] and another [web:mcp]."),
+      evidence: [cited, unused, fromMcp],
     });
     gated.gates[0].emit({ type: "complete", answer });
     gated.gates[0].end();
@@ -1234,7 +1236,10 @@ describe("chat session manager lifecycle", () => {
     expect(nextStop).not.toBe(firstStop);
     expect(session.chatId).toBeTruthy();
     expect(store.open).toHaveBeenCalledWith(session.chatId);
-    expect(markCited).toHaveBeenCalledExactlyOnceWith([webEvidenceId("https://example.com/cited")]);
+    expect(markCited).toHaveBeenCalledExactlyOnceWith([
+      webEvidenceId("https://example.com/cited"),
+      webEvidenceId(mcpSource.url),
+    ]);
     await manager.dispose();
   });
 

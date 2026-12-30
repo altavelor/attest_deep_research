@@ -83,6 +83,12 @@
   white-space: nowrap;
 }
 
+.attest-chat__citation-block-origin {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  overflow-wrap: anywhere;
+}
+
 .attest-chat__citation-copy {
   width: 1.75rem;
   height: 1.75rem;

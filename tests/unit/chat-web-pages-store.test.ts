@@ -12,6 +12,7 @@ it("rejects unsafe IDs and a self-copy before accessing the file system", async 
     fileSystem: new Proxy({} as FileSystemPort, { get: access }),
     limits: { maxPageChars: 100, maxBytes: 100, totalBytes: 100 },
     embedding: () => null,
+    mcpEmbedAllowed: () => false,
     now: () => new Date(0),
     onWarning: vi.fn(),
   });

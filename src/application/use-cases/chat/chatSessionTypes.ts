@@ -1,5 +1,10 @@
 import type { RunMetrics } from "@application/contracts/research";
-import type { ChatFilesLifecycle, ChatImageStore, ChatWebPagesStore } from "@application/ports";
+import type {
+  ChatFilesLifecycle,
+  ChatImageStore,
+  ChatWebPagesStore,
+  McpTurnToolset,
+} from "@application/ports";
 import type { ChatDisplayMessage } from "@core/conversation";
 import type { ChatAttachment } from "@core/chat/chatAttachment";
 import type { ClarificationReply, ResearchAnswer } from "@core/answer";
@@ -119,6 +124,10 @@ export interface ChatSessionEnvironment {
   subAgentServices?: ChatSubAgentServices;
   scheduleTimeout?: (callback: () => void, delayMs: number) => { cancel(): void };
   webPages?: ChatWebPagesStore;
+  createMcpTurnToolset?(input: {
+    chatSessionId: string;
+    settings: SavedChatSettings;
+  }): McpTurnToolset | undefined;
   chatImages?: ChatImageStore;
   chatFiles?: ChatFilesLifecycle;
 }

@@ -166,6 +166,8 @@ export interface SearchProvider {
   requestTotals?(): WebRequestTotals;
 }
 
+export type WebPageReader = Pick<SearchProvider, "fetchPage" | "fetchMetadata">;
+
 export interface WebSearchSource extends SearchProvider {
   descriptor: WebSourceDescriptor;
 

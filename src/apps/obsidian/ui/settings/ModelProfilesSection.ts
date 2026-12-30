@@ -61,8 +61,6 @@ export class ModelProfilesSection {
       renderSettingRow(group, {
         t,
         name: t("settings.models.server.empty"),
-        control: (setting) =>
-          setting.addButton((button) => button.setButtonText(addLabel).setCta().onClick(onAdd)),
       });
       return;
     }
@@ -229,8 +227,6 @@ export class ModelProfilesSection {
       renderSettingRow(group, {
         t,
         name: t("settings.models.embedding.empty"),
-        control: (setting) =>
-          setting.addButton((button) => button.setButtonText(addLabel).setCta().onClick(onAdd)),
       });
       return;
     }

@@ -4,6 +4,7 @@ import { Citation } from "@core/model";
 import { SourceReference } from "@core/model";
 import { validatePublicWebUrl } from "@application/sources/WebUrlPolicy";
 import { linkifyUrlCitations } from "@application/use-cases/research";
+import { mcpLinkDestination, mcpSourceCaption, mcpSourceDisplay } from "@core/retrieval";
 
 export interface NoteCitationResult {
   content: string;
@@ -94,8 +95,18 @@ function footnoteLink(source: SourceReference): string {
     return literalMarkdown(attachedDisplayPath(source.path));
   }
   switch (source.kind) {
-    case "web":
-      return `[${cleanLabel(source.title || source.url)}](${source.url})`;
+    case "web": {
+      const mcp = mcpSourceDisplay(source);
+      if (!mcp) {
+        const caption = mcpSourceCaption(source);
+        return caption === undefined
+          ? `[${cleanLabel(source.title || source.url)}](${source.url})`
+          : literalMarkdown(caption);
+      }
+      return mcp.href
+        ? `[${cleanLabel(mcp.label)}](${mcpLinkDestination(mcp.href)}) (MCP: ${literalMarkdown(mcp.serverName)})`
+        : literalMarkdown(mcp.label);
+    }
     case "markdown": {
       const target = source.blockId ? `${source.path}#^${source.blockId}` : source.path;
       const heading = source.headingPath.length > 0 ? ` > ${source.headingPath.join(" > ")}` : "";

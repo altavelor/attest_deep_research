@@ -13,7 +13,12 @@ import {
   createWebSearchSources,
   DuckDuckGoSearchProvider,
 } from "@adapters/web";
-import type { ChatWebPages, SearchProvider, WebSearchSource } from "@application/ports";
+import type {
+  ChatWebPages,
+  SearchProvider,
+  WebPageReader,
+  WebSearchSource,
+} from "@application/ports";
 import {
   FetchFallbackChain,
   refreshChatWebPage,
@@ -50,6 +55,30 @@ export interface WebSearchFactoryOptions {
   isMobile?: boolean;
 }
 
+export function createWebPageReader(
+  options: Pick<WebSearchFactoryOptions, "settings" | "logger" | "isMobile">,
+): WebPageReader {
+  const runtime = { fetch: obsidianRequestFetch, logger: options.logger };
+  const chain = createPageFetchChain(
+    createPageFetchPrimary(runtime, options.isMobile),
+    options.settings,
+    runtime,
+  );
+  return { fetchPage: chain.fetchPage.bind(chain), fetchMetadata: chain.fetchMetadata.bind(chain) };
+}
+
+function createPageFetchPrimary(
+  runtime: { fetch: typeof obsidianRequestFetch; logger: PluginDebugLogger },
+  isMobile?: boolean,
+): DuckDuckGoSearchProvider {
+  return new DuckDuckGoSearchProvider({
+    ...runtime,
+    fetchSupportsManualRedirects: false,
+    pdfParser: new PdfJsTextParser(),
+    pdfReads: isMobile ? mobilePdfReads : desktopPdfReads,
+  });
+}
+
 /** Creates the research web-search planner and its page-fetch fallback chain. */
 export function createWebSearchProvider(
   options: WebSearchFactoryOptions,
@@ -61,12 +90,7 @@ export function createWebSearchProvider(
   const duckDuckGoProfile = options.settings.webSources.find(
     (profile) => profile.sourceId === DUCKDUCKGO_DESCRIPTOR.id,
   );
-  const duckDuckGo = new DuckDuckGoSearchProvider({
-    ...runtime,
-    fetchSupportsManualRedirects: false,
-    pdfParser: new PdfJsTextParser(),
-    pdfReads: options.isMobile ? mobilePdfReads : desktopPdfReads,
-  });
+  const duckDuckGo = createPageFetchPrimary(runtime, options.isMobile);
   const hubSources = createWebSearchSources(options.settings.webSources, runtime);
   const pool: WebSearchSource[] = [
     ...(isWebSourceActive(duckDuckGoProfile)

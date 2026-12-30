@@ -22,18 +22,22 @@ import type { ChatWebPages, SubAgentExecutionPort } from "@application/ports";
 import { createResearchToolRegistry } from "@adapters/research-tools";
 import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import { fakeParentRun } from "../support/subAgentSessions";
-import { collectAsync } from "../support/async";
+import { collectAsync, settle } from "../support/async";
+import { diagnosticsHtml } from "../support/chatReport";
+import { callRound, harness as mcpHarness, TOOL } from "../support/mcpThinkingHarness";
+import type { ModelRoundProvider } from "@core/agent";
 import {
   BranchModelRounds,
   MemoryResearchState,
   PlanAndReportModel,
+  planReply,
   ResearchRegistry,
   deepResearchService,
 } from "../support/deepResearch";
 import { fixedNow, markdownSource, retrieved } from "../support/factories";
 import { MemoryFileSystem } from "../support/memoryFileSystem";
 import { imageSearchSource, providerImage } from "../support/imageSearch";
-import { FakeRetriever, FakeSearchProvider } from "../support/researchFakes";
+import { FakeRetriever, FakeSearchProvider, scriptedModelRounds } from "../support/researchFakes";
 
 const retriever = () =>
   new FakeRetriever({
@@ -50,23 +54,41 @@ const retriever = () =>
 
 interface Harness {
   model: PlanAndReportModel;
-  rounds: BranchModelRounds;
+  rounds: ModelRoundProvider;
   registry: ResearchRegistry;
   imageSearch?: ImageSearchRegistry;
   webSearch?: boolean;
+  noIndex?: boolean;
   searchMode?: ResearchRequest["searchMode"];
   webPages?: ChatWebPages;
+  timer?: (delayMs: number, callback: () => void) => () => void;
+  parallelCalls?: boolean;
+}
+
+function branchRounds(harness: Harness): BranchModelRounds {
+  return harness.rounds as BranchModelRounds;
 }
 
 function answer(harness: Harness, request: Omit<ResearchRequest, "mode">) {
   return collectAsync(
     deepResearchService(harness.model, {
-      retriever: retriever(),
+      retriever: harness.noIndex ? undefined : retriever(),
       modelRound: harness.rounds,
       ...(harness.webPages ? { webPages: harness.webPages } : {}),
       ...(harness.imageSearch ? { imageSearch: harness.imageSearch } : {}),
       ...((harness.webSearch ?? harness.imageSearch !== undefined)
         ? { searchProvider: new FakeSearchProvider() }
+        : {}),
+      ...(harness.timer ? { researchTimer: harness.timer } : {}),
+      ...(harness.parallelCalls
+        ? {
+            toolCapabilities: {
+              calls: true,
+              choiceRequired: true,
+              choiceSpecific: true,
+              parallelCalls: true,
+            },
+          }
         : {}),
     }).answer({
       searchMode: harness.searchMode,
@@ -133,8 +155,8 @@ describe("deep research run", () => {
 
       await answer(run, { question: "Approve", researchState: port, research: decision });
 
-      expect(run.rounds.tasks[0]).toContain(`search the pages ${told}`);
-      expect(run.rounds.tasks[0]).not.toContain(not);
+      expect(branchRounds(run).tasks[0]).toContain(`search the pages ${told}`);
+      expect(branchRounds(run).tasks[0]).not.toContain(not);
     },
   );
 
@@ -245,7 +267,7 @@ describe("deep research run", () => {
     ]);
     expect(port.commits.map((state) => state.phase)).not.toContain("discovering");
     expect(port.commits.at(-1)!.discovery).toBeNull();
-    expect(run.rounds.tasks[2]).toContain(
+    expect(branchRounds(run).tasks[2]).toContain(
       '<earlier branch="Background ">\n(unverified excerpt of its findings)\n' +
         "> The moon pulls the oceans and causes tides {{prior 1}}.",
     );
@@ -331,7 +353,7 @@ describe("deep research run", () => {
 
   it("preserves report blocks, their sources and galleries through chat persistence and commits the written report on a stop", async () => {
     const run = harness();
-    run.rounds.closing = () => " The readings were 12.5 and 15.";
+    branchRounds(run).closing = () => " The readings were 12.5 and 15.";
     const metrics = {
       type: "metrics",
       title: "Annual readings",
@@ -468,9 +490,10 @@ describe("deep research run", () => {
   it("continues a stopped research without rerunning completed branches and keeps it open when the summary is cut twice", async () => {
     const run = harness();
     const { port, decision } = await approvedResearch(run);
-    run.rounds.hang.add("Collect details");
+    const rounds = run.rounds as BranchModelRounds;
+    rounds.hang.add("Collect details");
     const stop = new AbortController();
-    run.rounds.onHang = () => stop.abort();
+    rounds.onHang = () => stop.abort();
     await expect(
       answer(run, {
         question: "Approve",
@@ -486,8 +509,8 @@ describe("deep research run", () => {
       "pending",
     ]);
 
-    run.rounds.hang.clear();
-    run.rounds.tasks.length = 0;
+    rounds.hang.clear();
+    rounds.tasks.length = 0;
     const [first, ...rest] = paused.executions;
     const tampered = {
       ...first!,
@@ -505,7 +528,7 @@ describe("deep research run", () => {
       research: { type: "continue", researchId: paused.researchId },
     });
 
-    expect(run.rounds.tasks.map((task) => task.includes("Collect background"))).not.toContain(true);
+    expect(rounds.tasks.map((task) => task.includes("Collect background"))).not.toContain(true);
     const unwritten = resumed.commits.at(-1)!;
     const failure = "The output limit was reached after 4 words of reasoning, before the report.";
     expect(unwritten).toMatchObject({ phase: "synthesizing", reportFailure: failure });
@@ -586,6 +609,7 @@ describe("deep research run", () => {
   });
 
   it("writes a stopped research up from what it collected, running no branch and searching no image, in a chat without a readable source", async () => {
+    const tracker = mcpHarness();
     const run = harness();
     const search = vi.fn(async () => [providerImage("tides", "Ocean tides")]);
     run.imageSearch = { enabledImageSources: () => [imageSearchSource(search)] };
@@ -594,9 +618,9 @@ describe("deep research run", () => {
       "\n",
     );
     const { port, decision } = await approvedResearch(run);
-    run.rounds.hang.add("Collect details");
+    branchRounds(run).hang.add("Collect details");
     const stop = new AbortController();
-    run.rounds.onHang = () => stop.abort();
+    branchRounds(run).onHang = () => stop.abort();
     await expect(
       answer(run, {
         question: "Approve",
@@ -606,7 +630,7 @@ describe("deep research run", () => {
       }),
     ).rejects.toMatchObject({ name: "AbortError" });
     const paused = port.commits.at(-1)!;
-    run.rounds.tasks.length = 0;
+    branchRounds(run).tasks.length = 0;
     run.searchMode = "webOnly";
     run.webSearch = false;
     const resumed = reloaded(paused);
@@ -614,11 +638,13 @@ describe("deep research run", () => {
       question: "Report",
       researchState: resumed,
       research: { type: "report", researchId: paused.researchId },
+      mcp: tracker.mcp,
       includeContextDiagnostics: true,
     });
 
-    expect(run.rounds.tasks).toEqual([]);
+    expect(branchRounds(run).tasks).toEqual([]);
     expect(search).not.toHaveBeenCalled();
+    expect(tracker.calls()).toEqual([]);
     expect(resumed.commits[1]).toMatchObject({ phase: "synthesizing" });
     expect(resumed.commits[1]!.executions.map((execution) => execution.state)).toEqual([
       "completed",
@@ -693,7 +719,7 @@ describe("deep research run", () => {
   it("ends the turn as failed when every branch fails all its attempts", async () => {
     const run = harness();
     const { port, decision } = await approvedResearch(run);
-    run.rounds.runRound = () => Promise.reject(new Error("Model down"));
+    branchRounds(run).runRound = () => Promise.reject(new Error("Model down"));
     const events = await answer(run, {
       question: "Approve",
       researchState: port,
@@ -726,5 +752,248 @@ describe("deep research run", () => {
       missingBranches: [],
       stopReason: ENGLISH_RESEARCH_LABELS.stopSettled,
     });
+  });
+
+  it("offers the chat's MCP tools to main-path branches only after approval and labels their calls by server", async () => {
+    const tracker = mcpHarness();
+    const run = harness();
+    run.rounds = scriptedModelRounds((request) =>
+      request.messages.at(-1)?.role === "tool"
+        ? {
+            items: [{ type: "text", text: "Issue #7 is open." }],
+            stopReason: "complete",
+          }
+        : callRound("mcp-1"),
+    );
+    const port = new MemoryResearchState();
+    await answer(run, { question: "Tides?", researchState: port, mcp: tracker.mcp });
+    expect(tracker.server.requests).toEqual([]);
+    const pending = port.commits.at(-1)!;
+    const events = await answer(run, {
+      question: "Approve",
+      researchState: port,
+      mcp: tracker.mcp,
+      includeContextDiagnostics: true,
+      research: {
+        type: "decision",
+        decision: {
+          researchId: pending.researchId,
+          decisionId: pending.pending!.decisionId,
+          expectedRevision: pending.revision,
+          payload: { action: "approve" },
+        },
+      },
+    });
+
+    const offered = (run.rounds as ReturnType<typeof scriptedModelRounds>).requests.map(
+      (request) => request.tools?.map((tool) => tool.function.name) ?? [],
+    );
+    expect(offered.every((names) => names.includes(TOOL))).toBe(true);
+    const systems = (run.rounds as ReturnType<typeof scriptedModelRounds>).requests.map(
+      (request) => request.messages[0]!.content,
+    );
+    expect(systems.every((text) => text.includes("### Трекер задач (tracker)\n"))).toBe(true);
+    const works = port.commits.at(-1)!.executions.map((execution) => execution.workId);
+    const starts = events.flatMap((event) => (event.type === "tool-call-start" ? [event] : []));
+    expect(tracker.calls()).toHaveLength(starts.length);
+    expect(starts.slice(0, works.length).map((event) => [event.id, event.label])).toEqual(
+      works.map((workId) => [`${workId}:mcp-1`, "Трекер задач (tracker) › search_issues"]),
+    );
+    const modelTools = run.model.requests.flatMap((request) => request.tools ?? []);
+    expect(
+      modelTools.map((tool) => tool.function.name).filter((name) => name.startsWith("mcp_")),
+    ).toEqual([]);
+    const report = completeAnswer(events)!;
+    expect(report.contextDiagnostics?.mcp?.calls).toEqual(
+      starts.map(() => expect.objectContaining({ item: "search_issues", ok: true })),
+    );
+    const shared =
+      JSON.stringify(buildRunFlow(report.contextDiagnostics!)) +
+      diagnosticsHtml(report.contextDiagnostics!);
+    expect(shared).not.toMatch(/PDF export issue|"query"|sk-live/u);
+    expect(report.citations).toEqual([]);
+    expect(
+      run.model.requests.some((request) =>
+        String(request.messages.at(-1)?.content).includes('sources="none"'),
+      ),
+    ).toBe(true);
+    expect(report.answer).not.toContain("Issue #7");
+    expect(JSON.stringify(port.commits.at(-1))).not.toMatch(/tracker|mcp/u);
+  });
+
+  it("cites the result of a search server from a main-path branch in the report as that server's source, read and not withheld", async () => {
+    const tracker = mcpHarness({ role: "web-search", toolText: "Tides follow the moon." });
+    const run = harness();
+    branchRounds(run).tool = TOOL;
+    const { port, decision } = await approvedResearch(run);
+
+    const events = await answer(run, {
+      question: "Approve",
+      researchState: port,
+      research: decision,
+      mcp: tracker.mcp,
+    });
+
+    const final = port.commits.at(-1)!;
+    const finding = final.executions[0]!.finding!;
+    const [token] = finding.citationTokens;
+    const cited = completeAnswer(events)!.evidence!.find(
+      (chunk) => chunk.source.kind === "web" && chunk.source.mcp,
+    );
+    expect(final.executions.map((entry) => entry.path)).toEqual(["main", "main", "main"]);
+    expect(run.registry.resolveEvidence([token!])[0]!.source).toMatchObject({
+      mcp: { serverName: "Трекер задач (tracker)" },
+    });
+    expect(cited).toBeDefined();
+    expect(finding.unreadCitedTokens ?? []).not.toContain(token);
+    expect(final.report!.markdown).toContain(`[${token}]`);
+    expect(final.report!.markdown).not.toContain("[source unavailable]");
+    expect(tracker.mcp.fullResult("call-1")).toBeUndefined();
+  });
+
+  it("runs the research of a chat with no index and no built-in web on its MCP tools and stores only a built-in branch scope", async () => {
+    const tracker = mcpHarness();
+    const run = harness();
+    run.noIndex = true;
+    run.searchMode = "none";
+    run.webSearch = false;
+    const search = vi.fn(async () => [providerImage("tides", "Ocean tides")]);
+    run.imageSearch = { enabledImageSources: () => [imageSearchSource(search)] };
+    run.model.reportSuffix = ["", "", "```attest-images", '{"query":"ocean tides"}', "```"].join(
+      "\n",
+    );
+    run.rounds = scriptedModelRounds((request) =>
+      request.messages.at(-1)?.role === "tool"
+        ? { items: [{ type: "text", text: "Issue #7 is open." }], stopReason: "complete" }
+        : callRound("mcp-1"),
+    );
+    const port = new MemoryResearchState();
+    await answer(run, { question: "Tides?", researchState: port, mcp: tracker.mcp });
+    const pending = port.commits.at(-1)!;
+    const approve = {
+      question: "Approve",
+      researchState: port,
+      research: {
+        type: "decision" as const,
+        decision: {
+          researchId: pending.researchId,
+          decisionId: pending.pending!.decisionId,
+          expectedRevision: pending.revision,
+          payload: { action: "approve" },
+        },
+      },
+    };
+    const resume = {
+      question: "Continue",
+      researchState: port,
+      research: { type: "continue" as const, researchId: pending.researchId },
+    };
+    const preflight = { details: { reason: "research-preflight" } };
+    await expect(answer(run, approve)).rejects.toMatchObject(preflight);
+    await expect(answer(run, resume)).rejects.toMatchObject(preflight);
+    expect(tracker.calls()).toEqual([]);
+    await answer(run, { ...resume, mcp: tracker.mcp });
+
+    const final = port.commits.at(-1)!;
+    expect(final.phase).toBe("completed");
+    expect(new Set(final.plan!.branches.map((branch) => branch.sourceScope))).toEqual(
+      new Set(["indexAndWeb"]),
+    );
+    expect(tracker.calls().length).toBeGreaterThan(0);
+    expect(search).not.toHaveBeenCalled();
+    expect(JSON.stringify(port.commits)).not.toContain("mcpOnly");
+  });
+
+  it("continues an approved plan whose index is gone: an index-only branch runs on the MCP tools alone, or fails without them", async () => {
+    const tracker = mcpHarness();
+    const run = harness();
+    run.webSearch = true;
+    run.searchMode = "indexAndWeb";
+    const plan = JSON.parse(planReply(3)) as { branches: Record<string, unknown>[] };
+    plan.branches[0]!.sourceScope = "indexOnly";
+    run.model.plan = JSON.stringify(plan);
+    const rounds = scriptedModelRounds((request) =>
+      request.tools?.some((tool) => tool.function.name === TOOL) &&
+      request.messages.at(-1)?.role !== "tool"
+        ? callRound("mcp-1")
+        : { items: [{ type: "text", text: "Done." }], stopReason: "complete" },
+    );
+    run.rounds = rounds;
+    const { port, decision } = await approvedResearch(run);
+    run.noIndex = true;
+    const without = reloaded(port.commits.at(-1)!);
+    await answer(run, { question: "Approve", researchState: without, research: decision });
+    expect(without.commits.at(-1)!.executions[0]).toMatchObject({
+      state: "failed",
+      terminalReason: ENGLISH_RESEARCH_LABELS.branchUnavailable,
+    });
+    expect(tracker.calls()).toEqual([]);
+
+    await answer(run, {
+      question: "Approve",
+      researchState: port,
+      research: decision,
+      mcp: tracker.mcp,
+    });
+
+    expect(port.commits.at(-1)!.phase).toBe("completed");
+    const offered = (task: string) =>
+      rounds.requests
+        .filter((request) =>
+          request.messages.some((message) => String(message.content).includes(task)),
+        )
+        .flatMap((request) => request.tools?.map((tool) => tool.function.name) ?? []);
+    expect(offered("Collect background")).toContain(TOOL);
+    expect(offered("Collect background")).not.toContain("search_web");
+    expect(offered("Collect context")).toContain("search_web");
+    expect(offered("Collect context")).not.toContain("search_index");
+    expect(tracker.calls().length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("declines a pending MCP approval and keeps queued MCP calls off the server when the run is stopped", async () => {
+    const tracker = mcpHarness({ approval: "ask" });
+    const run = harness();
+    run.parallelCalls = true;
+    run.rounds = scriptedModelRounds(() => ({
+      items: ["mcp-1", "mcp-2"].map((id) => ({
+        type: "toolCall" as const,
+        call: { id, name: TOOL, arguments: { query: "pdf" } },
+      })),
+      stopReason: "tool_calls",
+    }));
+    const { port, decision } = await approvedResearch(run);
+    const stop = new AbortController();
+    const unsubscribe = tracker.approvals.subscribe(() => {
+      if (tracker.approvals.pending("chat-1").length > 0) stop.abort();
+    });
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      await expect(
+        answer(run, {
+          question: "Approve",
+          researchState: port,
+          research: decision,
+          mcp: tracker.mcp,
+          signal: stop.signal,
+        }),
+      ).rejects.toMatchObject({ name: "AbortError" });
+      await settle();
+    } finally {
+      unsubscribe();
+      process.off("unhandledRejection", onUnhandled);
+    }
+
+    expect(stop.signal.aborted).toBe(true);
+    expect(tracker.approvals.pending("chat-1")).toEqual([]);
+    expect(tracker.calls()).toEqual([]);
+    expect(tracker.mcp.diagnostics().calls).toEqual([]);
+    expect(unhandled).toEqual([]);
+    expect(port.commits.at(-1)!.executions.map((execution) => execution.state)).toEqual([
+      "running",
+      "pending",
+      "pending",
+    ]);
   });
 });

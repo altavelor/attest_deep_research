@@ -1,7 +1,9 @@
 import { RetrievalResult } from "@adapters/retrieval";
 import type { MetricsArtifact } from "@core/media";
 import { Citation } from "@core/model";
+import type { McpSourceOrigin } from "@core/model";
 import { RetrievedChunk, SourceReference, WebSourceReference } from "@core/model";
+import { mcpSourceUrl } from "@core/retrieval";
 
 export function retrieved(
   id: string,
@@ -64,6 +66,21 @@ export function webSource(url: string): WebSourceReference {
     retrievedAt: "2026-05-16T00:00:00.000Z",
     wasContentFetched: true,
   };
+}
+
+export function mcpWebSource(origin: Partial<McpSourceOrigin> = {}): WebSourceReference {
+  const mcp = { serverId: "mcp-7f3a", serverName: "CRM", tool: "get_client", ...origin };
+  return {
+    ...webSource(mcpSourceUrl(mcp.serverId, "9c21".repeat(16))),
+    title: "Client record",
+    wasContentFetched: false,
+    mcp,
+  };
+}
+
+export function mcpOrphanSource(origin: Partial<McpSourceOrigin> = {}): WebSourceReference {
+  const { mcp: _lost, ...source } = mcpWebSource(origin);
+  return source;
 }
 
 export function fixedNow(): Date {

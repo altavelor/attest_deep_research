@@ -2,6 +2,7 @@ import { PluginDebugLogger } from "@adapters/settings";
 import { DEFAULT_SETTINGS } from "@adapters/settings";
 import { AttestSettings } from "@adapters/settings";
 import { AttestError } from "@core/errors";
+import { readMcpServerProfiles } from "@core/mcp";
 
 function createSettings(overrides: Partial<AttestSettings> = {}): AttestSettings {
   return {
@@ -160,7 +161,7 @@ describe("PluginDebugLogger", () => {
     expect(error).not.toHaveBeenCalled();
   });
 
-  it("always logs errors with current plugin settings", () => {
+  it("always logs errors with current plugin settings and masked MCP secrets", () => {
     const debug = vi.fn();
     const error = vi.fn();
     const logger = new PluginDebugLogger({
@@ -177,6 +178,17 @@ describe("PluginDebugLogger", () => {
               updatedAt: "2026-01-01T00:00:00.000Z",
             },
           ],
+          mcpServers: readMcpServerProfiles([
+            {
+              id: "mcp",
+              name: "Tracker",
+              transport: {
+                kind: "streamable-http",
+                url: "https://tracker.example/mcp",
+                headers: [{ name: "X-Key", value: "mcp-secret-value", secret: true }],
+              },
+            },
+          ]),
         }),
       console: { debug, error },
     });
@@ -205,6 +217,7 @@ describe("PluginDebugLogger", () => {
       },
       settings: expect.objectContaining({ debugMode: false }),
     });
+    expect(JSON.stringify(error.mock.calls[0][1])).not.toContain("mcp-secret-value");
   });
 
   it("redacts secrets from error contexts and structured error details", () => {

@@ -28,7 +28,10 @@ it("renders an add action for an empty server list and normal settings rows for 
   const emptyRows = serverGroup.querySelectorAll(".attest-setting-row");
   expect(emptyRows).toHaveLength(1);
   expect(emptyRows[0]!.textContent).toContain("No servers yet");
-  expect(emptyRows[0]!.querySelector("button.mod-cta")?.textContent).toBe("Add server");
+  expect(emptyRows[0]!.querySelector("button")).toBeNull();
+  const add = serverGroup.querySelector('button[aria-label="Add server"]');
+  expect(add?.textContent).toBe("");
+  expect(add?.getAttribute("data-icon")).toBe("plus");
 
   settings.serverProfiles.push({
     id: "server",
