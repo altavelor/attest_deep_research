@@ -1,17 +1,26 @@
-import { App, Platform, PluginSettingTab, Setting, setIcon } from "obsidian";
+import { App, Notice, Platform, PluginSettingTab, Setting, setIcon } from "obsidian";
 import type { SettingDefinitionItem, SettingGroup } from "obsidian";
 
 import type AttestPlugin from "@apps/obsidian/main";
 import { DiscoveredModel, normalizeSettingsState } from "@adapters/settings";
-import { AdvancedSettingsSection } from "./settings/AdvancedSettingsSection";
+import { DataSourcesSection } from "./settings/DataSourcesSection";
+import { DeleteAllChatsController } from "./settings/DeleteAllChatsController";
+import { GeneralSettingsSection } from "./settings/GeneralSettingsSection";
 import { SettingsCapabilityProber } from "./settings/SettingsCapabilityProber";
 import { IndexProfilesSection } from "./settings/IndexProfilesSection";
-import { LanguageSettingsSection } from "./settings/LanguageSettingsSection";
 import { ModelProfilesSection } from "./settings/ModelProfilesSection";
 import { McpServersSection } from "./settings/mcp";
 import { NewChatDefaultsSection } from "./settings/NewChatDefaultsSection";
 import { RetrievalSettingsSection } from "./settings/RetrievalSettingsSection";
 import { renderCategoryHeading } from "./settings/shared";
+import { WebSourcesSection } from "./settings/WebSourcesSection";
+import {
+  collectHealthInput,
+  renderSettingsHealth,
+  runHealthAction,
+} from "./settings/SettingsHealthSummary";
+import { settingsHealth } from "./settings/settingsHealth";
+import { revealRow } from "./settings/revealRow";
 
 /** Thin Obsidian settings-tab composition root for focused settings sections. */
 export class AttestSettingTab extends PluginSettingTab {
@@ -21,8 +30,10 @@ export class AttestSettingTab extends PluginSettingTab {
   private metadataRefreshStarted = false;
   private readonly prober: SettingsCapabilityProber;
   private readonly indexProfiles: IndexProfilesSection;
+  private readonly chatDeletion: DeleteAllChatsController;
   private redisplayTimer: number | null = null;
-  private shown = false;
+  private readonly openRetrievalGroups = new Map<string, boolean>();
+  private readonly revealTimers = new Set<number>();
 
   constructor(
     app: App,
@@ -32,7 +43,17 @@ export class AttestSettingTab extends PluginSettingTab {
     this.prober = new SettingsCapabilityProber({
       plugin: this.plugin,
       fetchedModelsByServerId: this.fetchedModelsByServerId,
-      requestRedisplay: () => this.redisplay(),
+      requestRedisplay: () => {
+        if (this.unsubscribeCapabilityProbes !== null) this.redisplay();
+      },
+    });
+    this.chatDeletion = new DeleteAllChatsController({
+      app: this.app,
+      t: this.plugin.translate,
+      getDirection: () => this.plugin.getTranslator().direction,
+      deleteAll: () => this.plugin.chatSessions.deleteAllChats(),
+      afterDelete: () => this.plugin.reloadChatViewsAfterDeletion(),
+      notify: (message) => void new Notice(message),
     });
     this.indexProfiles = new IndexProfilesSection(this.app, this.plugin, () => this.redisplay());
   }
@@ -46,10 +67,7 @@ export class AttestSettingTab extends PluginSettingTab {
           setting.settingEl.empty();
           setting.settingEl.addClass("attest-settings-definition");
           this.renderSettings(setting.settingEl);
-          return () => {
-            this.shown = false;
-            this.cleanupRenderedSettings();
-          };
+          return () => this.cleanupRenderedSettings();
         },
       },
     ];
@@ -67,7 +85,6 @@ export class AttestSettingTab extends PluginSettingTab {
   private renderSettings(containerEl: HTMLElement): void {
     const scrollTop = this.containerEl.scrollTop;
     this.cleanupRenderedSettings();
-    this.shown = true;
     this.unsubscribeCapabilityProbes = this.prober.subscribeAll(() => {
       if (this.redisplayTimer !== null) window.clearTimeout(this.redisplayTimer);
       this.redisplayTimer = window.setTimeout(() => {
@@ -88,7 +105,7 @@ export class AttestSettingTab extends PluginSettingTab {
 
     renderCategoryHeading(containerEl, this.plugin.translate("settings.tab.heading"));
     this.renderQuickStart(containerEl);
-    this.renderSetupEntry(containerEl);
+    this.renderHealthSummary(containerEl);
     new ModelProfilesSection({
       app: this.app,
       t: this.plugin.translate,
@@ -113,26 +130,24 @@ export class AttestSettingTab extends PluginSettingTab {
       saveSettings: () => this.saveSettings(),
       requestRedisplay: () => this.redisplay(),
     }).render(containerEl);
-    this.indexProfiles.render(this.gateHost(containerEl));
     new NewChatDefaultsSection({
       t: this.plugin.translate,
       settings: this.plugin.settings,
       saveSettings: () => this.saveSettings(),
       requestRedisplay: () => this.redisplay(),
     }).render(this.gateHost(containerEl));
+    this.renderDataSources(this.gateHost(containerEl));
     new RetrievalSettingsSection({
       app: this.app,
       t: this.plugin.translate,
       getDirection: () => this.plugin.getTranslator().direction,
       settings: this.plugin.settings,
-      webSourceHealth: this.plugin.webSourceHealth,
       webIndexUsedBytes: () => this.plugin.chatWebIndexSize(),
       hasActiveChatModel: this.hasActiveChatModel(),
       saveSettings: () => this.saveSettings(),
       requestRedisplay: () => this.redisplay(),
     }).render(containerEl);
-    this.renderLanguageSettings(containerEl);
-    this.renderAdvancedSettings(containerEl);
+    this.renderGeneralSettings(containerEl);
     this.containerEl.scrollTop = scrollTop;
     if (this.plugin.takeRequestedSettingsSection() === "mcp") {
       containerEl.children[mcpHeadingIndex]?.scrollIntoView({ block: "start" });
@@ -145,7 +160,6 @@ export class AttestSettingTab extends PluginSettingTab {
   }
 
   hide(): void {
-    this.shown = false;
     this.cleanupRenderedSettings();
   }
 
@@ -154,6 +168,8 @@ export class AttestSettingTab extends PluginSettingTab {
       window.clearTimeout(this.redisplayTimer);
       this.redisplayTimer = null;
     }
+    this.revealTimers.forEach((id) => window.clearTimeout(id));
+    this.revealTimers.clear();
     this.unsubscribeCapabilityProbes?.();
     this.unsubscribeCapabilityProbes = null;
     this.unsubscribeMcpChecks?.();
@@ -162,7 +178,7 @@ export class AttestSettingTab extends PluginSettingTab {
   }
 
   private redisplay(): void {
-    if (!this.shown) return;
+    if (this.unsubscribeCapabilityProbes === null) return;
     const update = Reflect.get(this, "update");
     const render = typeof update === "function" ? update : Reflect.get(this, "display");
     if (typeof render === "function") Reflect.apply(render, this, []);
@@ -182,21 +198,23 @@ export class AttestSettingTab extends PluginSettingTab {
     return this.plugin.settings.chatModelProfiles.some((profile) => !profile.isSuspended);
   }
 
-  /**
-   * Offers the wizard from settings. A configured vault gets the re-run row,
-   * which reopens the wizard on the profiles it created and updates them
-   * instead of adding a second set.
-   */
-  private renderSetupEntry(containerEl: HTMLElement): void {
+  private renderHealthSummary(containerEl: HTMLElement): void {
     if (this.plugin.settings.serverProfiles.length === 0) return;
-    new Setting(containerEl)
-      .setName(this.plugin.translate("settings.tab.setup.name"))
-      .setDesc(this.plugin.translate("settings.tab.setup.rerunDesc"))
-      .addButton((button) =>
-        button
-          .setButtonText(this.plugin.translate("settings.tab.setup.rerunAction"))
-          .onClick(() => this.plugin.openOnboarding(() => this.redisplay())),
-      );
+    const t = this.plugin.translate;
+    const input = collectHealthInput(this.plugin, this.prober, this.plugin.getTranslator().locale);
+    renderSettingsHealth(containerEl, settingsHealth(t, input), {
+      t,
+      onAction: (action) =>
+        void runHealthAction(action, {
+          prober: this.prober,
+          t,
+          reveal: (rowId) =>
+            revealRow(containerEl, rowId, (id) => {
+              this.revealTimers.add(id);
+              return id;
+            }),
+        }),
+    });
   }
 
   private renderQuickStart(containerEl: HTMLElement): void {
@@ -231,23 +249,42 @@ export class AttestSettingTab extends PluginSettingTab {
     });
   }
 
-  private renderLanguageSettings(containerEl: HTMLElement): void {
-    new LanguageSettingsSection({
+  private renderDataSources(host: HTMLElement): void {
+    new DataSourcesSection({
       t: this.plugin.translate,
-      getLanguage: () => this.plugin.settings.uiLanguage,
-      setLanguage: (value) => {
-        this.plugin.settings.uiLanguage = value;
-      },
-      saveSettings: () => this.saveSettings(),
-      applyLanguage: () => this.plugin.applyUiLanguage(),
-      requestRedisplay: () => this.redisplay(),
-      refreshChatViews: () => this.plugin.refreshChatViews(),
-    }).render(containerEl);
+      indexProfiles: this.indexProfiles,
+      webSources: new WebSourcesSection({
+        app: this.app,
+        t: this.plugin.translate,
+        getDirection: () => this.plugin.getTranslator().direction,
+        getSettings: () => this.plugin.settings,
+        saveSettings: () => this.saveSettings(),
+        requestRedisplay: () => this.redisplay(),
+        getSourceIssue: (sourceId) => this.plugin.webSourceHealth.getIssue(sourceId),
+        resetSourceIssue: (sourceId) => this.plugin.webSourceHealth.reset(sourceId),
+      }),
+    }).render(host);
   }
 
-  private renderAdvancedSettings(containerEl: HTMLElement): void {
-    new AdvancedSettingsSection({
+  private renderGeneralSettings(containerEl: HTMLElement): void {
+    new GeneralSettingsSection({
       t: this.plugin.translate,
+      language: {
+        t: this.plugin.translate,
+        getLanguage: () => this.plugin.settings.uiLanguage,
+        setLanguage: (value) => {
+          this.plugin.settings.uiLanguage = value;
+        },
+        saveSettings: () => this.saveSettings(),
+        applyLanguage: () => this.plugin.applyUiLanguage(),
+        requestRedisplay: () => this.redisplay(),
+        refreshChatViews: () => this.plugin.refreshChatViews(),
+      },
+      setup:
+        this.plugin.settings.serverProfiles.length === 0
+          ? undefined
+          : { onRun: () => this.plugin.openOnboarding(() => this.redisplay()) },
+      deleteAllChats: () => this.chatDeletion.request(),
       isDebugMode: () => this.plugin.settings.debugMode,
       setDebugMode: (value) => {
         this.plugin.settings.debugMode = value;
@@ -258,6 +295,10 @@ export class AttestSettingTab extends PluginSettingTab {
       },
       saveSettings: () => this.saveSettings(),
       refreshChatViews: () => this.plugin.refreshChatViews(),
+      groupState: {
+        isOpen: (id, fallback) => this.openRetrievalGroups.get(id) ?? fallback,
+        setOpen: (id, open) => void this.openRetrievalGroups.set(id, open),
+      },
     }).render(containerEl);
   }
 }

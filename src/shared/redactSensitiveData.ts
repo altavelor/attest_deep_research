@@ -20,6 +20,8 @@ const SENSITIVE_JSON_SCALAR = new RegExp(
   "gi",
 );
 
+const DATA_URL_PAYLOAD = /(\bdata:[a-z0-9.+/-]+;base64,)[a-z0-9+/=_-]+/gi;
+
 /** Remove credential values from values that may be written to logs or diagnostics. */
 export function redactSensitiveData<T>(value: T): T {
   return redactValue(value) as T;
@@ -54,7 +56,9 @@ function isSensitiveKey(key: string): boolean {
 }
 
 function redactSensitiveString(value: string): string {
-  const redactedUrl = value.replace(/https?:\/\/[^\s,;"<>`\\]+/gi, redactUrlQuerySecrets);
+  const redactedUrl = value
+    .replace(DATA_URL_PAYLOAD, "$1[redacted]")
+    .replace(/https?:\/\/[^\s,;"<>`\\]+/gi, redactUrlQuerySecrets);
   return redactedUrl
     .replace(/\bBearer\s+[^\s,;"'<>`\\]+/gi, "Bearer [redacted]")
     .replace(SENSITIVE_JSON_FIELD, '$1[redacted]"')

@@ -28,6 +28,22 @@ describe("IndexWriteCoordinator", () => {
       ["Research/a.md", { modifiedTime: 1, contentHash: "committed" }],
     ]);
   });
+
+  it("records the rows of a document with more entries than a call can spread", () => {
+    const coordinator = new IndexWriteCoordinator({
+      indexStore: new SnapshotStore([]),
+      snapshots: new Map(),
+      embeddingBatcher: {} as never,
+      progress: {} as never,
+    });
+    const row = { documentPath: "a.md", contentHash: "h", format: "png", locator: "link:a.png" };
+
+    coordinator.beginImageManifest("replace");
+
+    expect(() =>
+      coordinator.recordDocumentImages("a.md", new Array(300_000).fill(row)),
+    ).not.toThrow();
+  });
 });
 
 class SnapshotStore implements IndexStore {

@@ -10,11 +10,10 @@ import { chatWebPageLimits } from "@apps/obsidian/composition/chatWebLimits";
 import type { CompositionContext } from "@apps/obsidian/composition/CompositionContext";
 import { resolveChatWebEmbedding } from "@apps/obsidian/composition/indexingFactory";
 import {
-  citedChatWebEvidenceIds,
   citedPagesOfSavedChat,
   openChatWebSources,
 } from "@apps/obsidian/composition/webSearchFactory";
-import { webEvidenceId } from "@application/sources";
+import { citedChatWebEvidenceIds, webEvidenceId } from "@application/sources";
 import type { ConversationSource } from "@core/chat/sourceRegistry";
 import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import { mcpWebSource, retrieved, webSource } from "../support/factories";

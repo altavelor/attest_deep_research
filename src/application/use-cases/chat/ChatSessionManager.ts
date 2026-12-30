@@ -1,4 +1,4 @@
-import type { ChatRepository } from "@application/ports/chat";
+import { ChatStorageError, type ChatRepository } from "@application/ports/chat";
 import {
   researchSectionView,
   type SaveChatInput,
@@ -22,16 +22,38 @@ import {
   answerMessageId,
   startAssistantProgress,
 } from "@core/conversation";
+import { normalizeSubAgentTimeline } from "@core/chat/subAgentTimeline";
 import { toUserMessage } from "@core/errors";
 import type { SubAgentInspectionPort } from "@application/ports/subAgent";
 import { checkPlanReplacementAdmission } from "@application/use-cases/research/deep-research";
-import { chatSaveInput } from "./chatSaveInput";
+import { forkChatSession, type ForkResult, type ForkSource } from "./forkChatSession";
+import { chatSaveInput, sessionContentMatchesSavedChat } from "./chatSaveInput";
+import {
+  adoptSessionFiles,
+  AttachmentMoveError,
+  deleteOwnerFiles,
+  readSessionImage,
+  requiresStoredFiles,
+} from "./chatImageLifecycle";
+import { deleteAllChats, type DeleteAllChatsResult } from "./deleteAllChats";
 import { ensureBaseline, recordCompaction, recordSettingsChange } from "./chatJournal";
 import { ChatSessionRuntime, type ChatSessionRuntimeHost } from "./ChatSessionRuntime";
 import type { ResearchPlanEditRequest } from "./ChatResearchState";
 import { deepResearchRejected } from "@core/research/deepResearch";
 import { normalizeStaleChats } from "./staleChatRecovery";
 import { terminalBudget } from "./terminalSave";
+import {
+  rewriteSession,
+  type RewriteOutcome,
+  type SessionAfter,
+  type SessionRewrite,
+} from "./chatSessionRewrite";
+import {
+  previewRollback,
+  rollbackLastTurnOf,
+  type RollbackContext,
+  type RollbackOutcome,
+} from "./rollbackLastTurn";
 import {
   createIdleSessionState,
   resolveRunInput,
@@ -45,6 +67,10 @@ import type {
   ChatSessionState,
   ChatSessionViewProbe,
 } from "./chatSessionTypes";
+
+export interface DeleteChatOutcome {
+  pagesKept: boolean;
+}
 
 const RUN_ACTIVE = "The plan cannot be edited while this chat is running.";
 
@@ -76,11 +102,19 @@ export class ChatSessionManager {
   private readonly executions = new Map<string, Promise<void>>();
   private readonly listeners = new Set<ChatSessionListener>();
   private readonly slots = new Map<string, string>();
+  private readonly forking = new Set<string>();
   private readonly starting = new Set<string>();
   private readonly startRequests = new Map<string, Promise<ChatRunStartResult>>();
   private readonly saveRequests = new Map<string, Promise<void>>();
   private readonly deleting = new Set<string>();
+  private readonly orphanedPages = new Map<string, boolean>();
+  private readonly reservedChatIds = new Map<string, string>();
   private readonly editingPlans = new Set<string>();
+  private readonly finishing = new Set<string>();
+  private readonly rewriting = new Set<string>();
+  private readonly rollbackWrites = new Map<string, Promise<boolean>>();
+  private readonly rollbackSaves = new Map<string, Promise<void>>();
+  private readonly cleaningRollback = new Set<string>();
   private queue: string[] = [];
   private readonly views = new Set<ChatSessionViewProbe>();
   private lastDisplayedSessionId: string | null = null;
@@ -160,6 +194,22 @@ export class ChatSessionManager {
     const runtime = this.sessions.get(sessionId);
     this.sessions.delete(sessionId);
     void runtime?.dispose().catch((error: unknown) => this.options.environment.logError?.(error));
+    void this.deleteUnsavedFiles(sessionId);
+  }
+
+  /** Deletes what a session that never became a chat stored, also under the id kept for it. */
+  private async deleteUnsavedFiles(sessionId: string): Promise<void> {
+    const reserved = this.reservedChatIds.get(sessionId);
+    this.reservedChatIds.delete(sessionId);
+    if (reserved) {
+      await deleteOwnerFiles(this.options.environment, { kind: "chat", id: reserved });
+    }
+    await deleteOwnerFiles(this.options.environment, { kind: "pending", sessionId });
+  }
+
+  /** Reads a picture the chat of a session stored, or undefined when it is gone or unreadable. */
+  readChatImage(sessionId: string, id: string) {
+    return readSessionImage(this.options.environment, this.sessions.get(sessionId)?.state, id);
   }
 
   update(
@@ -178,6 +228,24 @@ export class ChatSessionManager {
   ): void {
     const state = this.getSession(sessionId);
     if (!state) return;
+    if (
+      (this.rollbackWrites.has(sessionId) || this.cleaningRollback.has(sessionId)) &&
+      (patch.messages !== undefined ||
+        patch.lastAnswer !== undefined ||
+        patch.sourceRegistry !== undefined)
+    ) {
+      this.emitError(
+        sessionId,
+        new Error("Wait for rollback to finish before editing the conversation."),
+      );
+      const {
+        messages: _messages,
+        lastAnswer: _answer,
+        sourceRegistry: _registry,
+        ...composer
+      } = patch;
+      patch = composer;
+    }
     const previous = state.chatSettings;
     Object.assign(state, patch);
     if (patch.chatSettings && this.options.persistDiagnostics()) {
@@ -188,7 +256,13 @@ export class ChatSessionManager {
   /** Journals a history compaction of a live session while diagnostics are kept. */
   recordCompaction(sessionId: string, compactedCount: number, automatic: boolean): void {
     const state = this.getSession(sessionId);
-    if (!state || !this.options.persistDiagnostics()) return;
+    if (
+      !state ||
+      !this.options.persistDiagnostics() ||
+      this.rollbackWrites.has(sessionId) ||
+      this.cleaningRollback.has(sessionId)
+    )
+      return;
     recordCompaction(state, compactedCount, automatic, this.options.environment.now());
   }
 
@@ -198,6 +272,29 @@ export class ChatSessionManager {
    * roll back a run-start snapshot nor recreate a deleted chat.
    */
   async save(sessionId: string): Promise<void> {
+    if (this.disposed) return;
+    const rollback = this.rollbackWrites.get(sessionId);
+    if (rollback) {
+      const pending = this.rollbackSaves.get(sessionId);
+      if (pending) return pending;
+      const save = rollback.then((ready) => {
+        if (!ready) {
+          throw new ChatStorageError("chat-missing", "The chat closed before it could be saved.");
+        }
+        return this.saveNow(sessionId);
+      });
+      this.rollbackSaves.set(sessionId, save);
+      try {
+        await save;
+      } finally {
+        this.rollbackSaves.delete(sessionId);
+      }
+      return;
+    }
+    await this.saveNow(sessionId);
+  }
+
+  private async saveNow(sessionId: string): Promise<void> {
     const saveRequest = this.persistSession(sessionId);
     this.saveRequests.set(sessionId, saveRequest);
     try {
@@ -209,7 +306,148 @@ export class ChatSessionManager {
     }
   }
 
+  rewriteSession(
+    sessionId: string,
+    rewrite: SessionRewrite,
+    after?: SessionAfter,
+  ): Promise<RewriteOutcome> {
+    return this.runSessionRewrite(sessionId, rewrite, after, "persist-live");
+  }
+
+  async forkChat(source: ForkSource, title: string): Promise<ForkResult> {
+    const sourceId =
+      "chatId" in source ? source.chatId : (this.getSession(source.sessionId)?.chatId ?? null);
+    if (this.isForking(sourceId) || (sourceId !== null && this.deleting.has(sourceId))) {
+      return { ok: false, refusal: "run-active" };
+    }
+    const key = sourceId?.toLowerCase();
+    if (key !== undefined) this.forking.add(key);
+    const { repository, environment } = this.options;
+    try {
+      return await forkChatSession(
+        {
+          repository,
+          webPages: environment.webPages,
+          chatFiles: environment.chatFiles,
+          now: () => environment.now(),
+          sessionIdOf: (id) => this.getSessionByChatId(id)?.sessionId,
+          sessionState: (id) => this.getSession(id),
+          isBusy: (id) => this.sessionBusy(id, false),
+          saveInput: (state) => this.saveInput(state),
+          settle: (id) => this.awaitPendingWrites(id),
+          deleteWebPages: (id) => this.deleteWebPages(id, false),
+          logError: (error) => environment.logError?.(error),
+        },
+        source,
+        title,
+      );
+    } finally {
+      if (key !== undefined) this.forking.delete(key);
+    }
+  }
+
+  private isForking(chatId: string | null): boolean {
+    return chatId !== null && this.forking.has(chatId.toLowerCase());
+  }
+
+  previewRollback(sessionId: string): Promise<RollbackOutcome> {
+    return previewRollback(this.rollbackContext(), sessionId);
+  }
+
+  rollbackLastTurn(sessionId: string): Promise<RollbackOutcome> {
+    return rollbackLastTurnOf(this.rollbackContext(), sessionId);
+  }
+
+  private rollbackContext(): RollbackContext {
+    return {
+      repository: this.options.repository,
+      webPages: this.options.environment.webPages,
+      sessionState: (id) => this.getSession(id),
+      isBusy: (id) => this.sessionBusy(id),
+      rewrite: (id, rewrite, after) => this.runSessionRewrite(id, rewrite, after, "stored-only"),
+      setDraft: (id, draft) => this.update(id, { draft }),
+      logError: (error) => this.options.environment.logError?.(error),
+    };
+  }
+
+  private runSessionRewrite(
+    sessionId: string,
+    rewrite: SessionRewrite,
+    after: SessionAfter | undefined,
+    preparation: "persist-live" | "stored-only",
+  ): Promise<RewriteOutcome> {
+    let releaseWrites: ((ready: boolean) => void) | undefined;
+    return rewriteSession(
+      {
+        repository: this.options.repository,
+        getRuntime: (id) => this.sessions.get(id),
+        replaceRuntime: (id, runtime) => {
+          this.sessions.set(id, runtime);
+          if (this.rollbackWrites.delete(id)) {
+            this.cleaningRollback.add(id);
+            releaseWrites?.(true);
+          }
+        },
+        isBusy: (id) => this.sessionBusy(id),
+        isDisposed: () => this.disposed,
+        ...(preparation === "persist-live"
+          ? {
+              persist: async (id: string) => {
+                const runtime = this.sessions.get(id);
+                if (runtime) await runtime.persist(this.saveInput(runtime.state));
+              },
+            }
+          : {
+              matchesStored: (state: ChatSessionState, chat: SavedChat) =>
+                sessionContentMatchesSavedChat(state, chat, this.options.persistDiagnostics()),
+              needsRuntime: (id: string) => this.rollbackSaves.has(id),
+            }),
+        settle: (chatId) => this.awaitPendingWrites(chatId),
+        createRuntime: (state, source) => new ChatSessionRuntime(state, this.runtimeHost(), source),
+        begin: (id) => {
+          this.rewriting.add(id);
+          if (preparation === "stored-only") {
+            this.rollbackWrites.set(
+              id,
+              new Promise((resolve) => {
+                releaseWrites = resolve;
+              }),
+            );
+          }
+        },
+        end: (id) => {
+          this.rewriting.delete(id);
+          this.rollbackWrites.delete(id);
+          this.cleaningRollback.delete(id);
+          releaseWrites?.(!this.disposed);
+        },
+        emit: (id, kind) => this.emit(id, kind),
+        logError: (error) => this.options.environment.logError?.(error),
+      },
+      sessionId,
+      rewrite,
+      after,
+    );
+  }
+
+  private sessionBusy(sessionId: string, includeForks = true): boolean {
+    const state = this.getSession(sessionId);
+    return (
+      this.starting.has(sessionId) ||
+      this.editingPlans.has(sessionId) ||
+      this.rewriting.has(sessionId) ||
+      this.finishing.has(sessionId) ||
+      this.executions.has(sessionId) ||
+      this.slots.has(sessionId) ||
+      (state !== undefined &&
+        ((includeForks && this.isForking(state.chatId)) ||
+          isNonTerminalChatSessionStatus(state.status) ||
+          (state.chatId !== null && this.deleting.has(state.chatId))))
+    );
+  }
+
   private async persistSession(sessionId: string): Promise<void> {
+    if (this.rewriting.has(sessionId) && !this.cleaningRollback.has(sessionId)) return;
     const runtime = this.sessions.get(sessionId);
     const state = runtime?.state;
     if (!runtime || !state || state.messages.length === 0) return;
@@ -248,7 +486,13 @@ export class ChatSessionManager {
   }
 
   private planEditRefusal(sessionId: string, state: ChatSessionState): string | null {
+    if (this.isForking(state.chatId)) {
+      return "The plan cannot be edited while a chat fork is being saved.";
+    }
     if (this.editingPlans.has(sessionId)) return "The plan is already being saved.";
+    if (this.rewriting.has(sessionId)) {
+      return "The plan cannot be edited while this chat is being rewritten.";
+    }
     if (state.chatId !== null && this.deleting.has(state.chatId)) {
       return "The plan cannot be edited while this chat is being deleted.";
     }
@@ -302,9 +546,14 @@ export class ChatSessionManager {
   }
 
   canDeleteChat(chatId: string): boolean {
-    if (this.deleting.has(chatId)) return false;
+    if (this.deleting.has(chatId) || this.isForking(chatId)) return false;
     const session = this.getSessionByChatId(chatId);
-    if (session && this.starting.has(session.sessionId)) return false;
+    if (
+      session &&
+      (this.starting.has(session.sessionId) || this.rewriting.has(session.sessionId))
+    ) {
+      return false;
+    }
     return !isNonTerminalChatSessionStatus(this.status(chatId));
   }
 
@@ -313,7 +562,7 @@ export class ChatSessionManager {
    * waits for a start already in flight, refuses once that run owns the chat,
    * and blocks a start from resurrecting the file while the deletion runs.
    */
-  async deleteChat(chatId: string): Promise<void> {
+  async deleteChat(chatId: string): Promise<DeleteChatOutcome> {
     await this.awaitPendingWrites(chatId);
     if (!this.canDeleteChat(chatId)) {
       throw new Error(`Chat ${chatId} is running and cannot be deleted.`);
@@ -322,12 +571,11 @@ export class ChatSessionManager {
     this.deleting.add(chatId);
     const session = this.getSessionByChatId(chatId);
     const runtime = session ? this.sessions.get(session.sessionId) : undefined;
+    let pagesKept = false;
     try {
       await runtime?.discardWrites();
       await this.options.repository.deleteChat(chatId);
-      await this.options.environment.webPages
-        ?.delete(chatId)
-        .catch((error: unknown) => this.options.environment.logError?.(error));
+      pagesKept = !(await this.deleteWebPages(chatId));
     } catch (error) {
       runtime?.reopenWrites();
       throw error;
@@ -336,6 +584,39 @@ export class ChatSessionManager {
     }
     if (session) this.sessions.delete(session.sessionId);
     await runtime?.dispose().catch((error: unknown) => this.options.environment.logError?.(error));
+    return { pagesKept };
+  }
+
+  private async deleteWebPages(chatId: string, deleteFiles = true): Promise<boolean> {
+    const filesGone =
+      !deleteFiles ||
+      (await deleteOwnerFiles(this.options.environment, { kind: "chat", id: chatId }));
+    try {
+      await this.options.environment.webPages?.delete(chatId);
+      if (filesGone) this.orphanedPages.delete(chatId);
+      else this.orphanedPages.set(chatId, true);
+      return true;
+    } catch (error) {
+      this.orphanedPages.set(chatId, !filesGone || this.orphanedPages.get(chatId) === true);
+      this.options.environment.logError?.(error);
+      return false;
+    }
+  }
+
+  /**
+   * Deletes every saved chat that is not running; see deleteAllChats for the result. It first
+   * retries the saved web pages of chats deleted earlier whose pages could not be removed.
+   */
+  deleteAllChats(): Promise<DeleteAllChatsResult> {
+    const orphanedPages = new Map(this.orphanedPages);
+    return deleteAllChats({
+      repository: this.options.repository,
+      orphanedPages: [...orphanedPages.keys()],
+      deleteWebPages: (chatId) => this.deleteWebPages(chatId, orphanedPages.get(chatId) === true),
+      canDeleteChat: (chatId) => this.canDeleteChat(chatId),
+      deleteChat: (chatId) => this.deleteChat(chatId),
+      logError: (error) => this.options.environment.logError?.(error),
+    });
   }
 
   private async awaitPendingWrites(chatId: string): Promise<void> {
@@ -387,9 +668,13 @@ export class ChatSessionManager {
     if (
       isNonTerminalChatSessionStatus(state.status) ||
       this.starting.has(sessionId) ||
-      this.editingPlans.has(sessionId)
+      this.editingPlans.has(sessionId) ||
+      this.rewriting.has(sessionId)
     ) {
       return { started: false };
+    }
+    if (this.isForking(state.chatId)) {
+      return { started: false, error: new Error("The chat is being forked.") };
     }
     if (state.chatId !== null && this.deleting.has(state.chatId)) {
       return { started: false };
@@ -417,13 +702,17 @@ export class ChatSessionManager {
           request.contextPaths,
           request.clarificationReply,
           request.research !== undefined,
+          request.attachments,
         )
       : state.messages;
-    const messages = startAssistantProgress(
-      withQuestion,
-      resolveRunInput(request, state.chatSettings.researchMode).mode,
-      answerMessageId(runId),
-    );
+    const timeline = normalizeSubAgentTimeline({
+      ...state,
+      messages: startAssistantProgress(
+        withQuestion,
+        resolveRunInput(request, state.chatSettings.researchMode).mode,
+        answerMessageId(runId),
+      ),
+    });
     const journalBeforeRun = state.diagnosticJournal;
     if (this.options.persistDiagnostics()) {
       const question = request.appendQuestion ? withQuestion.at(-1) : undefined;
@@ -431,13 +720,23 @@ export class ChatSessionManager {
       ensureBaseline(state, state.chatSettings, at);
     }
 
+    const needsFiles = requiresStoredFiles(request.contextPaths, request.attachments);
     try {
-      await runtime.persist({
-        ...this.saveInput({ ...state, messages }),
-        unreadCompletion: false,
-        lastRun: { runId, startedAt, status },
-      });
-      if (state.chatId === null) throw new Error("The chat was not saved before its run started.");
+      const chatId = needsFiles ? await this.moveRequestFiles(state) : state.chatId;
+      if (!needsFiles || !this.disposed) {
+        await runtime.persist({
+          ...this.saveInput({ ...state, ...timeline }),
+          ...(chatId === null ? {} : { id: chatId }),
+          unreadCompletion: false,
+          lastRun: { runId, startedAt, status },
+        });
+        if (state.chatId === null)
+          throw new Error("The chat was not saved before its run started.");
+        this.reservedChatIds.delete(sessionId);
+        if (!needsFiles) {
+          await adoptSessionFiles(this.options.environment, sessionId, state.chatId);
+        }
+      }
     } catch (error) {
       state.diagnosticJournal = journalBeforeRun;
       this.starting.delete(sessionId);
@@ -448,12 +747,14 @@ export class ChatSessionManager {
     }
 
     this.starting.delete(sessionId);
-    if (this.disposed || !this.sessions.has(sessionId) || this.deleting.has(state.chatId)) {
+    const deleted = state.chatId !== null && this.deleting.has(state.chatId);
+    if (this.disposed || !this.sessions.has(sessionId) || deleted) {
       this.releaseSlot(sessionId, runId);
       return { started: false };
     }
 
-    state.messages = messages;
+    state.messages = timeline.messages;
+    state.timelineSequence = Math.max(state.timelineSequence, timeline.timelineSequence);
     state.status = status;
     state.activeRunId = runId;
     state.startedAt = startedAt;
@@ -461,6 +762,8 @@ export class ChatSessionManager {
     state.lastAnswer = null;
     state.progressLabel = null;
     state.researchActivity = null;
+    state.runMetrics = null;
+    state.round = null;
     state.unreadCompletion = false;
     state.interruptionReason = null;
     state.draft = "";
@@ -476,6 +779,21 @@ export class ChatSessionManager {
 
     this.launch(sessionId);
     return { started: true };
+  }
+
+  /**
+   * Moves the files a request reads into its chat before anything about the request is saved, and
+   * returns the chat's id. A session without a chat moves them under an id kept for it until the
+   * chat is saved with that id, so a failed move leaves no chat behind and a retry finds them.
+   */
+  private async moveRequestFiles(state: ChatSessionState): Promise<string> {
+    const { sessionId } = state;
+    const chatId = state.chatId ?? this.reservedChatIds.get(sessionId) ?? crypto.randomUUID();
+    if (state.chatId === null) this.reservedChatIds.set(sessionId, chatId);
+    if (!(await adoptSessionFiles(this.options.environment, sessionId, chatId))) {
+      throw new AttachmentMoveError();
+    }
+    return chatId;
   }
 
   /** Cancels one session only; repeated calls on the same session are ignored. */
@@ -508,21 +826,38 @@ export class ChatSessionManager {
   /**
    * Plugin unload. Synchronously rejects new work, fences and aborts every run,
    * and starts bounded best-effort persistence whose completion is not awaited
-   * by Obsidian.
+   * by Obsidian. The result also waits for a run start still moving stored files.
    */
   dispose(): Promise<void> {
     this.disposed = true;
     this.queue = [];
-    const writes: Promise<unknown>[] = [];
-    const completedAt = this.options.environment.now().toISOString();
+    const writes: Promise<unknown>[] = [...this.startRequests.values()];
+    const now = this.options.environment.now();
+    const completedAt = now.toISOString();
     const logError = (error: unknown): void => this.options.environment.logError?.(error);
 
-    for (const runtime of this.sessions.values()) {
+    for (const [id, runtime] of this.sessions) {
       const state = runtime.state;
       if (!isNonTerminalChatSessionStatus(state.status)) {
-        writes.push(runtime.dispose().catch(logError));
+        const rollbackSave = this.rollbackSaves.get(id);
+        const save = this.saveRequests.get(id);
+        if (rollbackSave || save) {
+          writes.push(
+            Promise.allSettled([rollbackSave, save])
+              .then(() => {
+                const current = this.sessions.get(id) ?? runtime;
+                this.sessions.delete(id);
+                return current.dispose();
+              })
+              .catch(logError),
+          );
+        } else {
+          this.sessions.delete(id);
+          writes.push(runtime.dispose().catch(logError));
+        }
         continue;
       }
+      this.sessions.delete(id);
       const runId = state.activeRunId;
       if (runId) runtime.fence(runId);
       runtime.abort();
@@ -530,7 +865,7 @@ export class ChatSessionManager {
       state.status = "interrupted";
       state.interruptionReason = "plugin-unload";
       state.completedAt = completedAt;
-      state.messages = interruptLastAssistantProgress(state.messages);
+      state.messages = interruptLastAssistantProgress(state.messages, now.getTime());
       state.activeRunId = null;
       const lastRun = runId
         ? {
@@ -563,9 +898,9 @@ export class ChatSessionManager {
     this.saveRequests.clear();
     this.deleting.clear();
     this.pending.clear();
+    this.reservedChatIds.clear();
     this.executions.clear();
     this.listeners.clear();
-    this.sessions.clear();
     this.views.clear();
     this.lastDisplayedSessionId = null;
     return Promise.allSettled(writes).then(() => undefined);
@@ -596,61 +931,67 @@ export class ChatSessionManager {
     sessionId: string,
     result: { outcome: "completed" | "failed" | "interrupted"; error?: unknown },
   ): Promise<void> {
-    const runtime = this.sessions.get(sessionId);
-    if (!runtime) return;
-    const state = runtime.state;
-    const runId = state.activeRunId;
-    if (runId) runtime.fence(runId);
-    const closing = runId ? runtime.closeSubAgents(runId, result.outcome) : Promise.resolve();
-    const completedAt = this.options.environment.now().toISOString();
-    let failure: unknown;
+    this.finishing.add(sessionId);
+    try {
+      const runtime = this.sessions.get(sessionId);
+      if (!runtime) return;
+      const state = runtime.state;
+      const runId = state.activeRunId;
+      if (runId) runtime.fence(runId);
+      const closing = runId ? runtime.closeSubAgents(runId, result.outcome) : Promise.resolve();
+      const now = this.options.environment.now();
+      const completedAt = now.toISOString();
+      let failure: unknown;
 
-    if (result.outcome === "completed") {
-      state.status = "completed";
-      state.interruptionReason = null;
-      state.unreadCompletion = !this.isDisplayed(sessionId);
-    } else if (result.outcome === "failed") {
-      state.status = "failed";
-      failure = result.error;
-      state.messages = nextAssistantMessage(
-        interruptLastAssistantProgress(state.messages),
-        toUserMessage(result.error),
-      );
-    } else {
-      state.status = "interrupted";
-      state.interruptionReason = state.interruptionReason ?? "user";
-      state.messages = interruptLastAssistantProgress(state.messages);
-      state.unreadCompletion = !this.isDisplayed(sessionId);
-    }
-
-    state.completedAt = completedAt;
-    state.activeRunId = null;
-    state.progressLabel = null;
-    state.researchActivity = null;
-    this.pending.delete(sessionId);
-
-    if (!runId) this.publishTerminal(sessionId);
-    if (runId) {
-      const budget = terminalBudget();
-      await budget.within(closing);
-      this.publishTerminal(sessionId);
-      const saving = runtime.persist({
-        ...this.saveInput(state),
-        unreadCompletion: state.unreadCompletion,
-        lastRun: this.terminalRunState(state, runId, completedAt),
-      });
-      const outcome = await budget.within(saving);
-      budget.cancel();
-      if (outcome.status === "failed") {
-        this.options.environment.logError?.(outcome.error);
-        failure = failure ?? outcome.error;
-      } else if (outcome.status === "timeout") {
-        saving.catch((error: unknown) => this.options.environment.logError?.(error));
+      if (result.outcome === "completed") {
+        state.status = "completed";
+        state.interruptionReason = null;
+        state.unreadCompletion = !this.isDisplayed(sessionId);
+      } else if (result.outcome === "failed") {
+        state.status = "failed";
+        failure = result.error;
+        state.messages = nextAssistantMessage(
+          interruptLastAssistantProgress(state.messages, now.getTime()),
+          toUserMessage(result.error),
+        );
+      } else {
+        state.status = "interrupted";
+        state.interruptionReason = state.interruptionReason ?? "user";
+        state.messages = interruptLastAssistantProgress(state.messages, now.getTime());
+        state.unreadCompletion = !this.isDisplayed(sessionId);
       }
-    }
 
-    if (failure !== undefined) this.emitError(sessionId, failure);
-    this.releaseSlot(sessionId, runId);
+      state.completedAt = completedAt;
+      state.activeRunId = null;
+      state.progressLabel = null;
+      state.researchActivity = null;
+      this.pending.delete(sessionId);
+
+      if (!runId) this.publishTerminal(sessionId);
+      if (runId) {
+        const budget = terminalBudget();
+        await budget.within(closing);
+        this.publishTerminal(sessionId);
+        const saving = runtime.persist({
+          ...this.saveInput(state),
+          unreadCompletion: state.unreadCompletion,
+          lastRun: this.terminalRunState(state, runId, completedAt),
+        });
+        const outcome = await budget.within(saving);
+        budget.cancel();
+        if (outcome.status === "failed") {
+          this.options.environment.logError?.(outcome.error);
+          failure = failure ?? outcome.error;
+        } else if (outcome.status === "timeout") {
+          saving.catch((error: unknown) => this.options.environment.logError?.(error));
+        }
+      }
+
+      if (failure !== undefined) this.emitError(sessionId, failure);
+      this.releaseSlot(sessionId, runId);
+    } finally {
+      this.finishing.delete(sessionId);
+    }
   }
 
   private publishTerminal(sessionId: string): void {
@@ -735,7 +1076,11 @@ export class ChatSessionManager {
   private emit(sessionId: string, kind: ChatSessionChangeKind): void {
     const chatId = this.getSession(sessionId)?.chatId ?? null;
     for (const listener of [...this.listeners]) {
-      listener({ sessionId, chatId, kind });
+      try {
+        listener({ sessionId, chatId, kind });
+      } catch (error) {
+        this.options.environment.logError?.(error);
+      }
     }
   }
 

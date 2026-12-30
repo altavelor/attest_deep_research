@@ -22,7 +22,15 @@ export function renderMetrics(
     card.toggleClass("is-current", item.current === true);
     card.createDiv({ cls: "attest-block__label", text: item.label });
     const value = formatBlockNumber(item.value, options.locale, item.decimals);
-    card.createDiv({ cls: "attest-block__value", text: withUnit(value, item.unit) });
+    card.createDiv({
+      cls: "attest-block__value",
+      text: withUnit(value, item.unit),
+      attr: {
+        "data-attest-count": String(item.value),
+        ...(item.decimals === undefined ? {} : { "data-attest-decimals": String(item.decimals) }),
+        ...(item.unit === undefined ? {} : { "data-attest-unit": item.unit }),
+      },
+    });
     if (largest !== null) renderMagnitudeBar(card, item.value / largest);
     if (item.delta) renderDelta(card, item.delta, options.locale);
     if (item.note) card.createDiv({ cls: "attest-block__note", text: item.note });

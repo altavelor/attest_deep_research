@@ -3,6 +3,8 @@ export const common = {
   "common.save": "Save",
   "common.close": "Close",
   "common.advanced": "Advanced",
+  "common.on": "on",
+  "common.off": "off",
   "common.unknownError": "Unknown error",
   "common.copiedToClipboard": "Copied to clipboard.",
   "common.pdfPage": "p. {page}",

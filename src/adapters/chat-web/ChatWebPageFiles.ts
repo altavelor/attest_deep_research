@@ -1,14 +1,17 @@
 import { measureFolderSize } from "@adapters/indexing";
 import type { FileSystemPort } from "@application/ports";
-import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
+import { readPdfInfo, type ChatWebPageRecord } from "@core/chat/chatWebPage";
+import { ELIGIBLE_IMAGE_FORMATS, MAX_STORED_PAGE_IMAGES } from "@core/media/imagePolicy";
+import { readStoredImage } from "./chatWebPageImages";
 import { MCP_CLAIMED_URL_CHARS, MCP_SERVER_ID_CHARS, MCP_STORED_TEXT_CHARS } from "@core/mcp";
-import { ELIGIBLE_IMAGE_FORMATS } from "@core/media/imagePolicy";
 import { isRecord, resolveInsideVaultFolder, sha256Hex } from "@shared";
+import { CHAT_WEB_MANIFEST_BYTES } from "./chatWebFileLimits";
+
+export type InvalidManifestPolicy = "discard" | "skip" | "reject";
 
 const SCHEMA_VERSION = 1;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { ignoreBOM: true, fatal: true });
-const MAX_MANIFEST_BYTES = 50_000_000;
 
 type PageManifest = {
   pages: Map<string, ChatWebPageRecord>;
@@ -69,7 +72,7 @@ export class ChatWebPageFiles {
       this.invalid = false;
       return (this.data ??= emptyManifest());
     }
-    if (stat.kind !== "file" || stat.size > MAX_MANIFEST_BYTES) {
+    if (stat.kind !== "file" || stat.size > CHAT_WEB_MANIFEST_BYTES) {
       throw new Error("Invalid chat web pages manifest size.");
     }
     const bytes = await this.fileSystem.readBinary(this.manifest);
@@ -92,17 +95,35 @@ export class ChatWebPageFiles {
     return this.data;
   }
 
-  /** Returns false for an invalid index that the caller has no right to discard. */
-  async prepareWrite(signal: AbortSignal, discardInvalid = true): Promise<boolean> {
+  /** Refreshes the manifest before the writer applies its policy for invalid records. */
+  async prepareWrite(signal: AbortSignal, policy: InvalidManifestPolicy): Promise<boolean> {
     try {
       await this.loadManifest(true);
     } catch (error) {
       this.forget();
       throw error;
     }
-    if (this.invalid && !discardInvalid) return false;
+    if (this.invalid && policy === "reject") {
+      this.forget();
+      throw new Error("Invalid chat web pages manifest.");
+    }
+    if (this.invalid && policy === "skip") return false;
     if (this.invalid && !signal.aborted) await this.clear();
     return true;
+  }
+
+  /** Compares the unstaged manifest with the one that selected the prune candidates. */
+  pruneGuard(): (fileSystem: FileSystemPort) => Promise<void> {
+    const expected = this.manifestDigest;
+    return async (fileSystem) => {
+      const stat = await fileSystem.stat(this.manifest);
+      if (!stat && expected === undefined) return;
+      if (stat?.kind === "file" && stat.size <= CHAT_WEB_MANIFEST_BYTES) {
+        const bytes = await fileSystem.readBinary(this.manifest);
+        if (bytes.byteLength === stat.size && sha256Hex(bytes) === expected) return;
+      }
+      throw new Error("The chat web pages manifest changed before pruning.");
+    };
   }
 
   private async hasEntries(folder: string): Promise<boolean> {
@@ -231,7 +252,7 @@ export class ChatWebPageFiles {
         ...(removed.size ? { removed: [...removed] } : {}),
       }),
     );
-    if (manifest.byteLength > MAX_MANIFEST_BYTES)
+    if (manifest.byteLength > CHAT_WEB_MANIFEST_BYTES)
       throw new Error("Chat web pages manifest too large.");
     await this.fileSystem.writeBinary(this.manifest, manifest);
     this.written = true;
@@ -248,6 +269,10 @@ export class ChatWebPageFiles {
     this.data = undefined;
     this.manifestDigest = undefined;
     this.invalid = false;
+  }
+
+  forgetManifestPresence(): void {
+    this.written = false;
   }
 
   private pagePath(evidenceId: string): string {
@@ -294,7 +319,9 @@ function parsePages(text: string, maxPageChars: number): PageManifest {
       (page.state === "indexed") !== page.chunks > 0
     )
       throw new Error("Invalid chat web page record.");
-    const { contentDigest, ...record } = page;
+    const { contentDigest, pdf: storedPdf, ...fields } = page;
+    const pdf = readPdfInfo(storedPdf);
+    const record = pdf ? { ...fields, pdf } : fields;
     if (contentDigest !== undefined) {
       if (!/^[0-9a-f]{64}$/u.test(contentDigest) || page.state === "failed") {
         throw new Error("Invalid chat web page digest.");
@@ -302,7 +329,12 @@ function parsePages(text: string, maxPageChars: number): PageManifest {
       digests.set(page.evidenceId, contentDigest);
     }
     if (removed.has(page.evidenceId)) throw new Error("Invalid chat web page record.");
-    pages.set(page.evidenceId, record);
+    pages.set(
+      page.evidenceId,
+      record.images
+        ? { ...record, images: record.images.slice(0, MAX_STORED_PAGE_IMAGES).map(readStoredImage) }
+        : record,
+    );
   }
   return { pages, digests, removed };
 }

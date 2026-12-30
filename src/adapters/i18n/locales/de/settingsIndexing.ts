@@ -2,12 +2,12 @@ import type { EnSettingsIndexingMessages } from "../en/settingsIndexing";
 
 export const settingsIndexing: EnSettingsIndexingMessages = {
   "settings.indexing.heading": "Indizierung",
-  "settings.indexProfiles.title": "Indexprofile",
-  "settings.indexProfiles.addAction": "Indexprofil hinzufügen",
-  "settings.indexProfiles.column.index": "Index",
-  "settings.indexProfiles.column.size": "Größe",
-  "settings.indexProfiles.column.status": "Status",
-  "settings.indexProfiles.column.actions": "Aktionen",
+  "settings.indexProfiles.updatedAgo": "aktualisiert {when}",
+  "settings.indexProfiles.group": "Indizes",
+  "settings.indexProfiles.menuReport": "Bericht anzeigen",
+  "settings.indexProfiles.add": "Index hinzufügen",
+  "settings.indexProfiles.pause": "Pausieren",
+  "settings.indexProfiles.continue": "Fortsetzen",
   "settings.indexProfiles.mode.wholeVault": "Gesamter Vault",
   "settings.indexProfiles.mode.selected": "Ausgewählt",
   "settings.indexProfiles.meta": "{mode} · {paths} Pfade",
@@ -17,9 +17,6 @@ export const settingsIndexing: EnSettingsIndexingMessages = {
   "settings.indexProfiles.action.stopMetadata": "Metadaten-Extraktion stoppen",
   "settings.indexProfiles.action.updateIndex": "Index aktualisieren",
   "settings.indexProfiles.action.startIndexing": "Indizierung starten",
-  "settings.indexProfiles.action.showReport": "Indexbericht anzeigen",
-  "settings.indexProfiles.action.edit": "Indexprofil bearbeiten",
-  "settings.indexProfiles.action.delete": "Indexprofil löschen",
   "settings.indexProfiles.notice.maxProfiles": "Es lassen sich bis zu {max} Indexprofile anlegen.",
   "settings.indexProfiles.notice.embeddingRequired":
     "Vor dem Hinzufügen eines Index ein aktives Embedding-Modell anlegen.",
@@ -56,7 +53,7 @@ export const settingsIndexing: EnSettingsIndexingMessages = {
     "Der Index hat sich nach der letzten Metadaten-Extraktion geändert — Aktualisieren mit aktiviertem Metadaten-Abschnitt ausführen.",
   "settings.indexStatus.reindexRequired.label": "Neuindizierung nötig",
   "settings.indexStatus.reindexRequired.title":
-    "Dieser Index entstand, bevor es Metadaten zu Dokumentbildern gab — einen vollständigen Neuaufbau ausführen, um die indexbasierte Bildsuche zu aktivieren. Die Textsuche funktioniert weiterhin.",
+    "Dieser Index entstand, bevor Bildbeschreibungen und -positionen gespeichert wurden — einen vollständigen Neuaufbau ausführen, damit Bilder neben ihrem Text aufgelistet werden. Die Textsuche funktioniert weiterhin.",
   "settings.indexStatus.pausing.label": "Wird pausiert",
   "settings.indexStatus.pausing.tooltip": "Wird pausiert{detail}",
   "settings.indexStatus.indexing.label": "Indizierung",

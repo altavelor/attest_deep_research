@@ -1,10 +1,11 @@
+import { attachedDisplayPath, isAttachedFilePath } from "@core/chat/attachedFile";
+import { literalMarkdown } from "./literalMarkdown";
 import { artifactCitationIds } from "@core/chat/artifactCitations";
 import { expandArtifactMarkers, type AnswerArtifact } from "@core/media";
 import type { SourceReference } from "@core/model";
 import { mcpSourceDisplay } from "@core/retrieval";
 import { CITATION_TOKEN_SOURCE, isMarkdownCodeIndex, markdownCodeRanges } from "../citationTokens";
 import { neutralizeExportMarkdown } from "./exportMarkdown";
-import { literalMarkdown } from "./literalMarkdown";
 import type { ResearchReport } from "./types";
 
 export const DEFAULT_RESEARCH_EXPORT_FOLDER = "Attest/Research";
@@ -121,6 +122,9 @@ function linkCitations(text: string, sources: ReadonlyMap<string, SourceReferenc
 }
 
 function citationMarkup(source: SourceReference): string {
+  if (source.kind !== "web" && isAttachedFilePath(source.path)) {
+    return literalMarkdown(attachedDisplayPath(source.path));
+  }
   const title = inlineText(source.title);
   if (source.kind !== "web") {
     const target = inlineText(source.path.replace(/[[\]|#^]/gu, " "));

@@ -1,4 +1,4 @@
-import { ItemView, Notice, Platform, WorkspaceLeaf } from "obsidian";
+import { ItemView, Notice, WorkspaceLeaf, Platform, setIcon } from "obsidian";
 
 import {
   SavedChat,
@@ -58,17 +58,18 @@ import {
   renderChatTranscript,
   renderFollowUps as renderChatFollowUps,
 } from "./ChatTranscript";
+import { RollbackLastTurnModal } from "./RollbackLastTurnModal";
+import { rollbackRefusalText } from "./rollbackRefusalText";
+import { lastTurnRefusal } from "@core/chat/lastTurn";
+import { ChatTurnActionsController } from "./ChatTurnActionsController";
 import type { ChatTranscriptOptions } from "./ChatTranscript";
 import { ClarificationDrafts } from "./clarificationDrafts";
 import { CitationPopoverController } from "./citations/CitationPopover";
 import { ChatModelSelectOption } from "./ChatComposer";
 import { formatCitationForChunk } from "./citations/citationFormatting";
 import { DiagnosticReportModalController } from "@apps/obsidian/ui/diagnostics/modal";
-import {
-  ContextDocumentPickerModal,
-  isContextDocumentPath,
-} from "./context/ContextDocumentPickerModal";
-import { expandAttachedContextPaths } from "./context/attachmentPaths";
+import { RequestAttachments } from "./context/requestAttachments";
+import { expandAttachedContextPaths, isContextDocumentPath } from "./context/attachmentPaths";
 import {
   IndexSearchController,
   IndexSearchOptions,
@@ -81,7 +82,9 @@ import { RegenerateReportModal } from "./deep-research/RegenerateReportModal";
 import type { RewriteReportRequest } from "./deep-research/researchCardContext";
 import { ResearchExportController } from "./deep-research/researchExportController";
 import type { PlanViewState } from "./deep-research/researchPlanViewState";
-import { researchStepText } from "./deep-research/researchActivityText";
+import { AnswerReveal } from "./AnswerReveal";
+import { WorkflowUiStore } from "./workflow/index";
+import { RunStatusController } from "./RunStatusController";
 import { tickStageClocks } from "./deep-research/researchStageProgress";
 import {
   availableResearchMode,
@@ -90,6 +93,10 @@ import {
   resolveChatSettings,
 } from "./chatViewHelpers";
 import type { ChatWebPages, DocumentImageResolver } from "@application/ports";
+import type { AttachedFileStore, ChatImageStore, ImageNormalizer } from "@application/ports";
+import { RequestImages } from "./attachments/RequestImages";
+import { imageRefusal } from "./attachments/imageRefusal";
+import { isAttachedFilePath } from "@core/chat/attachedFile";
 import type { Translate, UiTranslator } from "@adapters/i18n";
 import {
   hasBuiltInSources,
@@ -155,7 +162,15 @@ export interface AttestChatViewServices {
   openSetup(): void;
   openExternalUrl?(url: string): void | Promise<void>;
 
-  resolveDocumentImage?: DocumentImageResolver["resolve"];
+  resolveDocumentImage?(
+    documentPath: string,
+    locator: string,
+    contentHash?: string,
+    chatId?: string | null,
+  ): ReturnType<DocumentImageResolver["resolve"]>;
+  attachedFiles?: AttachedFileStore;
+  chatImages?: ChatImageStore;
+  imageNormalizer?: ImageNormalizer;
   searchIndex(options: IndexSearchOptions): Promise<IndexSearchResult>;
   sessions: ChatSessionManager;
   openChatWebPages?: (
@@ -206,6 +221,7 @@ export class AttestChatView extends ItemView {
   private readonly savedChatSession: SavedChatSessionController;
   private activePanel: AttestPanel = "chat";
   private editingMessageIndex: number | null = null;
+  private readonly turnActions: ChatTurnActionsController;
   private unsubscribeSessions: (() => void) | null = null;
   private detachSessionView: (() => void) | null = null;
   private selectedSessionId: string | null = null;
@@ -218,17 +234,23 @@ export class AttestChatView extends ItemView {
   private readonly expandedResearchBranches = new Set<string>();
   private readonly researchExports: ResearchExportController | null;
   private readonly clarificationDrafts = new ClarificationDrafts();
+  private readonly attachments: RequestAttachments;
+  private readonly images?: RequestImages;
 
   private transcriptEl: HTMLElement | null = null;
   private stageClock: number | null = null;
   private followUpsEl: HTMLElement | null = null;
   private readonly composer: ChatComposerController;
+  private readonly runStatus: RunStatusController;
+  private readonly answerReveal = new AnswerReveal();
+  private readonly workflowUiStore = new WorkflowUiStore();
   private readonly savedChatsPopover: SavedChatsPopoverController;
   private readonly subAgents: SubAgentSessionsHost;
   private readonly mcpServers: McpServersHost;
   private readonly mcpApprovals: McpApprovalsHost | null;
   private unsubscribeMcpChecks: (() => void) | null = null;
   private activeMessageRenderFrame: number | null = null;
+  private workflowStale = false;
   private finalizingRenderFrame: number | null = null;
   private highlightTimer: number | null = null;
   private commandActionQueue: Promise<void> = Promise.resolve();
@@ -245,6 +267,38 @@ export class AttestChatView extends ItemView {
       hostEl: this.contentEl,
       t: this.t,
       onOpenChunk: (chunk) => void this.openRetrievedChunk(chunk),
+    });
+    this.images =
+      services.chatImages && services.imageNormalizer
+        ? new RequestImages({
+            store: services.chatImages,
+            normalizer: services.imageNormalizer,
+            sessions: services.sessions,
+            t: this.t,
+            getRefusal: (sessionId) => {
+              const settings = services.sessions.getSession(sessionId)?.chatSettings;
+              return settings
+                ? this.imageRefusal(settings.chatModelProfileId, settings.researchMode)
+                : null;
+            },
+            onChanged: (sessionId) => {
+              if (this.isSessionDisplayed(sessionId)) this.composer.renderAttachments();
+            },
+          })
+        : undefined;
+    this.attachments = new RequestAttachments({
+      app: this.app,
+      t: this.t,
+      getDirection: () => this.services.getTranslator().direction,
+      isMobile: Platform.isMobile,
+      store: services.attachedFiles,
+      images: this.images,
+      sessions: services.sessions,
+      logError: (error) => services.logError?.(error),
+      onChanged: (sessionId) => {
+        if (this.isSessionDisplayed(sessionId)) this.composer.renderAttachedContext();
+        void this.saveCurrentChat(sessionId);
+      },
     });
     this.diagnosticModal = new DiagnosticReportModalController(
       this.app,
@@ -270,7 +324,42 @@ export class AttestChatView extends ItemView {
       onDeleteChat: (id) => void this.deleteSavedChat(id),
       getChatStatus: (id) => this.chatStatus(id),
       onStopChat: (id) => this.stopChat(id),
+      onForkChat: (id) => void this.turnActions.fork({ chatId: id }),
       refreshSavedChats: () => this.savedChatSession.refresh(),
+    });
+    this.turnActions = new ChatTurnActionsController({
+      sessions: this.sessions,
+      isDisplayed: (sessionId) => this.isSessionDisplayed(sessionId),
+      t: this.t,
+      notify: (message) => new Notice(message),
+      chatTitle: (source) =>
+        "sessionId" in source
+          ? this.chatTitleOf(source.sessionId)
+          : (this.savedChatSession.savedChats.find((chat) => chat.id === source.chatId)?.title ??
+            ""),
+      refreshSavedChats: async () => {
+        await this.savedChatSession.refresh();
+        this.refreshSavedChatsDisplay();
+      },
+      openFork: (chatId) => this.loadSavedChat(chatId, true),
+      closeSubAgents: (sessionId) => this.subAgents.closeForChat(sessionId),
+      restoreAttachments: (sessionId, attachments) => this.images?.restore(sessionId, attachments),
+      resetViewState: () => {
+        this.resetSessionViewState();
+        this.editingMessageIndex = null;
+      },
+      renderAll: () => this.render(),
+      focusComposer: () => {
+        this.composer.resizeQuestionInput();
+        this.composer.focusQuestionInput();
+      },
+      openRollbackModal: (preview, onConfirm) =>
+        new RollbackLastTurnModal(this.app, {
+          t: this.t,
+          direction: this.services.getTranslator().direction,
+          preview,
+          onConfirm,
+        }).open(),
     });
     this.subAgents = new SubAgentSessionsHost({
       app: this.app,
@@ -315,6 +404,14 @@ export class AttestChatView extends ItemView {
         if (!this.composer.focusMcpButton()) this.composer.focusQuestionInput();
       },
     });
+    this.runStatus = new RunStatusController({
+      session: () => this.session,
+      t: this.t,
+      locale: () => this.services.getTranslator().locale,
+      getContextWindowUsage: () => this.getContextWindowUsage(),
+      getLine: () => this.composer.statusLine,
+      registerInterval: (id) => this.registerInterval(id),
+    });
     this.composer = new ChatComposerController({
       getSettings: () => this.currentChatSettings,
       getAvailableModels: () => this.services.getChatModelProfiles(),
@@ -337,7 +434,7 @@ export class AttestChatView extends ItemView {
       isLocked: () => this.isSetupRequired,
       getDraft: () => this.session.draft,
       onDraftChange: (draft) => this.sessions.update(this.session.sessionId, { draft }),
-      getContextWindowUsage: () => this.getContextWindowUsage(),
+      onContextWindowChanged: () => this.runStatus.refresh({ forceContext: true }),
       getSearchUnavailableMessage: () => this.getSearchUnavailableMessage(),
       t: this.t,
       onSubmit: () => {
@@ -349,8 +446,23 @@ export class AttestChatView extends ItemView {
         this.researchController.stopRunningQuestion();
         this.composer.setStopping();
       },
-      onOpenContextPicker: () => this.openContextPicker(),
-      onRemoveContextPath: (path) => this.removeAttachedContextPath(path),
+      onOpenContextPicker: () => void this.attachments.open(this.session.sessionId),
+      onRemoveContextPath: (path) => this.attachments.remove(this.session.sessionId, path),
+      getAttachments: () => this.images?.list(this.session.sessionId) ?? [],
+      onAddImages: (files) => this.attachments.add(this.session.sessionId, files, []),
+      onAddFiles: (files) => this.attachments.add(this.session.sessionId, [], files),
+      onRemoveAttachment: (id) => void this.images?.remove(this.session.sessionId, id),
+      supportsImages: () =>
+        this.imageRefusal(
+          this.currentChatSettings.chatModelProfileId,
+          this.currentChatSettings.researchMode,
+        ) === null,
+      getThumbnailOptions: () => ({
+        app: this.app,
+        t: this.t,
+        getDirection: () => this.services.getTranslator().direction,
+        chatImages: { read: (id) => this.sessions.readChatImage(this.session.sessionId, id) },
+      }),
       onUpdateModel: (model) => void this.updateChatModel(model),
       onUpdateIndex: (indexProfileId) => void this.updateIndexProfile(indexProfileId),
       onUpdateContextMode: (contextMode) => void this.updateContextMode(contextMode),
@@ -430,8 +542,14 @@ export class AttestChatView extends ItemView {
           this.settingsOwner(sessionId).attachedContextPaths,
           this.app.vault.getFiles().map((file) => file.path),
         ),
-      clearContextPaths: (sessionId) => {
-        this.sessions.update(sessionId, { attachedContextPaths: [] });
+      getAttachedPaths: (sessionId) => this.settingsOwner(sessionId).attachedContextPaths,
+      settleContextPaths: (sessionId) => this.attachments.settled(sessionId),
+      getAttachments: (sessionId) => this.images?.list(sessionId) ?? [],
+      holdAttachments: (sessionId, taken) => this.images?.hold(sessionId, taken) ?? (() => {}),
+      clearAttachments: (sessionId, sent) => this.images?.clearSent(sessionId, sent),
+      getImageRefusal: (model, mode) => this.imageRefusal(model, mode),
+      clearContextPaths: (sessionId, sent) => {
+        this.attachments.clearSent(sessionId, sent);
         if (this.isSessionDisplayed(sessionId)) this.composer.renderAttachedContext();
       },
       getSearchUnavailableMessage: () => this.getSearchUnavailableMessage(),
@@ -486,12 +604,21 @@ export class AttestChatView extends ItemView {
 
   private selectSession(sessionId: string): void {
     const previous = this.selectedSessionId;
-    if (previous !== sessionId) this.researchRegenerate.close();
+    if (previous !== sessionId) {
+      this.resetSessionViewState();
+    }
     this.selectedSessionId = sessionId;
     if (previous && previous !== sessionId) this.clearIdleResearchTurnMarks(previous);
     this.subAgents.select(sessionId);
     this.mcpServers.select(sessionId);
     this.sessions.noteDisplayed(sessionId);
+  }
+
+  private resetSessionViewState(): void {
+    this.researchRegenerate.close();
+    this.runStatus.resetForChat();
+    this.answerReveal.clear();
+    this.workflowUiStore.clear();
   }
 
   get displayedSession(): ChatSessionState | undefined {
@@ -591,6 +718,9 @@ export class AttestChatView extends ItemView {
     this.detachSessionView?.();
     this.detachSessionView = null;
     this.syncStageClock(false);
+    this.runStatus.resetForChat();
+    this.runStatus.dispose();
+    this.answerReveal.clear();
     if (this.activeMessageRenderFrame !== null) {
       window.cancelAnimationFrame(this.activeMessageRenderFrame);
       this.activeMessageRenderFrame = null;
@@ -619,7 +749,16 @@ export class AttestChatView extends ItemView {
       this.transcriptEl = null;
     }
     this.toolbarEl = null;
+    this.composer.dispose();
+    this.images?.dispose();
     this.contentEl.empty();
+  }
+
+  async reloadAfterChatsDeleted(): Promise<void> {
+    const selected = this.selectedSessionId;
+    await this.savedChatSession.refresh();
+    if (selected && !this.sessions.getSession(selected)) this.subAgents.closeForChat(selected);
+    this.render();
   }
 
   redisplay(): void {
@@ -675,8 +814,9 @@ export class AttestChatView extends ItemView {
     }
   }
 
-  private render(): void {
+  private render(animateFork = false): void {
     this.diagnosticModal.close();
+    this.closeHistoryPopover();
     if (this.transcriptEl) {
       disposeChatTranscript(this.transcriptEl);
     }
@@ -701,7 +841,7 @@ export class AttestChatView extends ItemView {
     renderChatWindowActions(this.toolbarEl, this.headerOptions());
 
     this.transcriptEl = chatPanel.createDiv({
-      cls: "attest-chat__transcript",
+      cls: animateFork ? "attest-chat__transcript is-fork-opening" : "attest-chat__transcript",
       attr: { role: "log", "aria-live": "polite" },
     });
 
@@ -724,7 +864,22 @@ export class AttestChatView extends ItemView {
     }
     this.renderMessages();
     this.renderAnswerDetails();
-    this.composer.setProgressStatus(this.progressStatus());
+    this.runStatus.refresh();
+  }
+
+  private renderForkOrigin(transcript: HTMLElement, parentId: string): void {
+    const previous = transcript.lastElementChild;
+    if (previous?.classList.contains("attest-chat__message--assistant")) {
+      previous.classList.add("is-before-fork-origin");
+    }
+    const origin = transcript.createDiv({ cls: "attest-chat__fork-origin" });
+    const button = origin.createEl("button", { attr: { type: "button" } });
+    const icon = button.createSpan({ attr: { "aria-hidden": "true" } });
+    setIcon(icon, "git-fork");
+    button.createSpan({ text: this.t("chat.fork.origin") });
+    const parent = this.savedChatSession.savedChats.find((chat) => chat.id === parentId);
+    if (parent) button.title = parent.title;
+    button.addEventListener("click", () => void this.loadSavedChat(parentId));
   }
 
   private renderToolbarActions(): void {
@@ -833,30 +988,6 @@ export class AttestChatView extends ItemView {
     }, 1_500);
   }
 
-  private openContextPicker(): void {
-    const files = this.app.vault
-      .getFiles()
-      .filter((file) => isContextDocumentPath(file.path))
-      .sort((left, right) => left.path.localeCompare(right.path));
-    new ContextDocumentPickerModal(this.app, {
-      files,
-      selectedPaths: this.attachedContextPaths,
-      t: this.t,
-      getDirection: () => this.services.getTranslator().direction,
-      onSubmit: (paths) => {
-        this.attachedContextPaths = paths;
-        this.composer.renderAttachedContext();
-        void this.saveCurrentChat();
-      },
-    }).open();
-  }
-
-  private removeAttachedContextPath(path: string): void {
-    this.attachedContextPaths = this.attachedContextPaths.filter((candidate) => candidate !== path);
-    this.composer.renderAttachedContext();
-    void this.saveCurrentChat();
-  }
-
   private renderMessages(): void {
     if (!this.transcriptEl) {
       return;
@@ -901,13 +1032,13 @@ export class AttestChatView extends ItemView {
     }
   }
 
-  /** Returns the composer status: the localized research step while one runs, else the run label. */
-  private progressStatus(): string | null {
-    const activity = this.session.researchActivity;
-    return activity ? researchStepText(activity.step, this.t) : this.session.progressLabel;
-  }
-
-  private scheduleActiveMessageRender(): void {
+  /**
+   * Schedules one patch of the active message. Only a frame that follows a change of the timeline
+   * data rebuilds the timeline; answer text and the frames that keep the reveal going patch the
+   * answer alone.
+   */
+  private scheduleActiveMessageRender(source: "data" | "text" | "reveal" = "data"): void {
+    if (source === "data") this.workflowStale = true;
     const sessionId = this.session.sessionId;
     if (this.activeMessageRenderFrame !== null) {
       this.sessions.recordRender(sessionId, "coalesced");
@@ -916,10 +1047,17 @@ export class AttestChatView extends ItemView {
     this.activeMessageRenderFrame = window.requestAnimationFrame(() => {
       this.activeMessageRenderFrame = null;
       this.sessions.recordRender(sessionId, "markdown");
+      const workflow = this.workflowStale;
+      this.workflowStale = false;
       if (
         !this.transcriptEl ||
-        !patchActiveAssistantMessage(this.transcriptEl, this.transcriptOptions())
+        !patchActiveAssistantMessage(this.transcriptEl, this.transcriptOptions(), { workflow })
       ) {
+        this.renderMessages();
+      }
+      if (this.answerReveal.pending() && (this.isRunning || this.answerReveal.draining())) {
+        this.scheduleActiveMessageRender("reveal");
+      } else if (this.answerReveal.settleDrain()) {
         this.renderMessages();
       }
     });
@@ -927,7 +1065,7 @@ export class AttestChatView extends ItemView {
 
   private transcriptOptions(): ChatTranscriptOptions {
     this.composer.syncResearchDepth();
-    const { sessionId, deepResearch } = this.session;
+    const { sessionId, deepResearch, forkedFromChatId, forkedAtTimelineSequence } = this.session;
     this.clearIdleResearchTurnMarks(sessionId);
     const { sentTurns, sentDecisions } = this.researchTurnsOf(sessionId);
     const researchTurnInProgress = () => this.researchTurnInProgress(sessionId);
@@ -949,6 +1087,15 @@ export class AttestChatView extends ItemView {
       locale: this.services.getTranslator().locale,
       getDirection: () => this.services.getTranslator().direction,
       renderEmptyState: (containerEl) => this.renderEmptyChatState(containerEl),
+      ...(forkedFromChatId && forkedAtTimelineSequence
+        ? {
+            forkOrigin: {
+              beforeSequence: forkedAtTimelineSequence,
+              render: (containerEl: HTMLElement) =>
+                this.renderForkOrigin(containerEl, forkedFromChatId),
+            },
+          }
+        : {}),
       onEditQuestion: (index) => {
         this.editingMessageIndex = index >= 0 ? index : null;
         this.renderMessages();
@@ -962,6 +1109,9 @@ export class AttestChatView extends ItemView {
       onOpenChunk: (chunk) => void this.openRetrievedChunk(chunk),
       onOpenToolOutput: (item) => void this.openToolOutput(item),
       onOpenSubAgentSession: (sessionId) => this.subAgents.open(sessionId),
+      workflowUiStore: this.workflowUiStore,
+      foldFinishedRuns: true,
+      requestRender: () => this.renderMessages(),
       research: {
         view: research,
         t: this.t,
@@ -1003,13 +1153,43 @@ export class AttestChatView extends ItemView {
         requestRedisplay: () => this.renderMessages(),
         onReply: (text, reply) => this.researchController.submitClarificationReply(text, reply),
       },
+      answerReveal: (message) =>
+        (this.isRunning || this.answerReveal.draining()) && message === this.messages.at(-1)
+          ? this.answerReveal.view(message, performance.now())
+          : undefined,
       onHighlightCitation: (key, highlighted) =>
         this.citationPopover.setHighlight(key, highlighted),
       onSaveAnswerToNewNote: (answer) => void this.saveAnswerToNewNote(answer),
+      forkAction:
+        !this.isRunning && this.session.chatId !== null
+          ? () => void this.turnActions.fork({ sessionId })
+          : undefined,
+      rollbackAction: this.rollbackActionOf(
+        sessionId,
+        activeResearch ? activeResearch.updatedAt : null,
+      ),
       onAppendAnswerToActiveNote: (answer) => void this.appendAnswerToActiveNote(answer),
       ...(this.services.resolveDocumentImage
-        ? { documentImages: { resolve: this.services.resolveDocumentImage } }
+        ? {
+            documentImages: {
+              resolve: (path, locator, hash) =>
+                this.services.resolveDocumentImage!(path, locator, hash, this.session.chatId),
+            },
+          }
         : {}),
+      chatImages: { read: (id) => this.sessions.readChatImage(this.session.sessionId, id) },
+    };
+  }
+
+  private rollbackActionOf(
+    sessionId: string,
+    researchUpdatedAt: string | null,
+  ): ChatTranscriptOptions["rollbackAction"] {
+    if (this.isRunning || this.session.chatId === null) return undefined;
+    const refusal = lastTurnRefusal(this.messages, researchUpdatedAt);
+    return {
+      disabledReason: refusal ? rollbackRefusalText(refusal, this.t) : null,
+      onRollback: () => void this.turnActions.rollback(sessionId),
     };
   }
 
@@ -1037,6 +1217,7 @@ export class AttestChatView extends ItemView {
       onDeleteChat: (id) => this.deleteSavedChat(id),
       getChatStatus: (id) => this.chatStatus(id),
       onStopChat: (id) => this.stopChat(id),
+      onForkChat: (id) => this.turnActions.fork({ chatId: id }),
     });
   }
 
@@ -1123,7 +1304,7 @@ export class AttestChatView extends ItemView {
     this.savedChatsPopover.close();
   }
 
-  private async loadSavedChat(id: string): Promise<void> {
+  private async loadSavedChat(id: string, animateFork = false): Promise<void> {
     const existing = this.sessions.getSessionByChatId(id);
     if (!existing) {
       const chat = await this.savedChatSession.load(id);
@@ -1151,7 +1332,7 @@ export class AttestChatView extends ItemView {
     this.closeHistoryPopover();
     await this.sessions.markViewed(this.session.sessionId);
     await this.savedChatSession.refresh();
-    this.render();
+    this.render(animateFork && this.session.chatId === id);
   }
 
   private chatStatus(chatId: string): ChatSessionStatus {
@@ -1246,12 +1427,31 @@ export class AttestChatView extends ItemView {
       return;
     }
 
-    if (change.kind === "active-message") {
-      this.scheduleActiveMessageRender();
+    if (change.kind === "status" && !this.isRunning) {
+      this.answerReveal.beginDrain();
+      if (this.answerReveal.draining()) this.scheduleActiveMessageRender();
+    }
+    if (change.kind === "active-message") this.scheduleActiveMessageRender();
+    if (change.kind === "answer-text") this.scheduleActiveMessageRender("text");
+    if (
+      change.kind === "active-message" ||
+      change.kind === "answer-text" ||
+      change.kind === "metrics" ||
+      change.kind === "progress" ||
+      change.kind === "messages" ||
+      change.kind === "status"
+    ) {
+      this.runStatus.noteActivity();
+      this.runStatus.refresh();
+    }
+    if (
+      change.kind === "active-message" ||
+      change.kind === "answer-text" ||
+      change.kind === "metrics"
+    ) {
       return;
     }
     if (change.kind === "progress") {
-      this.composer.setProgressStatus(this.progressStatus());
       this.syncStageClock(this.session.researchActivity !== null);
       if (this.session.researchActivity) this.scheduleActiveMessageRender();
       return;
@@ -1262,11 +1462,12 @@ export class AttestChatView extends ItemView {
     }
     if (change.kind === "messages" || change.kind === "sub-agents") {
       if (change.kind === "sub-agents") this.subAgents.select(change.sessionId);
-      this.renderMessagesAfterFinalizingFrame();
+      if (this.messages.at(-1)?.answer) this.answerReveal.beginDrain();
+      if (this.answerReveal.draining()) this.scheduleActiveMessageRender();
+      else this.renderMessagesAfterFinalizingFrame();
       return;
     }
     this.composer.setFormRunning(this.isRunning);
-    this.composer.setProgressStatus(this.progressStatus());
     this.syncStageClock(this.session.researchActivity !== null);
     this.mcpServers.refresh();
     void this.refreshChatActivity();
@@ -1545,6 +1746,10 @@ export class AttestChatView extends ItemView {
     });
   }
 
+  private imageRefusal(model: string, mode: ResearchMode | undefined): string | null {
+    return imageRefusal(this.services.getChatModelProfiles(), model, mode, this.t);
+  }
+
   private getContextLimitTokens(sessionId?: string): number | undefined {
     return this.getCurrentChatModelProfile(sessionId)?.contextLength;
   }
@@ -1581,6 +1786,7 @@ export class AttestChatView extends ItemView {
       return;
     }
     const target = citationTarget(citation);
+    if (isAttachedFilePath(target.target)) return;
 
     if (target.kind === "web") {
       const url = normalizeExternalUrl(target.target);

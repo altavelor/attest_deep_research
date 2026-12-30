@@ -79,9 +79,20 @@ export interface ModelRoundProvider {
   runRound(request: ModelRoundRequest): Promise<ModelRoundResult>;
 }
 
+export type ImageWireType = "image/jpeg" | "image/png" | "image/webp";
+
+export interface ChatImagePart {
+  handle: string;
+  mimeType: ImageWireType;
+  base64: string;
+  width: number;
+  height: number;
+}
+
 export interface ChatMessage {
   role: "system" | "user" | "assistant" | "tool";
   content: string;
+  images?: ChatImagePart[];
   toolCallId?: string;
   toolCalls?: ChatToolCall[];
 }

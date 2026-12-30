@@ -1,8 +1,9 @@
+import { attachedDisplayPath, isAttachedFilePath } from "@core/chat/attachedFile";
+import { literalMarkdown } from "@core/research/deepResearch";
 import { Citation } from "@core/model";
 import { SourceReference } from "@core/model";
 import { validatePublicWebUrl } from "@application/sources/WebUrlPolicy";
 import { linkifyUrlCitations } from "@application/use-cases/research";
-import { literalMarkdown } from "@core/research/deepResearch";
 import { mcpLinkDestination, mcpSourceCaption, mcpSourceDisplay } from "@core/retrieval";
 
 export interface NoteCitationResult {
@@ -90,6 +91,9 @@ export function maxFootnoteNumber(text: string): number {
 }
 
 function footnoteLink(source: SourceReference): string {
+  if (source.kind !== "web" && isAttachedFilePath(source.path)) {
+    return literalMarkdown(attachedDisplayPath(source.path));
+  }
   switch (source.kind) {
     case "web": {
       const mcp = mcpSourceDisplay(source);

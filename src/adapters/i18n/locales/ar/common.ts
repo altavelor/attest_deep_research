@@ -5,6 +5,8 @@ export const common: EnCommonMessages = {
   "common.save": "حفظ",
   "common.close": "إغلاق",
   "common.advanced": "خيارات متقدمة",
+  "common.on": "مفعّل",
+  "common.off": "معطّل",
   "common.unknownError": "خطأ غير معروف",
   "common.copiedToClipboard": "تم النسخ إلى الحافظة.",
   "common.pdfPage": "صفحة {page} من ملف PDF",

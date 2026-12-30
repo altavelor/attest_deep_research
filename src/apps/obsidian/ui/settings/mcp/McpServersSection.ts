@@ -14,11 +14,13 @@ import type { McpCatalogService } from "@application/use-cases/mcp";
 import type { TextDirection } from "@core/i18n";
 import type { AttestSettings } from "@adapters/settings";
 import type { Translate } from "@adapters/i18n";
-import { renderProfileList, renderProfileListItem } from "../ProfileListRenderer";
-import { renderCategoryHeading, type ProfileStatus } from "../shared";
+import { renderGroupHeader, renderSettingRow } from "../settingRow";
+import { createIconButton, renderCategoryHeading } from "../shared";
+import type { RowStatus } from "../rowStatus";
 import { McpDeleteConfirmModal } from "./McpDeleteConfirmModal";
 import { mcpErrorText } from "@apps/obsidian/ui/shared/mcpErrorText";
 import { mcpAccessSummary } from "./mcpCatalogText";
+import { mcpRoleLabelKey } from "./mcpRoleFields";
 import { McpServerProfileModal } from "./McpServerProfileModal";
 
 export interface McpServersSectionOptions {
@@ -42,20 +44,13 @@ export class McpServersSection {
   render(containerEl: HTMLElement): void {
     const { t, settings } = this.options;
     renderCategoryHeading(containerEl, t("mcp.settings.heading"), t("mcp.settings.desc"));
-    const listEl = renderProfileList(
-      t,
-      containerEl,
-      t("mcp.settings.list.title"),
-      () => this.openModal(),
-      t("settings.webSources.column.state"),
-    );
-    const header = containerEl.lastElementChild?.querySelector(
-      ".attest-settings-profile-section__header",
-    );
-    const hint = createHint(containerEl, t("mcp.settings.list.hint"));
-    header?.insertAdjacentElement("afterend", hint);
-    const warning = this.limitWarning(containerEl);
-    if (warning) hint.insertAdjacentElement("afterend", warning);
+    const listEl = containerEl.createDiv();
+    renderGroupHeader(listEl, {
+      title: t("mcp.settings.list.title"),
+      action: { label: t("mcp.serverModal.addTitle"), onClick: () => this.openModal() },
+    });
+    renderHint(listEl, t("mcp.settings.list.hint"));
+    this.renderLimitWarning(listEl);
     for (const profile of settings.mcpServers) {
       this.renderRow(listEl, profile);
     }
@@ -63,51 +58,68 @@ export class McpServersSection {
 
   private renderRow(listEl: HTMLElement, profile: McpServerProfile): void {
     const { t } = this.options;
-    renderProfileListItem(listEl, {
+    renderSettingRow(listEl, {
       t,
+      id: `mcp:${profile.id}`,
       name: profile.name,
-      tags: [profile.transport.kind === "stdio" ? "stdio" : "HTTP", profile.role],
-      status: this.statusFor(profile),
-      toggle: {
-        value: profile.enabledByDefault,
-        label: t(profile.enabledByDefault ? "mcp.settings.toggle.on" : "mcp.settings.toggle.off", {
-          name: profile.name,
-        }),
-        onChange: async (value) => {
-          this.replace({ ...profile, enabledByDefault: value, updatedAt: now() });
-          await this.saveAndRedisplay();
-        },
+      badge: {
+        label: [
+          t(
+            profile.transport.kind === "stdio" ? "mcp.settings.tag.stdio" : "mcp.settings.tag.http",
+          ),
+          t(mcpRoleLabelKey(profile.role)),
+        ].join(" · "),
       },
-      extraActions: [
-        {
+      status: this.statusFor(profile),
+      control: (setting) => {
+        const enabled = profile.enabledByDefault;
+        const label = t(enabled ? "mcp.settings.toggle.on" : "mcp.settings.toggle.off", {
+          name: profile.name,
+        });
+        const lamp = setting.controlEl.createEl("button", {
+          cls: `attest-settings-websource-lamp is-${enabled ? "on" : "off"}`,
+          attr: { type: "button", "aria-label": label, title: label },
+        });
+        lamp.addEventListener("click", () => {
+          this.replace({ ...profile, enabledByDefault: !enabled, updatedAt: now() });
+          void this.saveAndRedisplay();
+        });
+        createIconButton(setting.controlEl, {
           icon: "flask-conical",
           label: t("mcp.settings.check"),
           disabled: this.options.checks.isChecking(profile.id) || !this.launchConfirmed(profile),
-          onClick: () => this.check(profile),
-        },
-      ],
-      canDelete: true,
-      deleteTooltip: t("mcp.settings.deleteTooltip"),
+          onClick: () => void this.check(profile),
+        });
+        createIconButton(setting.controlEl, {
+          icon: "trash",
+          label: t("mcp.settings.deleteTooltip"),
+          onClick: () => this.confirmDelete(profile),
+        });
+      },
+      editLabel: t("mcp.serverModal.editTitle"),
       onEdit: () => this.openModal(profile),
-      onDelete: () =>
-        new McpDeleteConfirmModal(this.options.app, {
-          t,
-          getDirection: this.options.getDirection,
-          name: profile.name,
-          onConfirm: async () => {
-            const { settings } = this.options;
-            settings.mcpServers = settings.mcpServers.filter(
-              (candidate) => candidate.id !== profile.id,
-            );
-            this.forgetSessions(profile.id);
-            this.options.launchTrust?.forget(profile.id);
-            await this.saveAndRedisplay();
-          },
-        }).open(),
     });
   }
 
-  private limitWarning(containerEl: HTMLElement): HTMLElement | undefined {
+  private confirmDelete(profile: McpServerProfile): void {
+    const { t } = this.options;
+    new McpDeleteConfirmModal(this.options.app, {
+      t,
+      getDirection: this.options.getDirection,
+      name: profile.name,
+      onConfirm: async () => {
+        const { settings } = this.options;
+        settings.mcpServers = settings.mcpServers.filter(
+          (candidate) => candidate.id !== profile.id,
+        );
+        this.forgetSessions(profile.id);
+        this.options.launchTrust?.forget(profile.id);
+        await this.saveAndRedisplay();
+      },
+    }).open();
+  }
+
+  private renderLimitWarning(containerEl: HTMLElement): void {
     const servers = this.options.settings.mcpServers.map((profile) => ({
       profile,
       enabled: profile.enabledByDefault,
@@ -117,8 +129,8 @@ export class McpServersSection {
       desktop: this.options.desktop,
       launchAllowed: (profile) => this.launchConfirmed(profile),
     });
-    if (offer.omitted === 0) return undefined;
-    return createHint(
+    if (offer.omitted === 0) return;
+    renderHint(
       containerEl,
       this.options.t("mcp.limitWarning", {
         count: offer.tools.length + offer.omitted,
@@ -145,14 +157,14 @@ export class McpServersSection {
     void this.options.client?.release(serverId);
   }
 
-  private statusFor(profile: McpServerProfile): ProfileStatus {
+  private statusFor(profile: McpServerProfile): RowStatus {
     const label = this.statusLabel(profile);
     const kind =
       (profile.lastCheckError || !this.launchConfirmed(profile)) &&
       !this.options.checks.isChecking(profile.id)
-        ? "is-suspended"
-        : "is-muted";
-    return { kind, label, title: label };
+        ? "error"
+        : "off";
+    return { kind, text: label };
   }
 
   private statusLabel(profile: McpServerProfile): string {
@@ -243,11 +255,8 @@ export class McpServersSection {
   }
 }
 
-function createHint(containerEl: HTMLElement, text: string): HTMLElement {
-  const hint = containerEl.ownerDocument.createElement("div");
-  hint.className = "attest-mcp-settings__hint";
-  hint.textContent = text;
-  return hint;
+function renderHint(containerEl: HTMLElement, text: string): void {
+  containerEl.createDiv({ cls: "attest-mcp-settings__hint", text });
 }
 
 function now(): string {

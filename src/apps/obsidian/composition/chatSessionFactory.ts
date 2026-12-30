@@ -4,7 +4,12 @@ import {
   type ChatRunDepth,
   type ChatSessionEnvironment,
 } from "@application/use-cases/chat";
-import type { ChatRepository, ChatWebPagesStore } from "@application/ports";
+import type {
+  ChatFilesLifecycle,
+  ChatImageStore,
+  ChatRepository,
+  ChatWebPagesStore,
+} from "@application/ports";
 import { createSubAgentSessionManager } from "@application/use-cases/sub-agent";
 import { redactSensitiveText, scheduleTimeout } from "@shared";
 import type { ResearchService, ResearchSearchMode } from "@application/use-cases/research";
@@ -45,6 +50,8 @@ export interface ChatSessionFactoryOptions {
   logError: (error: unknown) => void;
   webPages?: ChatWebPagesStore;
   createMcpTurnToolset?: ChatSessionEnvironment["createMcpTurnToolset"];
+  chatImages?: ChatImageStore;
+  chatFiles?: ChatFilesLifecycle;
 }
 
 let runSequence = 0;
@@ -93,6 +100,8 @@ export function createChatSessionManager(options: ChatSessionFactoryOptions): Ch
         selectConversationRegistryPromptView(registry, question),
       logError: options.logError,
       ...(options.webPages ? { webPages: options.webPages } : {}),
+      ...(options.chatImages ? { chatImages: options.chatImages } : {}),
+      ...(options.chatFiles ? { chatFiles: options.chatFiles } : {}),
       scheduleTimeout,
       createSubAgentSessionManager,
       ...(options.createMcpTurnToolset

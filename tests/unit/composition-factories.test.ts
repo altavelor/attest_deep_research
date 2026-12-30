@@ -16,6 +16,10 @@ vi.mock("@application/use-cases/research", async (importOriginal) => ({
   },
 }));
 
+import { FileAttachedFileStore } from "@adapters/filesystem/FileAttachedFileStore";
+import type { NoteToolService } from "@adapters/research-tools";
+import type { ContextAssembler } from "@application/use-cases/chat";
+import { MemoryFileSystem } from "../support/memoryFileSystem";
 import { DEFAULT_SETTINGS, DEFAULT_INDEX_PROFILE } from "@adapters/settings";
 import type { CompositionContext } from "@apps/obsidian/composition/factories";
 import {
@@ -25,6 +29,7 @@ import {
 } from "@apps/obsidian/composition/factories";
 import { createTranslator } from "@adapters/i18n";
 import { fakeChatWebPages } from "../support/chatWebPagesFake";
+import { fakePictureServices } from "../support/pictureServices";
 import type { ResearchToolsetFactory } from "@application/research";
 import { webEvidenceId } from "@application/sources";
 
@@ -42,6 +47,7 @@ describe("composition factories", () => {
       logger,
       webSourceHealth: health,
       webSearchCache: cache,
+      isMobile: true,
     } as unknown as CompositionContext;
 
     expect(createSearchProvider(ctx, intentClassifier)).toBe(provider);
@@ -51,6 +57,7 @@ describe("composition factories", () => {
       health,
       cache,
       intentClassifier,
+      isMobile: true,
     });
   });
 });
@@ -62,7 +69,6 @@ describe("research service composition", () => {
     serverProfileId: "server",
     modelName: "chat-model",
     toolsEnabled: false,
-    noteMutationAccess: false,
     reasoning: { mode: "off" as const, summary: "off" as const },
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
@@ -89,7 +95,7 @@ describe("research service composition", () => {
     const settings = {
       ...DEFAULT_SETTINGS,
       serverProfiles: [serverProfile],
-      chatModelProfiles: [chatProfile],
+      chatModelProfiles: [{ ...chatProfile }],
       embeddingModelProfiles: indexed ? [embeddingProfile] : [],
       expandSearchQuery: true,
       indexProfiles: [DEFAULT_INDEX_PROFILE].map((profile) => ({
@@ -134,16 +140,81 @@ describe("research service composition", () => {
     return researchServiceOptions.at(-1)!;
   }
 
+  it("keeps vault reads available while the profile switch controls vault edits", () => {
+    const ctx = createContext();
+    ctx.pictures = fakePictureServices();
+    const profile = ctx.getSettings().chatModelProfiles[0];
+    profile.imagesEnabled = false;
+    profile.capabilities = {
+      chat: true,
+      embeddings: false,
+      detectionSource: "format-default",
+      toolCalling: {
+        formatDefault: {
+          calls: true,
+          choiceRequired: false,
+          choiceSpecific: false,
+          parallelCalls: false,
+        },
+      },
+    };
+
+    const readOnly = composedOptions(ctx, "none");
+    const notes = readOnly.noteTools as NoteToolService;
+    expect(notes?.supports("read_note")).toBe(true);
+    expect(notes.supports("create_note")).toBe(false);
+    expect(readOnly.vaultWriter).toBeUndefined();
+
+    profile.toolsEnabled = true;
+    const enabled = composedOptions(ctx, "none");
+    const editable = enabled.noteTools as NoteToolService;
+    expect(
+      ["create_note", "update_note", "delete_note"].map((name) => editable.supports(name)),
+    ).toEqual([true, true, true]);
+    expect(enabled.vaultWriter).toBeDefined();
+    expect(enabled.pictureServices).toMatchObject({ loader: { load: expect.any(Function) } });
+    expect(enabled.picturesAvailable).toBeUndefined();
+  });
+
   it("opens the store for a web-only turn with a chat ID and allows a turn without one", () => {
     const webPages = fakeChatWebPages();
     const open = vi.fn(() => webPages);
-    const context = { ...createContext(), webPages: { open, delete: vi.fn(), dispose: vi.fn() } };
+    const context = {
+      ...createContext(),
+      webPages: { open, copy: vi.fn(), delete: vi.fn(), dispose: vi.fn() },
+    };
 
     const options = composedOptions(context, "webOnly", "chat-1");
     expect(options.webPages).toBe(webPages);
     expect(composedOptions(context, "webOnly", null)).not.toHaveProperty("webPages");
     expect(open).toHaveBeenCalledExactlyOnceWith("chat-1");
     expect(() => createResearchService(createContext(), "chat", undefined, "none")).not.toThrow();
+  });
+
+  it("reads a file the chat stores through the context of its run", async () => {
+    const context = createContext();
+    context.warmCaches.contextFiles = () => ({
+      listPaths: async () => [],
+      readFile: async () => "",
+    });
+    context.attachedFiles = new FileAttachedFileStore({ fileSystem: new MemoryFileSystem() });
+    await context.attachedFiles.save(
+      { kind: "chat", id: "chat-1" },
+      "one",
+      "a.md",
+      new TextEncoder().encode("# A\n\nStored answer."),
+    );
+
+    const assembler = composedOptions(context, "none", "chat-1")
+      .contextAssembler as ContextAssembler;
+    const result = await assembler.assemble({
+      question: "What does it say?",
+      contextMode: "include",
+      contextPaths: ["attest-file:one/a.md"],
+      evidenceLimit: 4,
+    });
+
+    expect(result.explicitEvidence[0]?.text).toContain("Stored answer.");
   });
 
   it("cuts the pages of an indexed run by the index profile chunking it started with", async () => {
@@ -228,9 +299,69 @@ describe("research service composition", () => {
     expect(options.pageReaderChatModel !== undefined).toBe(own);
   });
 
+  it.each([
+    ["a verified vision model", { vision: { formatDefault: false, probe: true } }, undefined, true],
+    [
+      "a model with its images switched off",
+      { vision: { formatDefault: false, probe: true } },
+      false,
+      false,
+    ],
+  ])("offers picture services for %s only when it can see", (_, capabilities, enabled, offered) => {
+    const context = createContext();
+    const pictures = { loader: {}, normalizer: {}, downloader: {} };
+    context.pictures = pictures as never;
+    context.getSettings().chatModelProfiles = [
+      {
+        ...chatProfile,
+        capabilities,
+        ...(enabled === undefined ? {} : { imagesEnabled: enabled }),
+      } as never,
+    ];
+
+    const options = composedOptions(context, "webOnly");
+
+    expect(options.picturesAvailable).toBe(offered ? true : undefined);
+    expect(options.pictureServices).toEqual(
+      offered
+        ? expect.objectContaining({
+            normalizer: pictures.normalizer,
+            downloader: pictures.downloader,
+          })
+        : undefined,
+    );
+  });
+
+  it("gives a run its own page renderer, the PDF limit of the platform and a store owner only for a saved chat", () => {
+    const context = createContext();
+    const inspector = { inspect: vi.fn() };
+    const shared = { renderer: {}, inspector };
+    context.pictures = { loader: {}, normalizer: {}, downloader: {}, pages: shared } as never;
+    context.chatImages = { save: vi.fn() } as never;
+
+    const saved = composedOptions(context, "webOnly", "chat-1");
+    const unsaved = composedOptions(context, "webOnly", null);
+    const mobile = composedOptions({ ...context, isMobile: true }, "webOnly", "chat-1");
+
+    expect(saved.pdfResponseBytes).toBe(32 * 1024 * 1024);
+    expect(mobile.pdfResponseBytes).toBe(16 * 1024 * 1024);
+    expect(saved.chatImages).toEqual({
+      store: context.chatImages,
+      owner: { kind: "chat", id: "chat-1" },
+    });
+    expect(unsaved).not.toHaveProperty("chatImages");
+    expect(saved.pdfPages).toMatchObject({ inspector });
+    expect(saved.pageRenderer).toBe((saved.pdfPages as { renderer: unknown }).renderer);
+    expect(saved.pageRenderer).not.toBe(shared.renderer);
+    expect(saved.pageRenderer).not.toBe(composedOptions(context, "webOnly", "chat-1").pageRenderer);
+  });
+
   it("keeps a direct run's pages in memory and leaves the chat store closed", () => {
     const open = vi.fn(() => fakeChatWebPages());
-    const context = { ...createContext(), webPages: { open, delete: vi.fn(), dispose: vi.fn() } };
+    const context = {
+      ...createContext(),
+      webPages: { open, copy: vi.fn(), delete: vi.fn(), dispose: vi.fn() },
+    };
     researchServiceOptions.length = 0;
     createWebSearchProvider.mockReturnValue({ search: vi.fn() });
 
@@ -277,7 +408,7 @@ describe("research service composition", () => {
 
     expect(options.retriever).toBeDefined();
     expect(options.queryExpansion).toBeDefined();
-    expect(options.documentImageCandidates).toBeDefined();
+    expect(options.documentImages).toBeDefined();
     expect(options.indexDescription).toBeDefined();
     expect(options.contextAssembler).toBeDefined();
   });
@@ -312,7 +443,7 @@ describe("research service composition", () => {
 
     expect(options.retriever).toBeUndefined();
     expect(options.queryExpansion).toBeUndefined();
-    expect(options.documentImageCandidates).toBeUndefined();
+    expect(options.documentImages).toBeUndefined();
     expect(options.indexDescription).toBeUndefined();
     expect(options.contextAssembler).toBeDefined();
     expect((options.getIndexStatus as () => unknown)()).toMatchObject({

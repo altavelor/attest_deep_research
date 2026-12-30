@@ -24,8 +24,10 @@ import {
   WEB_LOAD_TOOL,
   WEB_SEARCH_TOOL,
 } from "@core/agent";
+import { ANSWER_FIGURE_FENCE, MAX_ANSWER_FIGURES } from "../deepResearch/answerFigures";
 import { ANSWER_BLOCK_RULE, BLOCK_FORMAT_RULE } from "../answerBlockRules";
-import { PromptCapabilities, registered } from "./promptCapabilities";
+import { hasImageHandles, PromptCapabilities, registered } from "./promptCapabilities";
+import { VIEW_IMAGES_RULE } from "./promptPictures";
 
 function humanJoin(names: readonly string[]): string {
   if (names.length <= 1) return names[0] ?? "";
@@ -184,13 +186,20 @@ export function buildCompileKnowledgeSection(capabilities: PromptCapabilities): 
 
 const VISIBLE_SUBJECT =
   "For a visible subject (place, object, organism, device, building, artwork)";
-const GALLERY_RULE = `show relevant \`imageIds\` in one ${PRESENT_IMAGE_GALLERY_TOOL} of up to four images. Skip if none fit.`;
+const GALLERY_RULE = `show relevant \`imageIds\` together after the text in one ${PRESENT_IMAGE_GALLERY_TOOL} of up to four images. Skip if none fit.`;
+
+export const FIGURE_RULE =
+  `Place an image found in this run where the text discusses it, with an ${ANSWER_FIGURE_FENCE} ` +
+  `fence holding {"imageId": a handle from a tool result, "caption" and "crop" optional}. A ` +
+  `crop is [x, y, width, height], fractions of the picture's width and height from its top ` +
+  `left corner; give one only for a picture that was delivered to you, to show the region that ` +
+  `matters. Show no image the text does not discuss. At most ${MAX_ANSWER_FIGURES} figures.`;
 
 export const PROACTIVE_IMAGE_RULE =
   `${VISIBLE_SUBJECT}, call ${IMAGE_SEARCH_TOOL} with two or three concrete English words, ` +
   `then ${GALLERY_RULE}`;
 
-const FETCHED_IMAGE_RULE = `${VISIBLE_SUBJECT}, use image handles from fetched pages when available and ${GALLERY_RULE}`;
+const FETCHED_IMAGE_RULE = `${VISIBLE_SUBJECT}, use image handles from pages the run read when available and ${GALLERY_RULE}`;
 
 export const ASKED_VISUAL_RULE =
   "For a requested visual, show it or explain why the data or tools do not allow it.";
@@ -211,9 +220,11 @@ export function buildRichMediaSection(capabilities: PromptCapabilities, wanted: 
     lines.push(`- ${ANSWER_BLOCK_RULE}`, `- ${BLOCK_FORMAT_RULE}`);
   }
   if (capabilities.tools.has(PRESENT_IMAGE_GALLERY_TOOL)) {
+    if (hasImageHandles(capabilities)) lines.push(`- ${FIGURE_RULE}`);
     if (capabilities.imageSearch) lines.push(`- ${PROACTIVE_IMAGE_RULE}`);
     else if (capabilities.webFetch) lines.push(`- ${FETCHED_IMAGE_RULE}`);
   }
+  if (capabilities.viewImages) lines.push(`- ${VIEW_IMAGES_RULE}`);
   if (wanted) lines.push(`- ${ASKED_VISUAL_RULE}`);
   lines.push("- Cite sources in captions or nearby prose.");
   lines.push(`- ${PRESENTATION_RULE}`);

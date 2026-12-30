@@ -189,26 +189,7 @@ body.is-mobile .attest-chat__agent-open {
   min-height: 44px;
 }
 
-.attest-chat__workflow-dot--agent {
-  left: calc(-1.3rem - 3px);
-  top: 0.1em;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 0;
-  color: var(--text-faint);
-  background: var(--background-secondary);
-  box-shadow: none;
-}
-
-.attest-chat__workflow-dot--agent svg {
-  width: 14px;
-  height: 14px;
-}
-
-.attest-chat__workflow-agent--dispatch .attest-chat__workflow-dot--agent,
+.attest-chat__workflow-agent--dispatch .attest-chat__workflow-marker,
 .attest-chat__agent-event--dispatch .attest-chat__agent-event-mark {
   top: 0.95rem;
 }

@@ -17,6 +17,7 @@ export interface SavedChatRowActions {
   onToggleFavorite?(id: string): void | Promise<void>;
   getChatStatus?(id: string): ChatSessionStatus;
   onStopChat?(id: string): void;
+  onForkChat?(id: string): void | Promise<void>;
 }
 
 export interface SavedChatsEmptyStateOptions extends SavedChatRowActions {
@@ -215,11 +216,29 @@ function renderSavedChatRow(
     ...(options.onStopChat ? { onStopChat: () => options.onStopChat!(chat.id) } : {}),
   });
 
-  const canDelete = options.onDeleteChat && !isNonTerminalChatSessionStatus(status);
-  if (options.onRenameChat || canDelete || options.onToggleFavorite) {
+  const idle = !isNonTerminalChatSessionStatus(status);
+  const canDelete = options.onDeleteChat && idle;
+  const canFork = options.onForkChat && idle;
+  if (options.onRenameChat || canDelete || canFork || options.onToggleFavorite) {
     const actions = row.createDiv({
       cls: `attest-chat__saved-actions${chat.isFavorite ? " has-favorite" : ""}`,
     });
+
+    if (canFork) {
+      const forkButton = actions.createEl("button", {
+        cls: "attest-chat__saved-action",
+        attr: {
+          type: "button",
+          "aria-label": options.t("chat.savedChats.fork"),
+          title: options.t("chat.savedChats.fork"),
+        },
+      });
+      setIcon(forkButton, "git-fork");
+      forkButton.addEventListener("click", (event) => {
+        event.stopPropagation();
+        void options.onForkChat!(chat.id);
+      });
+    }
 
     if (options.onToggleFavorite) {
       const isFavorite = chat.isFavorite === true;

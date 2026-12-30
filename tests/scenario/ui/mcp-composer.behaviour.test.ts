@@ -167,14 +167,14 @@ function count(view: AttestChatView): string | null | undefined {
 }
 
 function rowOrder(view: AttestChatView): string[] {
-  const indicator = view.contentEl.querySelector(".attest-chat__context-indicator")!;
-  return Array.from(indicator.parentElement!.children).map((el) =>
+  const spacer = view.contentEl.querySelector(".attest-chat__model-row-spacer")!;
+  return Array.from(spacer.parentElement!.children).map((el) =>
     el.classList.contains("attest-chat__mcp-button")
       ? "mcp"
       : el.classList.contains("attest-chat__agents-button")
         ? "agents"
-        : el === indicator
-          ? "indicator"
+        : el === spacer
+          ? "spacer"
           : el.querySelector(".attest-chat__dropdown--research-mode") ||
               el.classList.contains("attest-chat__dropdown--research-mode")
             ? "mode"
@@ -218,7 +218,7 @@ afterEach(() => {
 });
 
 describe("composer MCP button and chat MCP window", () => {
-  it("S1 adds the button between the research mode and the context indicator once a server exists", async () => {
+  it("S1 adds the button between the research mode and the model row spacer once a server exists", async () => {
     const harness = createHarness([]);
     const { view, leaf } = await openView(harness);
     expect(mcpButton(view)).toBeNull();
@@ -226,7 +226,7 @@ describe("composer MCP button and chat MCP window", () => {
     harness.state.servers = [mcpServerProfile("docs", true)];
     view.redisplay();
 
-    expect(rowOrder(view).filter((name) => name !== "other")).toEqual(["mode", "mcp", "indicator"]);
+    expect(rowOrder(view).filter((name) => name !== "other")).toEqual(["mode", "mcp", "spacer"]);
     expect(count(view)).toBe("1");
     expect(mcpButton(view)!.classList.contains("is-active")).toBe(true);
     expect(mcpButton(view)!.getAttribute("aria-label")).toBe(
@@ -240,21 +240,21 @@ describe("composer MCP button and chat MCP window", () => {
     await leaf.detach();
   });
 
-  it("S2 keeps the order mode, agents, MCP, indicator and leaves it alone on a repeated update", async () => {
+  it("S2 keeps the order mode, agents, MCP, spacer and leaves it alone on a repeated update", async () => {
     const harness = createHarness([mcpServerProfile("docs", false)]);
     const { view, leaf } = await openView(harness);
 
     harness.port.emit(inspectionSnapshot([sessionCard("s1", { status: "running" })]));
     await settle();
     const order = rowOrder(view).filter((name) => name !== "other");
-    expect(order).toEqual(["mode", "agents", "mcp", "indicator"]);
+    expect(order).toEqual(["mode", "agents", "mcp", "spacer"]);
     const agents = view.contentEl.querySelector(
       ".attest-chat__agents-button:not(.attest-chat__mcp-button)",
     );
 
     harness.port.emit(inspectionSnapshot([], { revision: 2, hasAgentRuns: false }));
     await settle();
-    expect(rowOrder(view).filter((name) => name !== "other")).toEqual(["mode", "mcp", "indicator"]);
+    expect(rowOrder(view).filter((name) => name !== "other")).toEqual(["mode", "mcp", "spacer"]);
     harness.port.emit(
       inspectionSnapshot([sessionCard("s1", { status: "running" })], { revision: 3 }),
     );

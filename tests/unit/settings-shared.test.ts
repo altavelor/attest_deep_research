@@ -3,13 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTranslator } from "@adapters/i18n";
 import {
-  createIconButton,
   formatEnrichmentStatus,
   formatIndexRowProgress,
   optionalNumber,
   renderCategoryHeading,
   renderModalActions,
-  statusForProfile,
 } from "@apps/obsidian/ui/settings/shared";
 import { createContainer, installObsidianDomHelpers, resetDom } from "../support/domHarness";
 
@@ -88,39 +86,18 @@ describe("settings shared UI helpers", () => {
 
   it("renders accessible settings actions and parses optional numeric input", () => {
     const container = createContainer();
-    const onClick = vi.fn();
     const onCancel = vi.fn();
     const onSave = vi.fn();
 
     renderCategoryHeading(container, "Models", "Choose a model");
-    const button = createIconButton(container, {
-      icon: "play",
-      className: "run",
-      label: "Run",
-      onClick,
-    });
-    createIconButton(container, { icon: "stop", label: "Stop", disabled: true, onClick });
     renderModalActions(container, { t, onCancel, onSave, saveLabel: "Apply" });
 
-    button.click();
-    expect(onClick).toHaveBeenCalledTimes(1);
     expect(container.querySelector(".attest-settings__category-heading")?.textContent).toContain(
       "Models",
     );
-    expect((container.querySelectorAll("button")[1] as HTMLButtonElement).disabled).toBe(true);
     expect(container.textContent).toContain("Apply");
     expect(optionalNumber(" ")).toBeUndefined();
     expect(optionalNumber("1,5")).toBe(1.5);
     expect(optionalNumber("invalid")).toBeUndefined();
-  });
-
-  it("shows suspension status only for suspended profiles", () => {
-    expect(statusForProfile(t, { isSuspended: true, suspendedReason: "Invalid token" })).toEqual({
-      kind: "is-suspended",
-      label: "Suspended",
-      title: "Invalid token",
-    });
-    expect(statusForProfile(t, { isSuspended: true })).toMatchObject({ title: "Suspended" });
-    expect(statusForProfile(t, {})).toBeNull();
   });
 });

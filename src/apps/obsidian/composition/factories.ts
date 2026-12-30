@@ -32,8 +32,8 @@ import { isResponsesCapabilityCurrent } from "@adapters/settings";
 import { capabilityCacheKey } from "@adapters/settings";
 import {
   resolveEffectiveChatApiProtocol,
+  resolveEffectiveImages,
   resolveEffectiveReasoning,
-  resolveEffectiveTools,
 } from "@adapters/settings";
 import { FetchUrlStatusChecker } from "@adapters/web";
 import { resolveIndexDescriptionForPrompt } from "@adapters/indexing";
@@ -47,7 +47,11 @@ import {
   requireIndexProfile,
 } from "./profileResolvers";
 import { createWebSearchProvider } from "./webSearchFactory";
-import { createDocumentImageCandidates, createImageSearchRegistry } from "./mediaFactory";
+import {
+  createDocumentImageLookup,
+  createImageSearchRegistry,
+  createNoteImageExtractor,
+} from "./mediaFactory";
 import type { WebQueryIntentClassifier } from "@application/web";
 import { ModelWebQueryIntentClassifier } from "@application/web";
 import {
@@ -83,6 +87,7 @@ export {
   createVectorIndexStoreForProfile,
 } from "./indexingFactory";
 import type { CompositionContext } from "./CompositionContext";
+import { createAttachedFilesProvider, createRunPictureOptions } from "./imageFactory";
 
 const UNTIMED_GENERATION = { generationTimeoutMs: null };
 
@@ -123,11 +128,14 @@ export function createResearchService(
   const chatServer = requireServerProfile(settings, ctx.translator.t, chatProfile.serverProfileId);
   const reportedProfile = indexProfile ?? getActiveIndexProfile(settings);
   const retriever = indexProfile ? createRetrieverForProfile(ctx, indexProfile) : undefined;
-  const contextFiles = ctx.warmCaches.contextFiles();
+  const vaultFiles = ctx.warmCaches.contextFiles();
+  const attachedFiles = createAttachedFilesProvider(ctx, vaultFiles, chatId);
+  const contextFiles = attachedFiles ?? vaultFiles;
   const contextExtractors = createContextExtractorsForProfile(ctx, reportedProfile);
   const toolResolution = resolveToolCapabilities(chatProfile.capabilities?.toolCalling);
-  const toolsEnabled = resolveEffectiveTools(chatProfile);
-  const vaultWriter = chatProfile.noteMutationAccess ? new ObsidianVaultWriter(ctx.app) : undefined;
+  const toolsEnabled = toolResolution.capabilities.calls;
+  const vaultWriter =
+    toolsEnabled && chatProfile.toolsEnabled ? new ObsidianVaultWriter(ctx.app) : undefined;
   const scriptRunner = settings.scriptCalculations ? new QuickJsScriptRunner() : undefined;
   let effectiveProtocol = resolveEffectiveChatApiProtocol(chatProfile);
   if (
@@ -240,10 +248,19 @@ export function createResearchService(
         model: chatProfile.modelName,
       }),
     ),
+    ...createRunPictureOptions(
+      ctx,
+      resolveEffectiveImages(chatProfile),
+      attachedFiles,
+      !!vaultWriter,
+    ),
+    ...(ctx.chatImages && chatId
+      ? { chatImages: { store: ctx.chatImages, owner: { kind: "chat" as const, id: chatId } } }
+      : {}),
     ...(createImageSearchRegistry(ctx) ? { imageSearch: createImageSearchRegistry(ctx)! } : {}),
     ...(indexProfile
       ? {
-          documentImageCandidates: createDocumentImageCandidates(
+          documentImages: createDocumentImageLookup(
             ctx,
             createVectorIndexStoreForProfile(ctx, indexProfile),
           ),
@@ -272,7 +289,7 @@ export function createResearchService(
           extractors: contextExtractors,
           getActiveFilePath: () => ctx.app.workspace.getActiveFile()?.path,
           writer: vaultWriter,
-          noteMutationAccess: chatProfile.noteMutationAccess,
+          documentImages: createNoteImageExtractor(ctx),
         })
       : undefined,
     vaultWriter,
@@ -327,5 +344,6 @@ export function createSearchProvider(
     health: ctx.webSourceHealth,
     cache: ctx.webSearchCache,
     ...(intentClassifier ? { intentClassifier } : {}),
+    isMobile: ctx.isMobile,
   });
 }

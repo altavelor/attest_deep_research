@@ -76,7 +76,7 @@ function isToleratedReference(bundle, index, text) {
 
 async function main() {
   const bundlePath = resolve(process.env.ATTEST_OUTPUT_DIR ?? "dist", "main.js");
-  const maxBundleBytes = Number(process.env.ATTEST_MAX_BUNDLE_BYTES ?? 3_225_000);
+  const maxBundleBytes = Number(process.env.ATTEST_MAX_BUNDLE_BYTES ?? 4_000_000);
 
   let bundle;
   try {

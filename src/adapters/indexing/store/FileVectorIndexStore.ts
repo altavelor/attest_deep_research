@@ -229,13 +229,17 @@ export class FileVectorIndexStore
    * discovered. Indexes below the required version yield an empty list, and
    * discovery falls back to the documents attached to the request.
    */
-  async listDocumentImages(): Promise<ImageManifestEntry[]> {
+  async listDocumentImages(documentPath?: string): Promise<ImageManifestEntry[]> {
     const manifest = await this.persistence.readManifest();
     if (requiresIndexRebuildForImages(manifest)) return [];
     const entries = await this.persistence.readImageManifest();
     return this.withState(entries, (state) => {
       const indexed = new Set(state.sources.map((source) => source.sourcePath));
-      return entries.filter((entry) => indexed.has(entry.documentPath));
+      return entries.filter(
+        (entry) =>
+          indexed.has(entry.documentPath) &&
+          (documentPath === undefined || entry.documentPath === documentPath),
+      );
     });
   }
 

@@ -3,7 +3,11 @@ import type { LocalePreference } from "@core/i18n";
 import type { McpServerProfile } from "@core/mcp";
 import type { WebSourceProfile } from "@core/web";
 import type { IndexProfile } from "@adapters/indexing";
-import { ModelCapabilitySnapshot, ToolCapabilitySettings } from "./capabilities/contracts";
+import {
+  ModelCapabilitySnapshot,
+  ToolCapabilitySettings,
+  VisionCapabilitySettings,
+} from "./capabilities/contracts";
 
 export interface ServerProfile {
   id: string;
@@ -20,7 +24,7 @@ export interface ServerProfile {
 export interface ModelCapability {
   chat: boolean;
   embeddings: boolean;
-  vision?: boolean;
+  vision?: VisionCapabilitySettings;
   tools?: boolean;
   toolCalling?: ToolCapabilitySettings;
   temperature?: boolean;
@@ -43,7 +47,7 @@ export interface ChatModelProfile {
   serverProfileId: string;
   modelName: string;
   toolsEnabled: boolean;
-  noteMutationAccess: boolean;
+  imagesEnabled?: boolean;
   reasoning: ReasoningProfileSettings;
   reasoningCapabilities?: ReasoningCapabilitySettings;
   temperature?: number;

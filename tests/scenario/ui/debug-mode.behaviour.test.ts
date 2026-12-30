@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, Component } from "obsidian";
 
-import { AdvancedSettingsSection } from "@apps/obsidian/ui/settings/AdvancedSettingsSection";
+import { GeneralSettingsSection } from "@apps/obsidian/ui/settings/GeneralSettingsSection";
 import { createTranslator } from "@adapters/i18n";
 import {
   captureWorkflowUiState,
@@ -281,14 +281,15 @@ describe("untrusted sub-agent payloads", () => {
   });
 });
 
-describe("debug-mode toggle in advanced settings", () => {
+describe("debug-mode toggle in general settings", () => {
   function renderToggle(initial: boolean) {
     const state = { debugMode: initial };
     const folders: string[] = [];
     const saveSettings = vi.fn(async () => {});
     const refreshChatViews = vi.fn();
-    new AdvancedSettingsSection({
+    new GeneralSettingsSection({
       t,
+      deleteAllChats: () => {},
       isDebugMode: () => state.debugMode,
       setDebugMode: (value) => {
         state.debugMode = value;
@@ -340,11 +341,27 @@ describe("debug-mode toggle in advanced settings", () => {
     expect(container.textContent).not.toContain("hidden folder");
   });
 
-  it("keeps the advanced block collapsed by default", () => {
+  it("keeps Research export folder and Debug mode in a collapsed Advanced group that names Debug mode while it is on", () => {
+    const groupToggle = () =>
+      container.querySelector<HTMLElement>(".attest-setting-group-header__toggle")!;
     renderToggle(false);
-    const details = container.querySelector<HTMLDetailsElement>("details");
+    const content = container.querySelector<HTMLElement>(
+      `#${groupToggle().getAttribute("aria-controls")}`,
+    )!;
 
-    expect(details?.open).toBe(false);
-    expect(details?.querySelector("summary")?.textContent).toBe("Advanced");
+    expect(container.querySelector("details")).toBeNull();
+    expect(groupToggle().textContent).toBe("Advanced");
+    expect(groupToggle().getAttribute("aria-expanded")).toBe("false");
+    expect(content.hidden).toBe(true);
+    expect([...content.querySelectorAll(".setting-item-name")].map((n) => n.textContent)).toEqual([
+      "Research export folder",
+      "Debug mode",
+      "Delete all chats",
+    ]);
+
+    content.querySelector<HTMLInputElement>("input[type=checkbox]")!.click();
+    expect(groupToggle().textContent).toBe("AdvancedDebug mode");
+    groupToggle().click();
+    expect(content.hidden).toBe(false);
   });
 });

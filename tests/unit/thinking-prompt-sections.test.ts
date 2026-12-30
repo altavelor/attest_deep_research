@@ -2,16 +2,20 @@ import {
   ANSWER_VOICE_RULES,
   ASKED_VISUAL_RULE,
   ANSWER_BLOCK_RULE,
+  ATTACHED_IMAGES_RULE,
   assemblePromptSections,
   buildThinkingPromptSections,
   buildThinkingResearchMessages,
   buildThinkingResearchPrompt,
+  FIGURE_RULE,
   measurePromptSize,
   PROMPT_TOKEN_CEILINGS,
   PRESENTATION_RULE,
   PROACTIVE_IMAGE_RULE,
+  USER_IMAGES_NOTE,
   PromptProfileId,
   PromptSection,
+  VIEW_IMAGES_RULE,
 } from "@core/research";
 import {
   ASK_CLARIFICATION_TOOL,
@@ -19,6 +23,7 @@ import {
   CREATE_NOTE_TOOL,
   DELETE_NOTE_TOOL,
   DOWNLOAD_DOCUMENT_TOOL,
+  FETCH_IMAGES_TOOL,
   FIND_CLAIMS_TOOL,
   FIND_IN_PAGES_TOOL,
   GET_ACTIVE_NOTE_TOOL,
@@ -70,6 +75,7 @@ const WORKFLOW_TOOLS = [
   MAP_SOURCES_TOOL,
   FIND_CLAIMS_TOOL,
   IMAGE_SEARCH_TOOL,
+  FETCH_IMAGES_TOOL,
   PRESENT_CHART_TOOL,
   PRESENT_IMAGE_GALLERY_TOOL,
   RUN_JS_TOOL,
@@ -361,8 +367,16 @@ describe("rich media prompt guidance", () => {
       },
       { tools: [...chart, ...gallery, ...fetch], question: general, chart: true, fetched: true },
       { tools: [...gallery, ...fetch], question: general, fetched: true },
+      {
+        tools: [...gallery, ...fetch, FETCH_IMAGES_TOOL],
+        question: general,
+        fetched: true,
+        view: true,
+      },
       { tools: [...gallery, "load_web_pages"], question: general, fetched: true },
       { tools: [...chart, ...gallery], question: general, chart: true },
+      { tools: [...gallery, READ_NOTE_TOOL], question: general, fetched: false, figure: true },
+      { tools: [...gallery, INDEX_SEARCH_TOOL], question: general, fetched: false, figure: true },
       { tools: [...chart, ...search], question: general, chart: true },
       { tools: fetch, question: "Show an image" },
     ];
@@ -383,6 +397,8 @@ describe("rich media prompt guidance", () => {
         search: testCase.search === true,
         fetched: testCase.fetched === true,
         asked: testCase.asked === true,
+        view: testCase.view === true,
+        figure: testCase.search === true || testCase.fetched === true || testCase.figure === true,
       };
 
       expect
@@ -390,16 +406,25 @@ describe("rich media prompt guidance", () => {
           {
             block: content.includes(ANSWER_BLOCK_RULE),
             search: content.includes(PROACTIVE_IMAGE_RULE),
-            fetched: content.includes("from fetched pages"),
+            fetched: content.includes("from pages the run read"),
             asked: content.includes(ASKED_VISUAL_RULE),
+            view: content.includes(VIEW_IMAGES_RULE),
+            figure: content.includes(FIGURE_RULE),
           },
           `${tools.join(", ")} | ${question}`,
         )
         .toEqual(expected);
       expect.soft(content.includes(`"variant": "dumbbell"`)).toBe(expected.block);
-      expect.soft(Boolean(richMedia)).toBe(expected.block || expected.search || expected.fetched);
+      expect
+        .soft(Boolean(richMedia))
+        .toBe(expected.block || expected.search || expected.fetched || expected.figure);
       expect.soft(content.includes(PRESENTATION_RULE)).toBe(Boolean(richMedia));
-      for (const name of [PRESENT_CHART_TOOL, IMAGE_SEARCH_TOOL, PRESENT_IMAGE_GALLERY_TOOL]) {
+      for (const name of [
+        PRESENT_CHART_TOOL,
+        IMAGE_SEARCH_TOOL,
+        PRESENT_IMAGE_GALLERY_TOOL,
+        FETCH_IMAGES_TOOL,
+      ]) {
         if (!tools.includes(name)) expect.soft(content).not.toContain(name);
       }
       const finalCheck = sections.find((candidate) => candidate.id === "final-check")?.content;
@@ -467,5 +492,44 @@ describe("static prompt token budget", () => {
     const withoutDescription = measurePromptSize(build()).tokens;
     expect(withDescription).toBeGreaterThan(PROMPT_TOKEN_CEILINGS[profile.id]);
     expect(withoutDescription).toBeLessThanOrEqual(PROMPT_TOKEN_CEILINGS[profile.id]);
+  });
+});
+
+describe("attached pictures in the prompt", () => {
+  it("sends them with the question and lists earlier ones only while they can be viewed", () => {
+    const part = {
+      handle: "img_1",
+      mimeType: "image/png" as const,
+      base64: "AA==",
+      width: 1,
+      height: 1,
+    };
+    const current = { handle: "img_1", name: "a<b>.png", turn: "current" as const };
+    const earlier = { handle: "img_2", turn: "earlier" as const };
+    const build = (
+      extra: { userImages?: (typeof part)[]; attachedImages?: (typeof current | typeof earlier)[] },
+      availableTools: string[] = [FETCH_IMAGES_TOOL],
+    ) =>
+      buildThinkingResearchPrompt({
+        question: "Q",
+        requiredTools: [],
+        toolContext: { availableTools },
+        ...extra,
+      });
+    const ids = (built: ReturnType<typeof build>) => built.systemSections.map((mark) => mark.id);
+
+    const plain = build({});
+    const sent = build({ userImages: [part], attachedImages: [current] });
+    const listed = build({ attachedImages: [earlier, current] });
+
+    expect(build({ userImages: [], attachedImages: [] }).messages).toEqual(plain.messages);
+    expect(sent.messages[0]).toEqual(plain.messages[0]);
+    expect(sent.messages.at(-1)?.images).toEqual([part]);
+    expect(sent.messages.at(-1)?.content).toContain("img_1 (a&lt;b&gt;.png)");
+    expect(sent.messages.at(-1)?.content).toContain(USER_IMAGES_NOTE);
+    expect(ids(listed)).toContain("attached-images");
+    expect(listed.messages[0]?.content).toContain(ATTACHED_IMAGES_RULE);
+    expect(listed.messages[0]?.content).toContain("img_2 | earlier turn\n");
+    expect(ids(build({ attachedImages: [earlier] }, []))).not.toContain("attached-images");
   });
 });

@@ -1,5 +1,7 @@
 import { markdownBlockLines, type MarkdownBlockLine } from "../markdownBlockLines";
 
+export const MAX_REPORT_BLOCK_CHARS = 8_000;
+
 interface ReportFence {
   start: number;
   bodyStart: number;

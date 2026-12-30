@@ -1,3 +1,4 @@
+import type { RunMetrics } from "@application/contracts/research";
 import { TokenUsageMeter } from "@application/use-cases/research/TokenUsageMeter";
 import { fakeChatWebPages } from "../support/chatWebPagesFake";
 import { ResearchService } from "@application/use-cases/research";
@@ -29,9 +30,10 @@ import { fakeParentRun, recordingDelegator } from "../support/subAgentSessions";
 import { collectAsync, settle } from "../support/async";
 import { FakeChatModel, FakeRetriever, FakeSearchProvider } from "../support/researchFakes";
 import type { SearchProvider, SearchProviderResult } from "@application/ports/web";
-import { ChatModelProvider } from "@core/agent";
+import { ChatMessage, ChatModelProvider } from "@core/agent";
 import type { SubAgentSessionTrace } from "@core/diagnostics";
 import { MemoryContextFiles } from "../support/noteFakes";
+import { fakePictureServices } from "../support/pictureServices";
 function usageEvent(inputTokens: number, cachedInputTokens: number) {
   return {
     type: "usage" as const,
@@ -496,6 +498,81 @@ describe("ResearchService", () => {
     expect(completion.answer.contextDiagnostics?.capabilityProvenance).toEqual({ calls: "probe" });
     expect(chatModel.requests[0].tools).toBeUndefined();
     expect(chatModel.requests[0]).not.toHaveProperty("toolChoice");
+  });
+
+  it("clears the metrics observer before yielding final usage and on cancellation", async () => {
+    for (const cancelled of [false, true]) {
+      const controller = new AbortController();
+      const snapshots: RunMetrics[] = [];
+      const childModels: ChatModelProvider[] = [];
+      let finishChild = (): void => {};
+      const childReady = new Promise<void>((resolve) => {
+        finishChild = resolve;
+      });
+      const service = new ResearchService({
+        toolsetFactory: createResearchToolRegistry,
+        runToolLoop,
+        modelRoundFactory: (model) => new ChatCompletionsRoundAdapter(model),
+        chatModel: {
+          listModels: async () => [],
+          async *streamChat(request) {
+            yield { content: "Answer.", isComplete: false, events: [usageEvent(12, 4)] };
+            request.signal?.throwIfAborted();
+            yield { content: "", isComplete: true };
+          },
+        },
+        pageReaderChatModel: {
+          listModels: async () => [],
+          async *streamChat() {
+            await childReady;
+            yield { content: "Late", isComplete: true, events: [usageEvent(30, 10)] };
+          },
+        },
+        pageExtractorFactory: (model) => {
+          childModels.push(model);
+          return { extract: async () => ({ passages: [] }) };
+        },
+        chatModelName: "qwen",
+        now: fixedNow,
+      });
+      const child = new ChatCompletionsRoundAdapter(childModels[0]!).runRound({
+        model: "reader",
+        messages: [],
+      });
+
+      const stream = service.answer({
+        question: "Answer instantly",
+        mode: "instant",
+        searchMode: "none",
+        signal: controller.signal,
+        onRunMetrics: (metrics) => {
+          snapshots.push(metrics);
+          if (cancelled) controller.abort();
+        },
+      });
+      if (cancelled) {
+        await expect(collectAsync(stream)).rejects.toMatchObject({ name: "AbortError" });
+        finishChild();
+        await child;
+      } else {
+        const eventTypes = [];
+        for await (const event of stream) {
+          eventTypes.push(event.type);
+          if (event.type === "usage") {
+            expect(event).toEqual({ type: "usage", inputTokens: 12, outputTokens: 1 });
+            finishChild();
+            await child;
+          }
+        }
+        expect(eventTypes.slice(-2)).toEqual(["usage", "complete"]);
+      }
+      expect(snapshots.at(-1)).toEqual({
+        inputTokens: 12,
+        outputTokens: 1,
+        cachedInputTokens: 4,
+        requests: 1,
+      });
+    }
   });
 
   it("attaches the sub-agent traces on completion, also an empty list, and keeps the answer when the read fails or is missing", async () => {
@@ -993,6 +1070,38 @@ describe("ResearchService", () => {
     expect(availability[0]).toMatchObject({ retrieverAvailable: false, searchMode: "webOnly" });
   });
 
+  it("offers picture services to the thinking toolset only when the availability flag is set", async () => {
+    const answer = async (available: boolean) => {
+      const images: unknown[] = [];
+      const service = new ResearchService({
+        toolsetFactory: (options) => {
+          images.push(options.images);
+          return createResearchToolRegistry(options);
+        },
+        runToolLoop,
+        modelRoundFactory: (m) => new ChatCompletionsRoundAdapter(m),
+        searchProvider: new FakeSearchProvider([]),
+        chatModel: new FakeChatModel([[{ content: "Answer.", isComplete: true }]]),
+        chatModelName: "qwen",
+        toolCapabilities: {
+          calls: true,
+          choiceRequired: true,
+          choiceSpecific: true,
+          parallelCalls: true,
+        },
+        picturesAvailable: available,
+        pictureServices: fakePictureServices(),
+        now: fixedNow,
+      });
+      await collectAsync(
+        service.answer({ question: "q", mode: "thinking", searchMode: "webOnly" }),
+      );
+      return images[0] !== undefined;
+    };
+
+    expect([await answer(true), await answer(false)]).toEqual([true, false]);
+  });
+
   it("builds the page extractor on the page reading model when one is given", async () => {
     const chatModel = new FakeChatModel([[{ content: "Answer.", isComplete: true }]]);
     const reader = new FakeChatModel([[{ content: "[]", isComplete: true }]]);
@@ -1320,11 +1429,13 @@ describe("ResearchService", () => {
   it("synthesizes from partial evidence when an thinking attempt fails after gathering evidence", async () => {
     const chunk = retrieved("idx-1", markdownSource("Research/a.md"), "Partial evidence");
     let calls = 0;
+    let lastMessages: ChatMessage[] = [];
     const chatModel: ChatModelProvider = {
       async listModels() {
         return ["qwen"];
       },
-      async *streamChat() {
+      async *streamChat(request) {
+        lastMessages = request.messages;
         calls += 1;
         if (calls === 1) {
           yield {
@@ -1375,6 +1486,12 @@ describe("ResearchService", () => {
         choiceSpecific: true,
         parallelCalls: true,
       },
+      chatImages: {
+        store: {
+          read: async () => ({ bytes: new Uint8Array([1]), mimeType: "image/png" as const }),
+        } as never,
+        owner: { kind: "chat", id: "chat-1" },
+      },
       now: fixedNow,
     });
 
@@ -1384,8 +1501,12 @@ describe("ResearchService", () => {
         mode: "thinking",
         searchMode: "indexOnly",
         includeContextDiagnostics: true,
+        attachments: [
+          { id: "a", chatImage: "a", mimeType: "image/png", width: 1, height: 1, bytes: 1 },
+        ],
       }),
     );
+    expect(lastMessages.at(-1)?.images).toHaveLength(1);
 
     expect(
       events.some(
@@ -2450,3 +2571,61 @@ function visibleAnswerText(
   }
   return content;
 }
+
+describe("ResearchService attached pictures", () => {
+  it("sends them with the Instant question and fails the run when one is no longer stored", async () => {
+    const requests: Array<{ messages: ChatMessage[] }> = [];
+    const stored = new Uint8Array([1, 2, 3]);
+    const service = new ResearchService({
+      toolsetFactory: createResearchToolRegistry,
+      runToolLoop,
+      modelRoundFactory: (m) => new ChatCompletionsRoundAdapter(m),
+      retriever: new FakeRetriever(emptyRetrieval()),
+      chatModel: {
+        listModels: async () => [],
+        async *streamChat(request) {
+          requests.push(request);
+          yield { content: "A shot.", isComplete: true };
+        },
+      },
+      chatModelName: "qwen",
+      chatImages: {
+        store: {
+          read: async (_owner: unknown, id: string) =>
+            id === "kept" ? { bytes: stored, mimeType: "image/png" as const } : undefined,
+        } as never,
+        owner: { kind: "chat", id: "chat-1" },
+      },
+      now: fixedNow,
+    });
+    const ask = (chatImage: string) =>
+      collectAsync(
+        service.answer({
+          question: "What is shown?",
+          mode: "instant",
+          searchMode: "none",
+          attachments: [
+            {
+              id: chatImage,
+              chatImage,
+              mimeType: "image/png",
+              width: 4,
+              height: 3,
+              bytes: 3,
+              name: "shot.png",
+            },
+          ],
+        }),
+      );
+
+    await ask("kept");
+
+    const user = requests[0]!.messages.at(-1)!;
+    expect(user.images).toEqual([
+      { handle: "img_1", mimeType: "image/png", base64: "AQID", width: 4, height: 3 },
+    ]);
+    expect(user.content).toContain("Images attached to this message, in order: img_1.");
+    await expect(ask("gone")).rejects.toThrow("An attached image could not be read.");
+    expect(requests).toHaveLength(1);
+  });
+});

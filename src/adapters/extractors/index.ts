@@ -22,6 +22,8 @@ export {
 } from "./pdfHeadings";
 export type { PdfHeading, PdfTextLine, PositionedPdfHeading } from "./pdfHeadings";
 
+export { pageFactsFrom, pageTextFact, withLargestImages } from "./pdfPageFacts";
+
 export { PdfTextCache } from "./PdfTextCache";
 export type { PdfTextCacheEntry, PdfTextCacheKey } from "./PdfTextCache";
 

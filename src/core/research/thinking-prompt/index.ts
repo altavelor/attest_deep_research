@@ -7,4 +7,5 @@ export * from "./promptActions";
 export * from "./promptSources";
 export * from "./promptMcp";
 export * from "./promptWorkflows";
+export * from "./promptPictures";
 export * from "./promptUntrustedData";

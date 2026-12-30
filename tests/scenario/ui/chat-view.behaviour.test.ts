@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 
+import { FileAttachedFileStore } from "@adapters/filesystem/FileAttachedFileStore";
+import { MemoryFileSystem } from "../../support/memoryFileSystem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, TFile, View, WorkspaceLeaf, takeNotices } from "../../support/obsidian";
 import type { WorkspaceLeaf as ObsidianWorkspaceLeaf } from "obsidian";
@@ -45,12 +47,11 @@ import {
   withPlanForReview,
   type ResearchState,
 } from "@core/research/deepResearch";
-import { eventually } from "../../support/async";
+import { eventually, settle } from "../../support/async";
 import { deferred } from "../../support/subAgentSessions";
 import { fakeChatWebPages } from "../../support/chatWebPagesFake";
 import { mcpProfileWithTools, mcpServerProfile } from "../../support/mcpProfiles";
 import { createChatSessionManager } from "@apps/obsidian/composition/chatSessionFactory";
-import { MemoryFileSystem } from "../../support/memoryFileSystem";
 import { FileChatRepository } from "@adapters/filesystem/FileChatRepository";
 
 const searchWeb: ChainItem = {
@@ -222,6 +223,7 @@ function openCitation(view: AttestChatView, citation: Citation): Promise<void> {
 
 beforeEach(() => {
   installObsidianDomHelpers();
+  vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
 });
 
 afterEach(() => {
@@ -649,34 +651,76 @@ describe("chat view transcript disposal", () => {
     });
     opened.view.contentEl.querySelector<HTMLElement>(".attest-chat__saved-open")?.click();
     await eventually(() => {
-      if (!opened.view.contentEl.querySelector(".attest-chat__tool-fetch-target")) {
-        throw new Error("The pending fetch targets were not rendered yet.");
+      if (!opened.view.contentEl.querySelector(".attest-chat__tool-card--loading")) {
+        throw new Error("The pending fetch cards were not rendered yet.");
       }
     });
     return opened;
   }
 
-  it("releases the fetch-target timer when the view closes", async () => {
+  it("closes a view with pending fetch cards without leaving a timer", async () => {
     const { view, leaf } = await openWithPendingFetch();
     useDomFakeTimers();
     view.redisplay();
 
-    expect(pendingTimerCount()).toBe(1);
+    expect(pendingTimerCount()).toBe(0);
 
     await leaf.detach();
 
     expect(pendingTimerCount()).toBe(0);
   });
 
-  it("releases the previous transcript timer on every redisplay", async () => {
+  it("redisplays pending cards without creating a transcript timer", async () => {
     const { view, leaf } = await openWithPendingFetch();
     useDomFakeTimers();
     view.redisplay();
     await advanceTime(1_000);
     view.redisplay();
 
-    expect(pendingTimerCount()).toBe(1);
+    expect(pendingTimerCount()).toBe(0);
 
+    await leaf.detach();
+  });
+
+  it("keeps the timeline in place while answer text arrives in separate frames", async () => {
+    vi.spyOn(window, "matchMedia").mockReturnValue({ matches: false } as MediaQueryList);
+    const gates = [deferred<void>(), deferred<void>()];
+    const end = deferred<void>();
+    const { view, leaf } = await openView({
+      createResearchService: () =>
+        ({
+          answer: () =>
+            (async function* streamingAnswer() {
+              yield { type: "reasoning", segmentId: "r1", content: "Weighing the plan." };
+              for (const gate of gates) {
+                yield { type: "delta", content: "word ".repeat(60) };
+                await gate.promise;
+              }
+              await end.promise;
+            })(),
+        }) as unknown as ResearchService,
+    });
+    const input = view.contentEl.querySelector<HTMLTextAreaElement>(".attest-chat__input");
+    input!.value = "Stream a long answer";
+    input!.dispatchEvent(new Event("input", { bubbles: true }));
+    view.contentEl
+      .querySelector<HTMLFormElement>(".attest-chat__form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    const timeline = () =>
+      view.contentEl.querySelector<HTMLElement>(".attest-chat__research-progress-host");
+    const shown = () =>
+      view.contentEl.querySelector(".attest-chat__answer-content")?.textContent?.length ?? 0;
+    await eventually(() => expect(shown()).toBeGreaterThan(0));
+    const node = timeline()?.firstElementChild;
+    expect(node).toBeTruthy();
+
+    for (const gate of gates) {
+      const before = shown();
+      gate.resolve();
+      await eventually(() => expect(shown()).toBeGreaterThan(before + 20));
+      expect(timeline()?.firstElementChild).toBe(node);
+    }
+    end.resolve();
     await leaf.detach();
   });
 
@@ -804,6 +848,18 @@ describe("chat view citation navigation", () => {
       },
     });
 
+    await openCitation(view, {
+      id: "disk-source",
+      label: "Disk source",
+      source: {
+        id: "disk-source",
+        kind: "pdf",
+        title: "Report.pdf",
+        path: "attest-file:one/Report.pdf",
+        pageNumber: 2,
+      },
+    });
+
     expect(openExternalUrl).not.toHaveBeenCalled();
     expect(workspace.openedLinks).toEqual([{ target: "Notes/Mobile.md", sourcePath: "" }]);
     await leaf.detach();
@@ -901,10 +957,10 @@ describe("saved chats from the chat view", () => {
       expect(view.contentEl.querySelector(".attest-chat__history-popover")).not.toBeNull();
     });
 
-    view.contentEl.querySelectorAll<HTMLButtonElement>(".attest-chat__saved-action")[0]?.click();
+    view.contentEl.querySelectorAll<HTMLButtonElement>(".attest-chat__saved-action")[1]?.click();
     await eventually(() => expect(setSavedChatFavorite).toHaveBeenCalledWith(summary.id, true));
 
-    view.contentEl.querySelectorAll<HTMLButtonElement>(".attest-chat__saved-action")[1]?.click();
+    view.contentEl.querySelectorAll<HTMLButtonElement>(".attest-chat__saved-action")[2]?.click();
     const titleInput = view.contentEl.querySelector<HTMLInputElement>(
       ".attest-chat__saved-title-input",
     );
@@ -921,6 +977,264 @@ describe("saved chats from the chat view", () => {
     await eventually(() => {
       expect(takeNotices().map((notice) => notice.message)).toContain("Chat deleted.");
     });
+    await leaf.detach();
+  });
+
+  it("forks the open chat, opens the copy, and keeps the chat open when a fork fails", async () => {
+    const runs = gatedResearch();
+    const { manager: sessions, repository } = createTestSessionManager({
+      createResearchService: runs.service,
+    });
+    await repository.saveChat({
+      ...savedChat,
+      messages: [
+        ...savedChat.messages,
+        { role: "assistant", content: "Copied answer", createdAt: summary.updatedAt },
+      ],
+    });
+    const { view, leaf } = await openView({
+      sessions,
+      listSavedChats: () => repository.listChats(),
+      loadSavedChat: (id) => repository.loadChat(id),
+    });
+    await eventually(() =>
+      expect(
+        view.contentEl.querySelector('.attest-chat__empty-state [aria-label="Fork chat"]'),
+      ).not.toBeNull(),
+    );
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    const fork = () =>
+      view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__message-fork");
+    await eventually(() => expect(fork()).not.toBeNull());
+    takeNotices();
+    const notices: string[] = [];
+    const collect = () => notices.push(...takeNotices().map((notice) => notice.message));
+
+    fork()?.click();
+    await eventually(() => {
+      collect();
+      expect(notices).toEqual(["Forked to a new chat"]);
+    });
+    const titles = (await repository.listChats()).map((chat) => chat.title);
+    expect(titles.sort()).toEqual(["Pending fetch", "Pending fetch (fork)"]);
+    const opened = view.displayedSession?.chatId;
+    expect(opened).not.toBe(savedChat.id);
+    expect(view.contentEl.querySelector(".attest-chat__transcript.is-fork-opening")).not.toBeNull();
+    const origin = () =>
+      view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__fork-origin button");
+    expect(origin()?.textContent).toBe("Original chat");
+    expect(origin()?.title).toBe("Pending fetch");
+    expect(
+      origin()?.parentElement?.previousElementSibling?.classList.contains("is-before-fork-origin"),
+    ).toBe(true);
+    expect(origin()?.parentElement).toBe(
+      Array.from(
+        view.contentEl.querySelectorAll(".attest-chat__transcript .attest-chat__message"),
+      ).at(-1)?.nextElementSibling,
+    );
+
+    vi.spyOn(repository, "commitChatDocument").mockRejectedValueOnce(new Error("Read-only vault"));
+    fork()?.click();
+    await eventually(() => {
+      collect();
+      expect(notices.at(-1)).toBe("The chat could not be forked: Something went wrong in Attest.");
+    });
+    expect(view.displayedSession?.chatId).toBe(opened);
+
+    const input = view.contentEl.querySelector<HTMLTextAreaElement>(".attest-chat__input")!;
+    input.value = "Question after forking";
+    input.dispatchEvent(new Event("input"));
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__submit")!.click();
+    await eventually(() => {
+      expect(origin()?.parentElement?.nextElementSibling?.textContent).toContain(
+        "Question after forking",
+      );
+    });
+    runs.end(0);
+    await settle();
+
+    origin()?.click();
+    await eventually(() => {
+      expect(view.displayedSession?.chatId).toBe(savedChat.id);
+      expect(origin()).toBeNull();
+    });
+    expect(view.contentEl.querySelector(".attest-chat__transcript.is-fork-opening")).toBeNull();
+    await leaf.detach();
+  });
+
+  it("rolls turns back one at a time, restoring the question or reopening the clarification card", async () => {
+    const createdAt = summary.updatedAt;
+    const clarified: SavedChat = {
+      ...savedChat,
+      messages: [
+        { role: "user", content: "Find sources", createdAt },
+        {
+          role: "assistant",
+          content: "Which period?",
+          createdAt,
+          answer: {
+            ...completedAnswer,
+            clarification: {
+              questions: [{ questionId: "period", prompt: "Which period?", suggestions: [] }],
+            },
+          },
+        },
+        {
+          role: "user",
+          content: "Last year",
+          createdAt,
+          clarificationReply: { answers: { period: "Last year" }, skipped: false },
+        },
+        { role: "assistant", content: "Done", createdAt },
+        { role: "user", content: "Compare them", createdAt, contextPaths: ["Notes/Period.md"] },
+        { role: "assistant", content: "Compared", createdAt },
+      ],
+    };
+    const { manager: sessions, repository } = createTestSessionManager();
+    await repository.saveChat(clarified);
+    const { view, leaf } = await openView({
+      sessions,
+      listSavedChats: () => repository.listChats(),
+      loadSavedChat: (id) => repository.loadChat(id),
+    });
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    const rollback = () =>
+      view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__message-rollback");
+    await eventually(() => expect(rollback()).not.toBeNull());
+    takeNotices();
+
+    const rollBack = async () => {
+      rollback()?.click();
+      const confirm = () => document.querySelector<HTMLButtonElement>("button.mod-warning");
+      await eventually(() => expect(confirm()).not.toBeNull());
+      confirm()?.click();
+      await eventually(() => {
+        expect(takeNotices().map((notice) => notice.message)).toEqual(["Last turn rolled back"]);
+      });
+    };
+    const messageCount = () => view.contentEl.querySelectorAll(".attest-chat__message").length;
+    const composer = () => view.contentEl.querySelector("textarea.attest-chat__input");
+
+    await rollBack();
+    expect(messageCount()).toBe(4);
+    expect(composer()).toHaveProperty("value", "Compare them");
+    expect(view.contentEl.textContent).toContain("Period.md");
+
+    await rollBack();
+    expect(messageCount()).toBe(2);
+    expect(composer()).toHaveProperty("value", "Compare them");
+    expect(view.contentEl.querySelector(".attest-clarification-card textarea")).not.toBeNull();
+    expect(rollback()?.getAttribute("aria-disabled")).toBe("true");
+    await leaf.detach();
+  });
+
+  it("surfaces a refused rollback as a dimmed button or a notice without a dialog", async () => {
+    const createdAt = summary.updatedAt;
+    const turns: SavedChat = {
+      ...savedChat,
+      messages: [
+        { role: "user", content: "Find sources", createdAt },
+        { role: "assistant", content: "Found", createdAt },
+        { role: "user", content: "Research it", createdAt, researchTurn: true },
+        { role: "assistant", content: "Researched", createdAt },
+      ],
+    };
+    const { manager: sessions, repository } = createTestSessionManager();
+    await repository.saveChat(turns);
+    const { view, leaf } = await openView({
+      sessions,
+      loadSavedChat: (id) => repository.loadChat(id),
+    });
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    const rollback = () =>
+      view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__message-rollback");
+    await eventually(() => expect(rollback()).not.toBeNull());
+    takeNotices();
+
+    rollback()?.click();
+    expect(rollback()?.getAttribute("aria-disabled")).toBe("true");
+    expect(takeNotices().map((notice) => notice.message)).toEqual([
+      "A Deep Research turn cannot be rolled back. Fork the chat instead.",
+    ]);
+
+    await leaf.detach();
+
+    const plain: SavedChat = {
+      ...turns,
+      messages: turns.messages.map(({ researchTurn: _researchTurn, ...message }) => message),
+    };
+    const second = createTestSessionManager();
+    await second.repository.saveChat(plain);
+    vi.spyOn(second.manager, "previewRollback").mockResolvedValueOnce({
+      ok: false,
+      refusal: "sub-agent-continued",
+    });
+    const reopened = await openView({
+      sessions: second.manager,
+      loadSavedChat: (id) => second.repository.loadChat(id),
+    });
+    reopened.view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    const enabled = () =>
+      reopened.view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__message-rollback");
+    await eventually(() => expect(enabled()).not.toBeNull());
+    takeNotices();
+    enabled()?.click();
+    await eventually(() => {
+      expect(takeNotices().map((notice) => notice.message)).toEqual([
+        "A sub-agent session of this turn also belongs to an earlier turn, so the turn cannot be rolled back.",
+      ]);
+    });
+    expect(document.querySelector("button.mod-warning")).toBeNull();
+    await reopened.leaf.detach();
+  });
+
+  it("drops a rollback preview that arrives after another chat is opened and previews a grown chat again", async () => {
+    const createdAt = summary.updatedAt;
+    const chat: SavedChat = {
+      ...savedChat,
+      messages: [
+        { role: "user", content: "One", createdAt },
+        { role: "assistant", content: "First", createdAt },
+        { role: "user", content: "Two", createdAt },
+        { role: "assistant", content: "Second", createdAt },
+      ],
+    };
+    const { manager: sessions, repository } = createTestSessionManager();
+    await repository.saveChat(chat);
+    const { view, leaf } = await openView({
+      sessions,
+      loadSavedChat: (id) => repository.loadChat(id),
+    });
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    const rollback = () =>
+      view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__message-rollback");
+    await eventually(() => expect(rollback()).not.toBeNull());
+    const sessionId = view.displayedSession!.sessionId;
+    const confirm = () => document.querySelector<HTMLButtonElement>("button.mod-warning");
+    takeNotices();
+
+    rollback()?.click();
+    view.contentEl.querySelector<HTMLButtonElement>('[aria-label="New chat"]')?.click();
+    await settle();
+    expect(confirm()).toBeNull();
+
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    await eventually(() => expect(rollback()).not.toBeNull());
+    rollback()?.click();
+    await eventually(() => expect(confirm()).not.toBeNull());
+    sessions.update(sessionId, {
+      messages: [...chat.messages, { role: "user", content: "Three", createdAt }],
+    });
+    await sessions.save(sessionId);
+    const stale = confirm()!;
+    stale.click();
+    await eventually(() => expect(confirm()).not.toBeNull());
+    expect(confirm()).not.toBe(stale);
+    expect((await repository.loadChat(savedChat.id))?.messages).toHaveLength(5);
+    expect(takeNotices()).toEqual([]);
+    document
+      .querySelector(".attest-confirm-modal__actions button")
+      ?.dispatchEvent(new MouseEvent("click"));
     await leaf.detach();
   });
 
@@ -1283,6 +1597,51 @@ describe("chat view clarification card", () => {
     expect(card().querySelector("textarea")!.value).toBe("Postgres");
     send().click();
     await eventually(() => expect(start).toHaveBeenCalledTimes(2));
+    await leaf.detach();
+  });
+});
+
+describe("chat view finished run fold", () => {
+  it("folds a saved run, expands it on click and folds it again after a chat switch", async () => {
+    const finishedChat: SavedChat = {
+      ...savedChat,
+      messages: [
+        ...savedChat.messages,
+        {
+          id: "run-1",
+          role: "assistant",
+          content: "Done",
+          createdAt: summary.updatedAt,
+          researchProgress: {
+            ...streamingAssistant.researchProgress!,
+            phase: "complete",
+            reasoning: { phase: "complete", segments: [], durationMs: 9_000 },
+            chain: [searchWeb],
+          },
+        },
+      ],
+    };
+    const { manager: sessions, repository } = createTestSessionManager();
+    await repository.saveChat(finishedChat);
+    const { view, leaf } = await openView({ sessions, loadSavedChat: async () => finishedChat });
+    const summaryRow = () =>
+      view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__workflow-summary");
+    const openSaved = async () => {
+      view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")!.click();
+      await eventually(() => expect(summaryRow()).not.toBeNull());
+    };
+
+    await openSaved();
+    expect(view.contentEl.querySelector('[data-tool-id="search"]')).toBeNull();
+
+    summaryRow()!.click();
+    expect(view.contentEl.querySelector('[data-tool-id="search"]')).not.toBeNull();
+
+    view.contentEl.querySelector<HTMLButtonElement>('[aria-label="New chat"]')!.click();
+    await eventually(() => expect(summaryRow()).toBeNull());
+    await openSaved();
+
+    expect(summaryRow()?.getAttribute("aria-expanded")).toBe("false");
     await leaf.detach();
   });
 });
@@ -1743,7 +2102,7 @@ describe("chat view plan regeneration", () => {
 });
 
 describe("chat view research plan mode", () => {
-  it("keeps the chosen mode with its chat, through an open plan editor, a running turn and a reload", async () => {
+  function researchPlanChat() {
     const pending = pendingResearch(
       researchPlan([researchBranch(1), researchBranch(2, { priority: "optional" })]),
     );
@@ -1763,31 +2122,37 @@ describe("chat view research plan mode", () => {
       ],
       deepResearch: { status: "ready", section: nextResearchSection(null, pending) },
     };
+    return { chat, pending, reference, researchId };
+  }
+
+  async function openPlanChat(overrides: Partial<AttestChatViewServices>) {
+    const opened = await openView(overrides);
+    const root = opened.view.contentEl;
+    root.querySelector<HTMLButtonElement>(".attest-chat__saved-open")!.click();
+    const dropdown = () =>
+      root.querySelector<HTMLButtonElement>(".attest-research-mode__dropdown")!;
+    await eventually(() => expect(dropdown()).not.toBeNull());
+    const button = (label: string) =>
+      [...root.querySelectorAll("button")].find((entry) => entry.textContent === label)!;
+    const choose = (label: string) => {
+      dropdown().click();
+      [...document.querySelectorAll<HTMLElement>(".menu .menu-item")]
+        .find((item) => item.textContent?.startsWith(label))!
+        .click();
+      document.querySelector(".menu")!.remove();
+    };
+    return { ...opened, root, dropdown, button, choose };
+  }
+
+  it("keeps the chosen mode through the plan editor and a running turn", async () => {
+    const { chat, pending, reference, researchId } = researchPlanChat();
     const runs = gatedResearch();
     const { manager, repository } = createTestSessionManager({
       createResearchService: runs.service,
     });
     await repository.saveChat(chat);
     const stored = async () => (await repository.loadChat(chat.id))!.chatSettings.researchPlanMode;
-    const open = async (overrides: Partial<AttestChatViewServices>) => {
-      const opened = await openView(overrides);
-      const root = opened.view.contentEl;
-      root.querySelector<HTMLButtonElement>(".attest-chat__saved-open")!.click();
-      const dropdown = () =>
-        root.querySelector<HTMLButtonElement>(".attest-research-mode__dropdown")!;
-      await eventually(() => expect(dropdown()).not.toBeNull());
-      const button = (label: string) =>
-        [...root.querySelectorAll("button")].find((entry) => entry.textContent === label)!;
-      const choose = (label: string) => {
-        dropdown().click();
-        [...document.querySelectorAll<HTMLElement>(".menu .menu-item")]
-          .find((item) => item.textContent?.startsWith(label))!
-          .click();
-        document.querySelector(".menu")!.remove();
-      };
-      return { ...opened, root, dropdown, button, choose };
-    };
-    const first = await open({ sessions: manager, loadSavedChat: async () => chat });
+    const first = await openPlanChat({ sessions: manager, loadSavedChat: async () => chat });
 
     first.choose("Propose steps");
     await eventually(async () => expect(await stored()).toEqual({ researchId, mode: "propose" }));
@@ -1852,8 +2217,17 @@ describe("chat view research plan mode", () => {
     first.choose("Propose steps");
     await eventually(async () => expect(await stored()).toEqual({ researchId, mode: "propose" }));
     await first.leaf.detach();
+  });
 
-    const reloaded = await open({
+  it("restores the saved plan mode and applies a stale menu to its owning chat", async () => {
+    const { chat, pending, researchId } = researchPlanChat();
+    const { repository } = createTestSessionManager();
+    await repository.saveChat({
+      ...chat,
+      researchSection: nextResearchSection(null, pending),
+      chatSettings: { ...chat.chatSettings, researchPlanMode: { researchId, mode: "propose" } },
+    });
+    const reloaded = await openPlanChat({
       sessions: createTestSessionManager({ repository }).manager,
       loadSavedChat: async () => (await repository.loadChat(chat.id))!,
     });
@@ -2113,4 +2487,60 @@ it("keeps the open sources view on the chat's status through mode, depth and set
   view.redisplay();
   expect(status()).toBe("External sources index: on · second-model thinking conservative");
   await leaf.detach();
+});
+
+describe("chat view with files from disk", () => {
+  it("sends a question only once its files are copied and keeps the chips added since", async () => {
+    const store = new FileAttachedFileStore({ fileSystem: new MemoryFileSystem() });
+    const research = gatedResearch();
+    const { view, leaf, services } = await openView({
+      attachedFiles: store,
+      createResearchService: research.service,
+    });
+    const sessions = services.sessions;
+    const { sessionId } = view.displayedSession!;
+    const start = sessions.start.bind(sessions);
+    const started = vi.spyOn(sessions, "start").mockImplementation(async (id, request) => {
+      const result = await start(id, request);
+      sessions.update(id, {
+        attachedContextPaths: [...sessions.getSession(id)!.attachedContextPaths, "later.md"],
+      });
+      return result;
+    });
+    const file = new File(["text"], "a.md");
+    let release!: () => void;
+    Object.defineProperty(file, "arrayBuffer", {
+      value: () =>
+        new Promise<ArrayBuffer>((resolve) => (release = () => resolve(new ArrayBuffer(4)))),
+    });
+    view.contentEl
+      .querySelector<HTMLButtonElement>('button[aria-label="Attach context documents"]')!
+      .click();
+    const chooser = document.body.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(chooser, "files", { value: [file] });
+    chooser.dispatchEvent(new Event("change"));
+    document.body
+      .querySelector<HTMLButtonElement>(".attest-context-picker__actions .mod-cta")!
+      .click();
+
+    const input = view.contentEl.querySelector<HTMLTextAreaElement>(".attest-chat__input")!;
+    input.value = "What is in it?";
+    input.dispatchEvent(new Event("input"));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await settle();
+
+    expect(started).not.toHaveBeenCalled();
+    expect(view.contentEl.textContent).toContain("Copying attached files…");
+    release();
+    await eventually(() => expect(research.requests).toHaveLength(1));
+    await settle();
+
+    const session = sessions.getSession(sessionId)!;
+    const [sent] = research.requests[0].contextPaths!;
+    expect(sent).toMatch(/^attest-file:[^/]+\/a\.md$/);
+    expect(session.messages[0]?.contextPaths).toEqual([sent]);
+    expect(session.attachedContextPaths).toEqual(["later.md"]);
+    research.end(0);
+    await leaf.detach();
+  });
 });

@@ -5,4 +5,5 @@ export { renderBlockArtifact } from "./blockRenderer";
 export { renderChartArtifact } from "./chartRenderer";
 export { renderImageGalleryArtifact } from "./imageGalleryRenderer";
 export { resolveAnswerImageSource } from "./imageSourceResolver";
+export type { StoredChatImages } from "./imageSourceResolver";
 export { ImageLightboxModal } from "./ImageLightboxModal";

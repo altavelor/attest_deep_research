@@ -1,3 +1,6 @@
+import { setIcon } from "obsidian";
+
+import { attachedDisplayPath, isAttachedFilePath } from "@core/chat/attachedFile";
 import type { Translate } from "@adapters/i18n";
 import type { ConversationEvidenceRevision, ConversationSource } from "@core/chat/sourceRegistry";
 import type { RetrievedChunk } from "@core/model";
@@ -64,6 +67,16 @@ export function renderSourceIdentity(
   t: Translate,
 ): void {
   const identity = container.createDiv({ cls: "attest-chat-sources-modal__identity" });
+  if (isAttachedFilePath(source.identity.canonicalKey)) {
+    setIcon(identity.createSpan({ attr: { "aria-hidden": "true" } }), "monitor");
+    identity.createSpan({
+      text: boundedDisplayText(
+        attachedDisplayPath(source.identity.canonicalKey),
+        MAX_DISPLAY_IDENTITY_CHARACTERS,
+      ),
+    });
+    return;
+  }
   const mcp = firstChunk && mcpSourceDisplay(firstChunk.source);
   if (mcp) container.createDiv({ text: mcpOriginNote(mcp, t), cls: "attest-chat-index__status" });
   const displayIdentity = boundedDisplayText(
@@ -110,8 +123,9 @@ function renderOpenSourceAction(
   onOpenChunk: (chunk: RetrievedChunk) => void,
 ): void {
   const chunk = revision.chunks[0];
-  const mcp = chunk && mcpSourceDisplay(chunk.source);
-  if (!chunk || (mcp && !mcp.href)) return;
+  if (!chunk || (chunk.source.kind !== "web" && isAttachedFilePath(chunk.source.path))) return;
+  const mcp = mcpSourceDisplay(chunk.source);
+  if (mcp && !mcp.href) return;
   const button = revisionDetails.createEl("button", {
     cls: "attest-chat-sources-modal__open-source",
     text: t("chat.sources.openSource"),

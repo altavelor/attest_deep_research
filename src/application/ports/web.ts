@@ -1,6 +1,7 @@
 import type { PageLink } from "@core/web";
 import { WebSourceReference } from "@core/model";
 import type { ImageCandidate } from "@core/media";
+import type { PdfPageInfo } from "@core/chat/chatWebPage";
 import { ToolError } from "@core/agent";
 import type {
   WebBatchQuery,
@@ -78,6 +79,10 @@ export interface WebPageFetchOptions {
   totalTimeoutMs?: number;
   signal?: AbortSignal;
   maxResponseBytes?: number;
+  /** Replaces `maxResponseBytes` for a PDF response, whose bytes cannot be cut short. */
+  maxPdfResponseBytes?: number;
+  /** Accepts a PDF without a text layer, read as pages for a picture instead of failing. */
+  acceptNoText?: boolean;
   maxContentChars?: number;
   maxRedirects?: number;
 }
@@ -94,6 +99,7 @@ export interface WebPageFetchSuccess {
 
   pageImages?: ImageCandidate[];
   pageLinks?: PageLink[];
+  pdf?: PdfPageInfo;
 }
 
 export interface WebPageFetchFailure {

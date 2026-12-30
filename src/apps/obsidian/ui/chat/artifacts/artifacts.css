@@ -100,6 +100,26 @@
   object-fit: cover;
 }
 
+.attest-gallery__crop {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  width: min(100%, calc(240px * var(--attest-crop-ratio, 4 / 3)));
+  margin-inline: auto;
+  aspect-ratio: var(--attest-crop-ratio, 4 / 3);
+  overflow: hidden;
+}
+
+.attest-gallery__crop > img {
+  position: absolute;
+  display: block;
+  max-width: none;
+  height: auto;
+  width: calc(100% / var(--attest-crop-w));
+  left: calc(-100% * var(--attest-crop-x) / var(--attest-crop-w));
+  top: calc(-100% * var(--attest-crop-y) / var(--attest-crop-h));
+}
+
 .attest-gallery__alt {
   font-size: var(--font-ui-smaller);
   overflow-wrap: anywhere;

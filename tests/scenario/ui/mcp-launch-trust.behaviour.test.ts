@@ -107,7 +107,7 @@ describe("MCP launch confirmation on this device", () => {
     const profile = view.settings.mcpServers[0]!;
 
     expect(view.container.textContent).toContain("Needs confirmation on this device");
-    view.button("Edit profile").click();
+    view.button("Edit MCP server").click();
     const notice = () => document.querySelector(".attest-mcp-modal__launch")!.textContent!;
     expect(notice()).toContain("/opt/fs\\u202Eexe");
     expect(notice()).toContain("x".repeat(310));
@@ -133,7 +133,7 @@ describe("MCP launch confirmation on this device", () => {
 
   it("refuses to confirm a value longer than the notice shows", () => {
     const view = renderSection(syncedProfile(["x".repeat(MCP_LAUNCH_VALUE_CHARS + 1)]));
-    view.button("Edit profile").click();
+    view.button("Edit MCP server").click();
     view.button("Show values").click();
 
     expect(view.allow().disabled).toBe(true);
@@ -144,7 +144,7 @@ describe("MCP launch confirmation on this device", () => {
 
   it("never confirms a synced command by saving and keeps an allowed one confirmed through an edit", async () => {
     const view = renderSection(syncedProfile());
-    view.button("Edit profile").click();
+    view.button("Edit MCP server").click();
     view.typeInto("Files", "Renamed");
     view.save();
     await eventually(() => expect(view.settings.mcpServers[0]!.name).toBe("Renamed"));
@@ -154,7 +154,7 @@ describe("MCP launch confirmation on this device", () => {
     expect([...view.app.localStorage.values()]).toEqual([]);
     expect(view.check).not.toHaveBeenCalled();
 
-    view.button("Edit profile").click();
+    view.button("Edit MCP server").click();
     view.typeInto("/opt/fs\u202Eexe", "/opt/fs");
     view.save();
     await eventually(() =>
@@ -163,7 +163,7 @@ describe("MCP launch confirmation on this device", () => {
     expect(mcpLaunchConfirmed(view.trust, view.settings.mcpServers[0]!)).toBe(false);
 
     confirmMcpLaunch(view.trust, view.settings.mcpServers[0]!);
-    view.button("Edit profile").click();
+    view.button("Edit MCP server").click();
     view.typeInto("/opt/fs", "/opt/files");
     view.save();
     await eventually(() =>

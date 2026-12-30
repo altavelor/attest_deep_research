@@ -1,9 +1,10 @@
-import { ChatMessage } from "@core/agent/protocol";
+import { ChatImagePart, ChatMessage } from "@core/agent/protocol";
 import { RetrievedChunk } from "@core/model/source";
 import { sourceLabel } from "@core/retrieval/citations";
 import { frameMcpText, isMcpSource, mcpProvenance } from "@core/retrieval/mcpSource";
 import { answerBlockRule, BLOCK_FORMAT_RULE } from "./answerBlockRules";
 import { ANSWER_VOICE_RULES } from "./answerVoice";
+import { type AttachedImageListing, userImagesNote } from "./userImages";
 import { AttachedFileManifestEntry, buildAttachmentManifestSection } from "./attachments";
 import { labelResearchEvidence, LabeledChunk } from "./citationLabels";
 import type { ConversationRegistryPromptView } from "@core/chat/sourceRegistry";
@@ -154,6 +155,9 @@ export interface BuildResearchPromptOptions {
   attachedFiles?: AttachedFileManifestEntry[];
 
   noteToolsAvailable?: boolean;
+
+  userImages?: readonly ChatImagePart[];
+  attachedImages?: ReadonlyArray<AttachedImageListing>;
 }
 
 export interface EstimateResearchRequestTokensOptions extends BuildResearchPromptOptions {
@@ -164,6 +168,7 @@ export interface EstimateResearchRequestTokensOptions extends BuildResearchPromp
 const APPROX_CHARS_PER_TOKEN = 4;
 const CHAT_MESSAGE_OVERHEAD_TOKENS = 4;
 const CHAT_REQUEST_OVERHEAD_TOKENS = 8;
+export const IMAGE_TOKEN_ESTIMATE = 1_568;
 
 /** Returns the blocks of the user prompt in order, each with the id under which a run records it. */
 export function buildResearchPromptParts(options: BuildResearchPromptOptions): PromptPart[] {
@@ -206,6 +211,7 @@ export function buildResearchPromptParts(options: BuildResearchPromptOptions): P
     { id: "instructions", text: instructions },
     { id: "history", text: history ? `Previous chat:\n${history}` : "" },
     { id: "question", text: `Question: ${options.question}` },
+    { id: "user-images", text: userImagesNote(options.userImages, options.attachedImages) },
     { id: "attachments", text: attachmentManifest },
     {
       id: "explicit-context",
@@ -260,7 +266,11 @@ export function estimateResearchRequestTokens(
   return (
     estimateChatMessagesTokens([
       { role: "system", content: buildResearchSystemPrompt(options.systemPromptOptions) },
-      { role: "user", content: buildResearchPrompt(options) },
+      {
+        role: "user",
+        content: buildResearchPrompt(options),
+        ...(options.userImages ? { images: [...options.userImages] } : {}),
+      },
     ]) + (options.reservedOutputTokens ?? 0)
   );
 }
@@ -273,14 +283,19 @@ export function estimateChatMessagesTokens(messages: ChatMessage[]): number {
         total +
         CHAT_MESSAGE_OVERHEAD_TOKENS +
         estimateTextTokens(message.role) +
-        estimateTextTokens(message.content),
+        estimateTextTokens(message.content) +
+        (message.images?.length ?? 0) * IMAGE_TOKEN_ESTIMATE,
       0,
     )
   );
 }
 
 export function estimateTextTokens(text: string): number {
-  return Math.ceil(text.length / APPROX_CHARS_PER_TOKEN);
+  return estimateTextTokensFromLength(text.length);
+}
+
+export function estimateTextTokensFromLength(chars: number): number {
+  return Math.ceil(chars / APPROX_CHARS_PER_TOKEN);
 }
 
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;

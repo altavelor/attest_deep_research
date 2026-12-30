@@ -4,7 +4,13 @@ import { App, Setting } from "../../support/obsidian";
 import type { App as ObsidianApp } from "obsidian";
 import type { SettingGroup } from "obsidian";
 
-import { DEFAULT_SETTINGS, cloneIndexProfile, DEFAULT_INDEX_PROFILE } from "@adapters/settings";
+import {
+  DEFAULT_SETTINGS,
+  cloneIndexProfile,
+  DEFAULT_INDEX_PROFILE,
+  fetchAvailableModels,
+  startChatProfileProbes,
+} from "@adapters/settings";
 import type { ChatModelProfile, AttestSettings, ServerProfile } from "@adapters/settings";
 import {
   McpError,
@@ -16,6 +22,7 @@ import { AttestSettingTab } from "@apps/obsidian/ui/SettingsTab";
 import AttestPluginClass from "@apps/obsidian/main";
 import type AttestPlugin from "@apps/obsidian/main";
 import {
+  advanceTime,
   installObsidianDomHelpers,
   resetDom,
   restoreDomTimers,
@@ -23,6 +30,8 @@ import {
 } from "../../support/domHarness";
 import { eventually, settle } from "../../support/async";
 import { mcpProfileWithTools } from "../../support/mcpProfiles";
+import { takeNotices } from "../../support/obsidian";
+import { deferred } from "../../support/subAgentSessions";
 
 vi.mock("@adapters/settings", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@adapters/settings")>();
@@ -51,7 +60,6 @@ function chatProfile(): ChatModelProfile {
     serverProfileId: "server",
     modelName: "model",
     toolsEnabled: true,
-    noteMutationAccess: false,
     reasoning: { mode: "on", effort: "medium", summary: "off" },
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
@@ -69,9 +77,8 @@ function createSettings(): AttestSettings {
   };
 }
 
-function createTab(): AttestSettingTab {
+function createTab(settings = createSettings()): AttestSettingTab {
   const app = new App();
-  const settings = createSettings();
   const plugin = new AttestPluginClass(app as unknown as ObsidianApp, {
     id: "attest",
     name: "Attest",
@@ -153,7 +160,9 @@ describe("settings tab sections", () => {
     const plugin = (tab as unknown as { plugin: AttestPlugin }).plugin;
     vi.spyOn(plugin, "saveSettings").mockResolvedValue(undefined);
     const refreshed = vi.spyOn(plugin, "refreshChatViews").mockImplementation(() => {});
-    tab.containerEl.querySelector<HTMLButtonElement>('button[aria-label="Add servers"]')!.click();
+    Array.from(tab.containerEl.querySelectorAll("button"))
+      .find((button) => button.textContent?.trim() === "Add MCP server")!
+      .click();
     const modal = document.body.querySelector<HTMLElement>(".attest-profile-modal")!;
     for (const [name, value] of [
       ["Name", "Tracker"],
@@ -178,9 +187,7 @@ describe("settings tab sections", () => {
     tab.display();
     const saved = vi.mocked(plugin.saveSettings).mock.calls.length;
     expect(
-      tab.containerEl.querySelector(
-        '.attest-settings-profile-list__actions input[type="checkbox"]',
-      ),
+      tab.containerEl.querySelector('[data-attest-row^="mcp:"] input[type="checkbox"]'),
     ).toBeNull();
     const dot = tab.containerEl.querySelector<HTMLButtonElement>(
       'button[aria-label="Tracker: on in new chats. Click to turn it off."]',
@@ -265,9 +272,9 @@ describe("settings tab sections", () => {
     await check(2);
     expect(forget.mock.calls).toEqual([["mcp-a"]]);
 
-    Array.from(tab.containerEl.querySelectorAll(".attest-settings-profile-list__item"))
+    Array.from(tab.containerEl.querySelectorAll('[data-attest-row^="mcp:"]'))
       .find((item) => item.textContent?.includes("Tracker"))!
-      .querySelector<HTMLButtonElement>('button[aria-label="Edit profile"]')!
+      .querySelector<HTMLButtonElement>('[role="button"][aria-label="Edit MCP server"]')!
       .click();
     const modal = Array.from(
       document.body.querySelectorAll<HTMLElement>(".attest-profile-modal"),
@@ -306,7 +313,7 @@ describe("settings tab sections", () => {
     ]);
     tab.display();
     const status = () =>
-      Array.from(tab.containerEl.querySelectorAll(".attest-settings-profile-list__item"))
+      Array.from(tab.containerEl.querySelectorAll('[data-attest-row^="mcp:"]'))
         .map((item) => item.textContent ?? "")
         .find((text) => text.includes("Tracker")) ?? "";
     const check = () =>
@@ -314,7 +321,7 @@ describe("settings tab sections", () => {
         .querySelector<HTMLButtonElement>('button[aria-label="Check connection"]')!
         .click();
 
-    expect(status()).toContain("HTTPDatabase");
+    expect(status()).toContain("HTTP · Database");
     check();
     await eventually(() => expect(status()).toContain("Tools 2 of 2"));
     expect(plugin.settings.mcpServers[0].catalog).toEqual(catalog);
@@ -453,6 +460,119 @@ describe("settings tab sections", () => {
     expect(container.scrollTop).toBe(240);
   });
 
+  it("does not redraw a hidden tab when a dialog opened from it closes", () => {
+    const tab = createTab();
+    tab.containerEl
+      .querySelector<HTMLElement>('[data-attest-row="web-sources"]')!
+      .querySelector("button")!
+      .click();
+    const dialog = document.body.querySelector<HTMLElement>('[data-attest-modal="web-sources"]')!;
+    tab.hide();
+    const marker = tab.containerEl.createDiv({ cls: "hidden-marker" });
+
+    dialog.parentElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+
+    expect(tab.containerEl.contains(marker)).toBe(true);
+  });
+
+  it("keeps chat tests locked across redraws and leaves closed settings closed", async () => {
+    const settings = createSettings();
+    settings.chatModelProfiles[0]!.reasoning.mode = "off";
+    const tab = createTab(settings);
+    const refresh = vi.mocked(fetchAvailableModels);
+    const probe = vi.mocked(startChatProfileProbes);
+    refresh.mockClear();
+    probe.mockClear();
+    takeNotices();
+    const metadata = deferred<Awaited<ReturnType<typeof fetchAvailableModels>>>();
+    refresh.mockReturnValueOnce(metadata.promise);
+    const testButton = () =>
+      tab.containerEl.querySelector<HTMLButtonElement>(
+        '[data-attest-row="chat:chat"] .attest-settings__test-capabilities-action',
+      )!;
+    const openTestMenu = () => {
+      tab.containerEl
+        .querySelector<HTMLElement>('[data-attest-row="chat:chat"] [aria-haspopup="menu"]')!
+        .click();
+      const menu = Array.from(document.body.querySelectorAll(".menu")).at(-1)!;
+      return menu.querySelector<HTMLElement>(".menu-item")!;
+    };
+    const staleTest = openTestMenu();
+    testButton().click();
+    tab.hide();
+    tab.display();
+
+    const pendingButton = testButton();
+    const pendingMenu = openTestMenu();
+    staleTest.click();
+    pendingButton.click();
+    pendingMenu.click();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(pendingButton.disabled).toBe(true);
+    expect(pendingMenu.getAttribute("aria-disabled")).toBe("true");
+    expect(probe).not.toHaveBeenCalled();
+
+    tab.hide();
+    const hiddenDuringRefresh = testButton();
+    metadata.resolve({ ok: true, models: [], message: "no models" });
+    await eventually(() => expect(probe).toHaveBeenCalledTimes(1));
+    expect(testButton()).toBe(hiddenDuringRefresh);
+
+    tab.display();
+    const [tasks] = probe.mock.calls[0]!;
+    expect(tasks.probeResponses).toBeDefined();
+    expect(testButton().disabled).toBe(true);
+    await tasks.onTools({
+      calls: false,
+      choiceRequired: false,
+      choiceSpecific: false,
+      parallelCalls: false,
+      probeAuditData: { ranAt: "now", results: { required: [], specific: [], auto: [] } },
+    });
+    await tasks.onResponses({
+      source: "probe",
+      responses: false,
+      continuation: false,
+      summary: false,
+      efforts: [],
+    });
+    expect(tasks.probeVision).toBeDefined();
+    expect(testButton().disabled).toBe(true);
+    await tasks.onVision?.({
+      supported: false,
+      audit: {
+        ranAt: "now",
+        modelName: "model",
+        apiFormat: "openai-compatible",
+        outcome: "unsupported-ignored",
+        expected: [],
+        reply: "",
+      },
+    });
+    await advanceTime(0);
+    expect(testButton().disabled).toBe(false);
+    takeNotices();
+
+    const failingMetadata = deferred<Awaited<ReturnType<typeof fetchAvailableModels>>>();
+    refresh.mockReturnValueOnce(failingMetadata.promise);
+    openTestMenu().click();
+    expect(testButton().disabled).toBe(true);
+    tab.hide();
+    const hiddenDuringFailure = testButton();
+    failingMetadata.reject(new Error("Refresh failed"));
+    await settle();
+    expect(testButton()).toBe(hiddenDuringFailure);
+    expect(takeNotices().map((notice) => notice.message)).toContain(
+      "Capability detection failed for Chat.",
+    );
+
+    tab.display();
+    expect(testButton().disabled).toBe(false);
+    expect(openTestMenu().getAttribute("aria-disabled")).toBeNull();
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(probe).toHaveBeenCalledTimes(1);
+  });
+
   it("renders every new chat default with its source options", () => {
     const container = renderTab();
     const names = settingNames(container);
@@ -485,15 +605,39 @@ describe("settings tab sections", () => {
     ).toBe(true);
   });
 
-  it("offers no default model badge or action in the chat model table", () => {
-    const container = renderTab();
+  it("derives a single chat default badge and leaves selection to New chat defaults", async () => {
+    const settings = createSettings();
+    settings.chatModelProfiles.push({ ...chatProfile(), id: "other", name: "Other chat" });
+    const tab = createTab(settings);
+    const plugin = (tab as unknown as { plugin: AttestPlugin }).plugin;
+    const container = tab.containerEl;
 
     expect(container.querySelector('button[aria-label="Set as default model"]')).toBeNull();
-    expect(
-      Array.from(container.querySelectorAll(".attest-settings-profile-list__status")).map(
-        (status) => status.textContent,
-      ),
-    ).not.toContain("Default");
+    const badges = container.querySelectorAll(
+      '[data-attest-row^="chat:"] .attest-setting-row__badge',
+    );
+    expect(badges).toHaveLength(1);
+    expect(badges[0]?.textContent).toBe("Default");
+    expect(badges[0]?.closest("[data-attest-row]")?.getAttribute("data-attest-row")).toBe(
+      "chat:chat",
+    );
+
+    settings.chatModelProfiles.pop();
+    settings.newChatDefaults.chatModelProfileId = "";
+    const savedDefaults: string[] = [];
+    vi.spyOn(plugin, "saveSettings").mockImplementation(async () => {
+      savedDefaults.push(settings.newChatDefaults.chatModelProfileId);
+    });
+    container
+      .querySelector<HTMLElement>('[data-attest-row="chat:chat"] [aria-label="Edit Chat"]')!
+      .click();
+    Array.from(document.body.querySelectorAll("button"))
+      .find((button) => button.textContent === "Save")!
+      .click();
+    await eventually(() => {
+      expect(savedDefaults).toEqual([""]);
+      expect(document.body.querySelector(".attest-profile-modal")).toBeNull();
+    });
   });
 
   it("renders the category headings in their declared order", () => {
@@ -504,23 +648,48 @@ describe("settings tab sections", () => {
 
     expect(headings).toEqual([
       "Attest",
-      "Model profiles",
+      "Models",
       "MCP servers",
       "New chat defaults",
+      "Data sources",
       "Retrieval",
-      "Language",
+      "General",
     ]);
   });
 
-  it("renders the indexing section before the advanced section", () => {
+  it("renders the indexes group before the retrieval heading and one external sources group", () => {
     const container = renderTab();
-    const indexing = container.querySelector(".attest-settings-index-table");
-    const advanced = container.querySelector(".attest-settings-advanced");
+    const groups = Array.from(container.querySelectorAll(".attest-setting-group-header"));
+    const header = (title: string) =>
+      groups.filter((item) => item.firstElementChild?.textContent === title);
+    const retrieval = Array.from(
+      container.querySelectorAll(".attest-settings__category-heading"),
+    ).find((item) => item.firstElementChild?.textContent === "Retrieval")!;
 
-    expect(indexing).not.toBeNull();
-    expect(advanced).not.toBeNull();
+    expect(header("Indexes")).toHaveLength(1);
+    expect(header("External sources")).toHaveLength(1);
     expect(
-      indexing!.compareDocumentPosition(advanced!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      header("Indexes")[0]!.compareDocumentPosition(header("External sources")[0]!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    expect(
+      header("External sources")[0]!.compareDocumentPosition(retrieval) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("puts the gate hint inside the Data sources section when no chat model exists", () => {
+    const settings = createSettings();
+    settings.chatModelProfiles = [];
+    const container = createTab(settings).containerEl;
+    const heading = Array.from(
+      container.querySelectorAll(".attest-settings__category-heading"),
+    ).find((item) => item.firstElementChild?.textContent === "Data sources")!;
+    const section = heading.closest(".attest-settings__gated-section")!;
+
+    expect(section.querySelector(".attest-settings__gate-hint")?.textContent).toContain(
+      "Add a chat model",
+    );
+    expect(section.querySelector("[inert]")?.contains(heading)).toBe(true);
   });
 });

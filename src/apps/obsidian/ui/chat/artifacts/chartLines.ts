@@ -88,6 +88,7 @@ export function drawLines(svg: SVGElement, chart: ChartArtifact, frame: ChartFra
     if (chart.chartType === "line") {
       svgElement(group, "polyline", {
         class: "attest-chart__line",
+        pathLength: 1,
         points: points.map((point) => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(" "),
         "stroke-dasharray": SERIES_DASHES[index],
       });

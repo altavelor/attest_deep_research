@@ -297,11 +297,51 @@ describe("chat document repository over a vault that refuses replacing renames",
         lastRun: { runId: "p", startedAt: COMPLETED.startedAt, status: "running" },
       }),
     });
-    const staleText = await fileSystem.readText(MAIN);
+    const stale = JSON.parse(await fileSystem.readText(MAIN));
+    const progress = {
+      phase: "streaming",
+      disclosure: "auto",
+      view: "expanded",
+      checkpoints: [],
+      chain: [],
+    };
+    const assistant = {
+      role: "assistant",
+      content: "Partial answer",
+      createdAt: COMPLETED.startedAt,
+    };
+    await fileSystem.writeText(
+      MAIN,
+      JSON.stringify({
+        ...stale,
+        messages: [
+          {
+            ...assistant,
+            researchProgress: {
+              ...progress,
+              reasoning: {
+                phase: "streaming",
+                segments: [],
+                startedAt: { toString: null, valueOf: null },
+              },
+            },
+          },
+        ],
+      }),
+    );
+    await fileSystem.writeText(
+      `${FOLDER}/chat-5.json`,
+      JSON.stringify({
+        ...stale,
+        id: "chat-5",
+        subAgents: undefined,
+        messages: [{ ...assistant, researchProgress: progress }],
+      }),
+    );
     await fileSystem.writeText(`${FOLDER}/chat-3.json`, "{");
     await fileSystem.writeText(
       `${FOLDER}/chat-3.json.prev`,
-      JSON.stringify({ ...JSON.parse(staleText), id: "chat-3", subAgents: undefined }),
+      JSON.stringify({ ...stale, id: "chat-3", subAgents: undefined }),
     );
     await repository.saveChat(
       chatInput({
@@ -339,6 +379,18 @@ describe("chat document repository over a vault that refuses replacing renames",
     expect(await fileSystem.exists(`${FOLDER}/chat-2.json`)).toBe(false);
     const saved = JSON.parse(await fileSystem.readText(MAIN));
     expect(saved.lastRun.status).toBe("interrupted");
+    const missingReasoning = await repository.loadChat("chat-5");
+    expect(missingReasoning?.lastRun?.status).toBe("interrupted");
+    for (const message of [saved.messages.at(-1), missingReasoning?.messages.at(-1)]) {
+      expect(message?.researchProgress).toMatchObject({
+        phase: "interrupted",
+        reasoning: {
+          phase: "interrupted",
+          segments: [],
+        },
+      });
+      expect(message?.researchProgress?.reasoning).not.toHaveProperty("completedAt");
+    }
     expect(saved.subAgents.records[0].runs[0]).toMatchObject({
       status: "interrupted",
       terminalReason: "crash-recovery",

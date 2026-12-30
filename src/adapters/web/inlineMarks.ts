@@ -1,4 +1,6 @@
 import { decodeHtmlEntities, MARKUP, PageTagReader, tagAttributes } from "./htmlText";
+import { anchorFor, stripImageAnchors, type ImageTagSink } from "./images/imageAnchors";
+import { PictureSources, readImageTag } from "./images/imageTag";
 import { isHiddenTag } from "./pageElements";
 
 const PLAIN = String.raw`[^<>"']{0,2000}`;
@@ -22,12 +24,12 @@ const DESCRIPTIVE_ALT = /\p{N}|\S\s+\S+\s+\S/u;
 const MAX_ALT_CHARS = 300;
 
 function visibleText(html: string): string {
-  return decodeHtmlEntities(html.replace(MARKUP, "")).trim();
+  return stripImageAnchors(decodeHtmlEntities(html.replace(MARKUP, ""))).text.trim();
 }
 
 function followsValue(html: string, offset: number): boolean {
   const before = html.slice(Math.max(0, offset - LOOKBEHIND_CHARS), offset);
-  return /[\p{N})\]]$/u.test(before.replace(MARKUP, ""));
+  return /[\p{N})\]]$/u.test(stripImageAnchors(before.replace(MARKUP, "")).text);
 }
 
 function markSuperscript(match: string, content: string, offset: number, html: string): string {
@@ -42,7 +44,6 @@ function markSuperscript(match: string, content: string, offset: number, html: s
 }
 
 function imageDescription(tag: string): string | undefined {
-  if (isHiddenTag(tag)) return undefined;
   for (const [name, value] of tagAttributes(tag)) {
     if (name !== "alt") continue;
     const alt = value.trim();
@@ -52,18 +53,31 @@ function imageDescription(tag: string): string | undefined {
   return undefined;
 }
 
-/** Replaces visible image tags that have descriptive alt text, leaving comments and scripts alone. */
-function withImageDescriptions(html: string): string {
+/**
+ * Replaces visible image tags that have descriptive alt text, leaving comments and scripts alone.
+ * With a sink, every visible image outside a code block also leaves an anchor at its place.
+ */
+function withImageDescriptions(html: string, sink?: ImageTagSink): string {
   if (!/<img/i.test(html)) return html;
   const reader = new PageTagReader(html);
+  const pictures = new PictureSources();
   const pieces: string[] = [];
   let cursor = 0;
+  let code = 0;
   while (reader.next()) {
-    if (reader.name !== "img" || reader.closing || !reader.hasAttributes) continue;
-    const description = imageDescription(html.slice(reader.start, reader.end));
-    if (description === undefined) continue;
-    pieces.push(html.slice(cursor, reader.start), description);
-    cursor = reader.end;
+    const { name, closing, start, end } = reader;
+    if (name === "pre") code = Math.max(0, code + (closing ? -1 : 1));
+    else if (name === "picture" || name === "source") {
+      pictures.see(name, closing, () => html.slice(start, end));
+    }
+    if (name !== "img" || closing || !reader.hasAttributes) continue;
+    const token = html.slice(start, end);
+    if (isHiddenTag(token)) continue;
+    const index = sink && code === 0 ? sink.add(readImageTag(token, pictures.current)) : -1;
+    const replacement = (index >= 0 ? anchorFor(index) : "") + (imageDescription(token) ?? "");
+    if (!replacement) continue;
+    pieces.push(html.slice(cursor, start), replacement);
+    cursor = end;
   }
   pieces.push(html.slice(cursor));
   return pieces.join("");
@@ -92,8 +106,8 @@ function markedElement(html: string, name: string, start: number) {
  * removal of tags, so that an exponent or a replaced value does not merge into the figure next to it.
  * An element is matched only where the tag reader finds its opening tag, never inside an attribute.
  */
-export function markInlineMeaning(source: string): string {
-  const html = withImageDescriptions(source);
+export function markInlineMeaning(source: string, sink?: ImageTagSink): string {
+  const html = withImageDescriptions(source, sink);
   if (!/<(?:sup|del|s|strike)[\s>]/i.test(html)) return html;
   const reader = new PageTagReader(html);
   const pieces: string[] = [];

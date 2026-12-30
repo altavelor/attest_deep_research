@@ -1,3 +1,4 @@
+import { isAttachedFilePath } from "./attachedFile";
 import { mcpSourceDisplay } from "@core/retrieval";
 import { storedMcpOrigin, type ChatWebPageRecord } from "./chatWebPage";
 import {
@@ -168,7 +169,8 @@ export function chatSourceSite(row: ChatSourceRow): string {
 }
 
 export function chatSourceFolder(row: ChatSourceRow): string {
-  return row.kind === "web" ? "" : row.address.split("/").slice(0, -1).join("/");
+  if (row.kind === "web" || isAttachedFilePath(row.address)) return "";
+  return row.address.split("/").slice(0, -1).join("/");
 }
 
 export function chatSourceFragmentCount(source?: ConversationSource): number {

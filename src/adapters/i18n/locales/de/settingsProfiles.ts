@@ -2,20 +2,20 @@ import type { EnSettingsProfilesMessages } from "../en/settingsProfiles";
 
 export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.status.suspended": "Ausgesetzt",
+  "settings.row.more": "Weitere Aktionen für {name}",
+  "settings.row.edit": "{name} bearbeiten",
+  "settings.row.delete": "Löschen",
 
-  "settings.profileList.addAction": "{title} hinzufügen",
-  "settings.profileList.column.profile": "Profil",
-  "settings.profileList.column.status": "Status",
-  "settings.profileList.column.actions": "Aktionen",
-  "settings.profileList.editAction": "Profil bearbeiten",
   "settings.profileList.tag.agent": "Agent",
   "settings.profileList.tag.tools": "Tools",
+  "settings.profileList.tag.vision": "Bilder",
   "settings.profileList.tag.instant": "Sofort",
 
-  "settings.capability.status": "{tools} · {agent}",
+  "settings.capability.status": "{tools} · {agent} · {vision}",
   "settings.capability.entry": "{subject}: {phase}",
   "settings.capability.subject.tools": "Werkzeug-Unterstützung",
   "settings.capability.subject.agent": "Agentenmodus-Unterstützung",
+  "settings.capability.subject.vision": "Bildunterstützung",
   "settings.capability.phase.testing": "Test läuft…",
   "settings.capability.phase.verified": "Bestätigt",
   "settings.capability.phase.advertised": "Vom Anbieter angegeben",
@@ -23,23 +23,27 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.capability.phase.failed": "Fehlgeschlagen",
   "settings.capability.phase.notTested": "Nicht getestet",
 
-  "settings.models.heading": "Modellprofile",
+  "settings.models.heading": "Modelle",
   "settings.models.desc":
-    "Anbieter-Endpunkte sowie die Chat- und Embedding-Modelle einrichten, die sie nutzen.",
-  "settings.models.server.title": "Serverprofile",
-  "settings.models.server.deleteTooltip": "Serverprofil löschen",
+    "Anbieter-Endpunkte sowie die Chat- und Embedding-Modelle, die sie nutzen.",
+  "settings.models.server.title": "Server",
+  "settings.models.server.empty": "Noch keine Server",
+  "settings.models.server.addAction": "Server hinzufügen",
+  "settings.models.server.status.models": "Modelle: {count}",
+  "settings.models.server.apiFormat.openai": "OpenAI-kompatibel",
   "settings.models.server.deleteBlockedTooltip": "Zuerst abhängige Modellprofile löschen",
-  "settings.models.server.deleteBlockedNotice": "Zuerst abhängige Modellprofile löschen.",
-  "settings.models.chat.title": "Chat-Modell-Profile",
-  "settings.models.chat.deleteTooltip": "Chat-Modell-Profil löschen",
+  "settings.models.chat.title": "Chat-Modelle",
+  "settings.models.chat.defaultBadge": "Standard",
+  "settings.models.chat.addAction": "Modell hinzufügen",
+  "settings.models.chat.testAction": "Testen",
+  "settings.models.chat.menuTest": "Funktionen testen",
   "settings.models.chat.testingLabel": "Fähigkeiten werden getestet…",
   "settings.models.chat.testingNotice": "Fähigkeiten für {profile} werden getestet.",
-  "settings.models.embedding.title": "Embedding-Modell-Profile",
-  "settings.models.embedding.deleteTooltip": "Embedding-Modell-Profil löschen",
+  "settings.models.embedding.title": "Embedding-Modelle",
+  "settings.models.embedding.addAction": "Embedding-Modell hinzufügen",
+  "settings.models.embedding.empty": "Noch keine Embedding-Modelle",
   "settings.models.embedding.deleteBlockedTooltip":
     "Dieses Embedding-Modell wird von einem Indexprofil verwendet",
-  "settings.models.embedding.deleteBlockedNotice":
-    "Dieses Embedding-Modell wird von einem Indexprofil verwendet.",
   "settings.models.embedding.defaultBadge": "Standard",
   "settings.models.embedding.defaultBadgeTitle": "Standard-Embedding-Modell",
   "settings.models.embedding.defaultAction": "Standardmodell",
@@ -49,6 +53,8 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
     "Erkennung der Fähigkeiten für {profile} fehlgeschlagen.",
   "settings.prober.toolCapabilityDetectionFailed":
     "Erkennung der Tool-Fähigkeiten für {profile} fehlgeschlagen.",
+  "settings.prober.visionCapabilityDetectionFailed":
+    "Erkennung der Bildunterstützung für {profile} fehlgeschlagen.",
   "settings.prober.agentCapabilityDetectionFailed":
     "Erkennung der Agent-Modus-Fähigkeit für {profile} fehlgeschlagen.",
 
@@ -119,9 +125,23 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.capabilityControls.effort.auto": "Auto",
   "settings.capabilityControls.effort.enableAgentic":
     "Agentenmodus aktivieren, um einen Reasoning-Aufwand zu wählen.",
-  "settings.capabilityControls.tools.name": "Tools",
+  "settings.capabilityControls.tools.name": "Vault-Bearbeitungswerkzeuge",
   "settings.capabilityControls.tools.desc":
-    "Diesem Modell erlauben, Notiz-Tools aufzurufen — Vault-Notizen lesen, durchsuchen und (mit Schreibrechten) ändern. Index- und Web-Recherche-Tools im Modus Denken werden getrennt geregelt.",
+    "Diesem Modell erlauben, Notizen zu erstellen, zu bearbeiten und zu löschen sowie heruntergeladene Dokumente im Vault zu speichern. Notizen können unabhängig davon gelesen und durchsucht werden.",
+  "settings.capabilityControls.images.name": "Bilder",
+  "settings.capabilityControls.images.desc":
+    "Diesem Modell erlauben, Bilder zu empfangen — angehängte Bilder, Bilder aus Seiten und Dokumenten sowie gerenderte PDF-Seiten. Ausschalten, damit keine Bilder an diesen Anbieter gesendet werden.",
   "settings.capabilityControls.notVerified": "Vom Fähigkeitstest nicht bestätigt.",
   "settings.capabilityControls.notTested": "Noch nicht getestet.",
+
+  "settings.health.attention": "Braucht Aufmerksamkeit: {count}",
+  "settings.health.ok": "Alles bereit",
+  "settings.health.count.servers": "Server: {count}",
+  "settings.health.count.chat": "Chat-Modelle: {count}",
+  "settings.health.count.embedding": "Embedding-Modelle: {count}",
+  "settings.health.count.indexes": "Indizes: {count}",
+  "settings.health.lastIndexed": "zuletzt indiziert {when}",
+  "settings.health.noChatModel": "Kein Chat-Modell",
+  "settings.health.action.test": "Testen",
+  "settings.health.action.fix": "Beheben",
 };

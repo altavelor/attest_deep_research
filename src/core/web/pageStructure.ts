@@ -55,6 +55,11 @@ export function pagePositions(
   });
 }
 
+/** Returns the offset of the first page marker a fetched PDF can have, or undefined without one. */
+export function firstPdfPageMarkerOffset(text: string): number | undefined {
+  return pdfPageStarts(text)[0]?.offset;
+}
+
 /** Lists the page markers whose number a fetched PDF can have. */
 function pdfPageStarts(text: string): Array<{ offset: number; pageNumber: number }> {
   return Array.from(text.matchAll(PDF_PAGE_LINE), (match) => ({

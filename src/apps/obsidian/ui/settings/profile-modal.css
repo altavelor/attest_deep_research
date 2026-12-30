@@ -2,6 +2,10 @@
   align-items: flex-start;
 }
 
+.attest-profile-modal .setting-item.attest-profile-modal__toggle-row {
+  align-items: center;
+}
+
 .attest-profile-modal .setting-item-control {
   position: relative;
   min-width: 0;

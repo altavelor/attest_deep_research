@@ -112,6 +112,23 @@ describe("readPdfPage", () => {
         retryable: false,
       },
     });
+    await expect(
+      readPdfPage(data, empty, 12_000, undefined, { acceptNoText: true }),
+    ).resolves.toEqual({
+      ok: true,
+      content: "[page 1]\n(no text layer)",
+      truncated: false,
+      pdf: { pages: 1, fileBytes: 5, flagged: [{ page: 1, reasons: ["text-gap"] }], noText: true },
+    });
+    await expect(
+      readPdfPage(data, empty, 5, undefined, { acceptNoText: true }),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: "web-fetch-empty-content",
+        message: "The PDF text could not fit within the size limit.",
+      },
+    });
     await expect(readPdfPage(data, broken, 12_000)).resolves.toEqual({
       ok: false,
       error: {
@@ -119,6 +136,49 @@ describe("readPdfPage", () => {
         message: "The PDF could not be read.",
         retryable: false,
       },
+    });
+  });
+
+  it("returns the pages whose text cannot be read with the text it keeps", async () => {
+    const parser: PdfPageTextParser = {
+      async *parsePages() {
+        yield { pageNumber: 1, text: "a".repeat(300), hasMore: true };
+        yield { pageNumber: 2, text: " ", hasMore: true };
+        yield { pageNumber: 3, text: `${"\uFFFD".repeat(31)}${"a".repeat(270)}`, hasMore: false };
+      },
+    };
+
+    const result = await readPdfPage(data, parser, 12_000);
+
+    expect(result).toMatchObject({
+      ok: true,
+      pdf: {
+        pages: 3,
+        fileBytes: 5,
+        flagged: [
+          { page: 2, reasons: ["text-gap"] },
+          { page: 3, reasons: ["garbled-text"] },
+        ],
+      },
+    });
+    if (result.ok) expect(result.content).not.toContain("[page 2]");
+  });
+
+  it("lists the pages of a scan up to the size limit, whole when they fit exactly", async () => {
+    const scan: PdfPageTextParser = {
+      async *parsePages() {
+        yield { pageNumber: 1, text: "", hasMore: true };
+        yield { pageNumber: 2, text: "", hasMore: false };
+      },
+    };
+    const whole = "[page 1]\n(no text layer)\n\n[page 2]\n(no text layer)";
+    const read = (maxContentChars: number) =>
+      readPdfPage(data, scan, maxContentChars, undefined, { acceptNoText: true });
+
+    await expect(read(whole.length)).resolves.toMatchObject({ content: whole, truncated: false });
+    await expect(read(whole.length - 1)).resolves.toMatchObject({
+      content: "[page 1]\n(no text layer)",
+      truncated: true,
     });
   });
 

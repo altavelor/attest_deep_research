@@ -8,9 +8,14 @@ import { ApiFormat, ChatModelProvider, ChatRequest, ModelRoundProvider } from "@
 import { PageToolSet, ToolCallingCapabilities } from "@core/agent";
 import { ResearchAnswer } from "@core/answer";
 import type {
+  ChatImageOwner,
+  ChatImageStore,
   ChatWebPages,
-  DocumentImageDiscovery,
+  DocumentImageLookup,
   ImageSearchRegistry,
+  PageRenderer,
+  PdfPageServices,
+  PictureServices,
   McpTurnToolset,
 } from "@application/ports";
 import {
@@ -53,6 +58,7 @@ import { ResearchExecutionContext, ResearchStrategyDeps } from "./strategies/Res
 import { ThinkingResearchStrategy } from "./strategies/ThinkingResearchStrategy";
 import type { AnswerTranslate } from "./pseudoToolCallCleanup";
 import { InstantResearchStrategy } from "./strategies/InstantResearchStrategy";
+import { loadUserImages } from "./strategies/attachedImages";
 import { DeepResearchStrategy } from "./deep-research";
 import type { ResearchLabelsPort } from "@application/ports/researchLabels";
 import { DEFAULT_RESEARCH_PRESET, ENGLISH_RESEARCH_LABELS } from "@core/research/deepResearch";
@@ -72,7 +78,13 @@ export interface ResearchServiceOptions {
   searchProvider?: SearchProvider;
   webPages?: ChatWebPages;
   imageSearch?: ImageSearchRegistry;
-  documentImageCandidates?: DocumentImageDiscovery;
+  documentImages?: DocumentImageLookup;
+  picturesAvailable?: boolean;
+  pictureServices?: PictureServices;
+  pdfPages?: PdfPageServices;
+  pageRenderer?: PageRenderer;
+  chatImages?: { store: ChatImageStore; owner: ChatImageOwner };
+  pdfResponseBytes?: number;
   urlStatusChecker?: UrlStatusChecker;
   queryExpansion?: QueryExpansion;
   contextAssembler?: ContextAssembler;
@@ -142,6 +154,7 @@ export class ResearchService implements ConversationEngine {
     "noteTools" | "retriever" | "searchProvider" | "urlStatusChecker" | "webPages"
   >;
   private readonly now: () => Date;
+  private readonly chatImages: ResearchServiceOptions["chatImages"];
 
   private readonly usage: TokenUsageMeter;
 
@@ -184,6 +197,7 @@ export class ResearchService implements ConversationEngine {
     this.indexDescription = options.indexDescription;
     this.toolCapabilities = toolCapabilities;
     this.apiFormat = options.apiFormat;
+    this.chatImages = options.chatImages;
 
     this.vaultPipeline = new VaultResearchPipeline({
       retriever: options.retriever,
@@ -250,9 +264,17 @@ export class ResearchService implements ConversationEngine {
       urlStatusChecker: options.urlStatusChecker,
       searchProvider: options.searchProvider,
       ...(options.imageSearch ? { imageSearch: options.imageSearch } : {}),
-      ...(options.documentImageCandidates
-        ? { documentImageCandidates: options.documentImageCandidates }
+      ...(options.documentImages ? { documentImages: options.documentImages } : {}),
+      ...(options.picturesAvailable && options.pictureServices
+        ? { pictures: options.pictureServices }
         : {}),
+      ...(options.vaultWriter && options.pictureServices
+        ? { imageCopyLoader: options.pictureServices.loader }
+        : {}),
+      ...(options.pdfPages ? { pdfPages: options.pdfPages } : {}),
+      ...(options.pdfResponseBytes ? { pdfResponseBytes: options.pdfResponseBytes } : {}),
+      ...(options.pageRenderer ? { pageRenderer: options.pageRenderer } : {}),
+      ...(options.chatImages ? { chatImages: options.chatImages } : {}),
       noteTools: options.noteTools,
       vaultWriter: options.vaultWriter,
       downloadFolder: options.downloadFolder,
@@ -297,14 +319,20 @@ export class ResearchService implements ConversationEngine {
    */
   async *answer(request: ResearchRequest): AsyncIterable<ResearchStreamEvent> {
     this.usage.reset();
-    for await (const event of this.route(request)) {
-      if (event.type !== "complete") {
-        yield event;
-        continue;
+    this.usage.observe(request.onRunMetrics);
+    try {
+      for await (const event of this.route(request)) {
+        if (event.type !== "complete") {
+          yield event;
+          continue;
+        }
+        this.usage.observe(undefined);
+        const usage = this.usage.total();
+        if (usage) yield { type: "usage", ...usage };
+        yield { ...event, answer: await withRunDiagnostics(event.answer, this.usage, request) };
       }
-      const usage = this.usage.total();
-      if (usage) yield { type: "usage", ...usage };
-      yield { ...event, answer: await withRunDiagnostics(event.answer, this.usage, request) };
+    } finally {
+      this.usage.observe(undefined);
     }
   }
 
@@ -326,7 +354,12 @@ export class ResearchService implements ConversationEngine {
       searchMode === "indexOnly" || searchMode === "indexAndWeb"
         ? this.indexDescription
         : undefined;
+    const userImages =
+      policy.strategy === "deep-research"
+        ? []
+        : await loadUserImages(this.chatImages, request.attachments);
     const ctx: ResearchExecutionContext = {
+      ...(userImages.length > 0 ? { userImages } : {}),
       request,
       question,
       searchMode,
@@ -367,6 +400,7 @@ export class ResearchService implements ConversationEngine {
         yield { type: "status", message: "Synthesizing from partial results…" };
         yield* this.answerSynthesis.synthesize({
           question,
+          ...(userImages.length > 0 ? { userImages: userImages.map((image) => image.part) } : {}),
           evidence: partialEvidence,
           citations: outcome.answer.citations ?? [],
           chatHistory: request.chatHistory,

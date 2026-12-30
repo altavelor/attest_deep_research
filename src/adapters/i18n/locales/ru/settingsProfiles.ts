@@ -2,20 +2,20 @@ import type { EnSettingsProfilesMessages } from "../en/settingsProfiles";
 
 export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.status.suspended": "Приостановлен",
+  "settings.row.more": "Другие действия для {name}",
+  "settings.row.edit": "Редактировать {name}",
+  "settings.row.delete": "Удалить",
 
-  "settings.profileList.addAction": "Добавить {title}",
-  "settings.profileList.column.profile": "Профиль",
-  "settings.profileList.column.status": "Статус",
-  "settings.profileList.column.actions": "Действия",
-  "settings.profileList.editAction": "Изменить профиль",
   "settings.profileList.tag.agent": "Агент",
   "settings.profileList.tag.tools": "Инструменты",
+  "settings.profileList.tag.vision": "Зрение",
   "settings.profileList.tag.instant": "Мгновенный",
 
-  "settings.capability.status": "{tools} · {agent}",
+  "settings.capability.status": "{tools} · {agent} · {vision}",
   "settings.capability.entry": "{subject}: {phase}",
   "settings.capability.subject.tools": "Поддержка инструментов",
   "settings.capability.subject.agent": "Поддержка агентного режима",
+  "settings.capability.subject.vision": "Поддержка изображений",
   "settings.capability.phase.testing": "Проверка…",
   "settings.capability.phase.verified": "Подтверждено",
   "settings.capability.phase.advertised": "Заявлено провайдером",
@@ -23,23 +23,26 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.capability.phase.failed": "Ошибка",
   "settings.capability.phase.notTested": "Не проверялось",
 
-  "settings.models.heading": "Профили моделей",
-  "settings.models.desc":
-    "Настройте адреса провайдеров и использующие их чат-модели или модели эмбеддингов.",
-  "settings.models.server.title": "Профили серверов",
-  "settings.models.server.deleteTooltip": "Удалить профиль сервера",
+  "settings.models.heading": "Модели",
+  "settings.models.desc": "Адреса провайдеров и использующие их чат-модели или модели эмбеддингов.",
+  "settings.models.server.title": "Серверы",
+  "settings.models.server.empty": "Серверов пока нет",
+  "settings.models.server.addAction": "Добавить сервер",
+  "settings.models.server.status.models": "Модели: {count}",
+  "settings.models.server.apiFormat.openai": "Совместим с OpenAI",
   "settings.models.server.deleteBlockedTooltip": "Сначала удалите зависимые профили моделей",
-  "settings.models.server.deleteBlockedNotice": "Сначала удалите зависимые профили моделей.",
-  "settings.models.chat.title": "Профили чат-моделей",
-  "settings.models.chat.deleteTooltip": "Удалить профиль чат-модели",
+  "settings.models.chat.title": "Чат-модели",
+  "settings.models.chat.defaultBadge": "По умолчанию",
+  "settings.models.chat.addAction": "Добавить модель",
+  "settings.models.chat.testAction": "Проверить",
+  "settings.models.chat.menuTest": "Проверить возможности",
   "settings.models.chat.testingLabel": "Проверка возможностей…",
   "settings.models.chat.testingNotice": "Проверка возможностей профиля {profile}.",
-  "settings.models.embedding.title": "Профили моделей эмбеддингов",
-  "settings.models.embedding.deleteTooltip": "Удалить профиль модели эмбеддингов",
+  "settings.models.embedding.title": "Модели эмбеддингов",
+  "settings.models.embedding.addAction": "Добавить модель эмбеддингов",
+  "settings.models.embedding.empty": "Пока нет моделей эмбеддингов",
   "settings.models.embedding.deleteBlockedTooltip":
     "Эта модель эмбеддингов используется профилем индекса",
-  "settings.models.embedding.deleteBlockedNotice":
-    "Эта модель эмбеддингов используется профилем индекса.",
   "settings.models.embedding.defaultBadge": "По умолчанию",
   "settings.models.embedding.defaultBadgeTitle": "Модель эмбеддингов по умолчанию",
   "settings.models.embedding.defaultAction": "Модель по умолчанию",
@@ -49,6 +52,8 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
     "Не удалось определить возможности профиля {profile}.",
   "settings.prober.toolCapabilityDetectionFailed":
     "Не удалось определить поддержку инструментов у профиля {profile}.",
+  "settings.prober.visionCapabilityDetectionFailed":
+    "Не удалось определить поддержку изображений у профиля {profile}.",
   "settings.prober.agentCapabilityDetectionFailed":
     "Не удалось определить поддержку режима агента у профиля {profile}.",
 
@@ -117,9 +122,23 @@ export const settingsProfiles: EnSettingsProfilesMessages = {
   "settings.capabilityControls.effort.auto": "Авто",
   "settings.capabilityControls.effort.enableAgentic":
     "Включите режим агента, чтобы выбрать глубину рассуждения.",
-  "settings.capabilityControls.tools.name": "Инструменты",
+  "settings.capabilityControls.tools.name": "Инструменты редактирования хранилища",
   "settings.capabilityControls.tools.desc":
-    "Разрешить этой модели вызывать инструменты заметок — читать, искать и (при доступе на запись) изменять заметки хранилища. Инструменты индекса и веб-исследования в режиме «Размышление» управляются отдельно.",
+    "Разрешить модели создавать, изменять и удалять заметки, а также сохранять загруженные документы в хранилище. Чтение и поиск заметок доступны независимо от этой настройки.",
+  "settings.capabilityControls.images.name": "Изображения",
+  "settings.capabilityControls.images.desc":
+    "Разрешить этой модели получать изображения — вложенные картинки, картинки со страниц и из документов, а также страницы PDF. Выключите, чтобы изображения не отправлялись этому провайдеру.",
   "settings.capabilityControls.notVerified": "Не подтверждено проверкой возможностей.",
   "settings.capabilityControls.notTested": "Ещё не проверялось.",
+
+  "settings.health.attention": "Требует внимания: {count}",
+  "settings.health.ok": "Всё готово",
+  "settings.health.count.servers": "Серверы: {count}",
+  "settings.health.count.chat": "Чат-модели: {count}",
+  "settings.health.count.embedding": "Модели эмбеддингов: {count}",
+  "settings.health.count.indexes": "Индексы: {count}",
+  "settings.health.lastIndexed": "последняя индексация {when}",
+  "settings.health.noChatModel": "Нет чат-модели",
+  "settings.health.action.test": "Проверить",
+  "settings.health.action.fix": "Исправить",
 };
