@@ -41,7 +41,7 @@ export function shortUrlCitationLabel(url: string): string {
 
 /** Decodes a path segment into a title, falling back to it on bad encoding. */
 function decodeSegment(segment: string): string {
-  let decoded = segment;
+  let decoded: string;
   try {
     decoded = decodeURIComponent(segment);
   } catch {

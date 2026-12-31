@@ -137,7 +137,7 @@ export const IndexResearchTool = defineTool<
         ? snippetChars
         : Math.floor(deps.pageSearchChars / INDEX_SEARCH_RESULT_LIMIT);
     let chunks: RetrievedChunk[];
-    let usedFallback = false;
+    let usedFallback: boolean;
     let semanticError: string | undefined;
     let pendingPages: number | undefined;
     let vaultError: string | undefined;

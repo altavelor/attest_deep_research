@@ -47,7 +47,7 @@ export async function extractSourceClaims(
         if (!chunkId || !text) {
           return;
         }
-        let extracted: ExtractedClaim[] = [];
+        let extracted: ExtractedClaim[];
         try {
           extracted = await deps.extractor.extract({
             sourcePath: deps.sourcePath,

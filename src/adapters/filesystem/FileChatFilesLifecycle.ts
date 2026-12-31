@@ -35,7 +35,9 @@ export class FileChatFilesLifecycle implements ChatFilesLifecycle {
       try {
         await cleanImages();
       } catch (cleanupError) {
-        throw new AggregateError([error, cleanupError], "The chat file copy and cleanup failed.");
+        throw new AggregateError([error, cleanupError], "The chat file copy and cleanup failed.", {
+          cause: cleanupError,
+        });
       }
       throw error;
     }

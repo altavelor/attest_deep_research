@@ -436,7 +436,7 @@ export class OnboardingModal extends Modal {
 
     this.applying = true;
     this.renderFooter();
-    let verified = false;
+    let verified: boolean;
     try {
       verified = await this.options.verifyEmbedding(
         this.serverFor(this.draft.embedding),
