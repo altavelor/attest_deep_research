@@ -571,7 +571,7 @@ export class ChatSessionManager {
     this.deleting.add(chatId);
     const session = this.getSessionByChatId(chatId);
     const runtime = session ? this.sessions.get(session.sessionId) : undefined;
-    let pagesKept = false;
+    let pagesKept: boolean;
     try {
       await runtime?.discardWrites();
       await this.options.repository.deleteChat(chatId);

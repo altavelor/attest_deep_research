@@ -31,8 +31,8 @@ export class JinaReaderFetchProvider implements PageFetchProvider {
       return response;
     }
 
-    let content = "";
-    let finalUrl = url;
+    let content: string;
+    let finalUrl: string;
     try {
       const payload = JSON.parse(response.text) as {
         data?: { content?: unknown; url?: unknown };

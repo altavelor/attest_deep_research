@@ -34,8 +34,8 @@ export class ZyteFetchProvider implements PageFetchProvider {
       return response;
     }
 
-    let html = "";
-    let finalUrl = url;
+    let html: string;
+    let finalUrl: string;
     try {
       const payload = JSON.parse(response.text) as { browserHtml?: unknown; url?: unknown };
       html = typeof payload.browserHtml === "string" ? payload.browserHtml : "";
