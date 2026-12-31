@@ -6,6 +6,7 @@ import type { ThinkingFallbackReason } from "@application/use-cases/research/Thi
 import type { ResearchToolsetOptions } from "./toolPorts";
 
 export interface SubAgentRunInput {
+  sessionId?: string;
   task: string;
   question?: string;
 

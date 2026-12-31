@@ -71,9 +71,9 @@ it("returns the first applicable rollback refusal", () => {
   }> = [
     { description: "no question", messages: [summary, notice], refusal: "no-turn" },
     {
-      description: "first turn outranks research",
-      messages: [summary, { ...question, researchTurn: true }],
-      refusal: "first-turn",
+      description: "a normal first turn can be rolled back after a non-conversation entry",
+      messages: [summary, question, answer],
+      refusal: null,
     },
     {
       description: "a research turn outranks compaction",

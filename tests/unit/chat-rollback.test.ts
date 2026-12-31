@@ -170,7 +170,10 @@ it("returns the turn refusal before checking for a continued sub-agent session",
   ];
   const cases = [
     { messages: [], refusal: "no-turn" },
-    { messages: [latestQuestion, latestMessage], refusal: "first-turn" },
+    {
+      messages: [{ ...latestQuestion, researchTurn: true as const }, latestMessage],
+      refusal: "research-turn",
+    },
     { messages, researchUpdatedAt: latestQuestion.createdAt, refusal: "research-turn" },
     { messages, refusal: "compacted-turn" },
     { messages: source.messages, refusal: "sub-agent-continued" },

@@ -225,8 +225,6 @@ export const chat: EnChatMessages = {
   "chat.rollback.confirm": "Zurücknehmen",
   "chat.notice.rolledBack": "Letzte Runde zurückgenommen",
   "chat.notice.rollbackFailed": "Die Runde konnte nicht zurückgenommen werden: {reason}",
-  "chat.rollback.refusal.first-turn":
-    "Dies ist die erste Runde des Chats; es gibt nichts, wohin zurückgekehrt werden kann.",
   "chat.rollback.refusal.research-turn":
     "Eine Deep-Research-Runde kann nicht zurückgenommen werden. Verzweigen Sie stattdessen den Chat.",
   "chat.rollback.refusal.compacted-turn":

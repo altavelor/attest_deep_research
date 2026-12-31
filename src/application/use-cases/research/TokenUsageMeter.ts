@@ -9,6 +9,7 @@ import type {
 } from "@core/agent";
 import { MAX_STAGE_ENTRIES } from "@core/diagnosticsRun";
 import { reportedTokenCount } from "./reportedTokenCount";
+import { streamedChunkChars } from "./streamedChunkChars";
 
 export interface TokenUsage {
   inputTokens: number;
@@ -37,6 +38,7 @@ interface StageRecord {
 }
 
 const FIRST_STAGE = "gathering";
+const MAIN_SESSION = "main";
 
 /**
  * Counts the input and output tokens the model providers of one answer report, in total and per
@@ -48,6 +50,9 @@ export class TokenUsageMeter {
   private usage: TokenUsage = { inputTokens: 0, outputTokens: 0 };
   private reported = false;
   private cachedInputTokens = 0;
+  private streamedOutputChars = 0;
+  private streamedOutputCharsBySession: Record<string, number> = {};
+  private nextSessionId = 0;
   private listener: ((metrics: RunMetrics) => void) | undefined;
   private requests = 0;
   private limitedRequests = 0;
@@ -63,6 +68,8 @@ export class TokenUsageMeter {
     this.usage = { inputTokens: 0, outputTokens: 0 };
     this.reported = false;
     this.cachedInputTokens = 0;
+    this.streamedOutputChars = 0;
+    this.streamedOutputCharsBySession = {};
     this.requests = 0;
     this.limitedRequests = 0;
     this.stage = FIRST_STAGE;
@@ -127,6 +134,12 @@ export class TokenUsageMeter {
       outputTokens: Math.min(this.usage.outputTokens, limit),
       cachedInputTokens: Math.min(this.cachedInputTokens, limit),
       requests: Math.min(this.requests, limit),
+      ...(this.streamedOutputChars
+        ? {
+            streamedOutputChars: this.streamedOutputChars,
+            streamedOutputCharsBySession: { ...this.streamedOutputCharsBySession },
+          }
+        : {}),
     };
   }
 
@@ -176,6 +189,7 @@ export class TokenUsageMeter {
   /** Wraps a chat model so its calls are counted under the given role, the answer role by default. */
   chatModel(provider: ChatModelProvider, role: RequestRole = "answer"): ChatModelProvider {
     const add = this.add.bind(this);
+    const noteOutput = this.noteOutput.bind(this);
     const noteRequest = (limited: boolean): void => this.noteRequest(limited, role);
     return {
       listModels: () => provider.listModels(),
@@ -183,6 +197,7 @@ export class TokenUsageMeter {
         let limited = false;
         try {
           for await (const chunk of provider.streamChat(request)) {
+            if (role === "answer") noteOutput(MAIN_SESSION, streamedChunkChars(chunk));
             for (const event of chunk.events ?? []) {
               if (event.type === "usage") add(event);
               if (event.type === "complete" && event.stopReason === "length") limited = true;
@@ -196,13 +211,25 @@ export class TokenUsageMeter {
     };
   }
 
-  roundProvider(provider: ModelRoundProvider): ModelRoundProvider {
+  /** Meters named child sessions across runs and assigns each unnamed research branch its own series. */
+  agentRoundProvider(provider: ModelRoundProvider, id?: string): ModelRoundProvider {
+    const sessionId = id === undefined ? `branch:${++this.nextSessionId}` : `agent:${id}`;
+    return this.roundProvider(provider, sessionId);
+  }
+
+  roundProvider(provider: ModelRoundProvider, sessionId = MAIN_SESSION): ModelRoundProvider {
     return {
       listModels: () => provider.listModels(),
       runRound: async (request: ModelRoundRequest): Promise<ModelRoundResult> => {
         let limited = false;
         try {
-          const result = await provider.runRound(request);
+          const result = await provider.runRound({
+            ...request,
+            onDelta: (delta) => {
+              if (!delta.terminal) this.noteOutput(sessionId, delta.text.length);
+              request.onDelta?.(delta);
+            },
+          });
           this.add(result.usage);
           limited = result.stopReason === "length";
           return result;
@@ -211,6 +238,17 @@ export class TokenUsageMeter {
         }
       },
     };
+  }
+
+  private noteOutput(sessionId: string, chars: number): void {
+    if (chars === 0) return;
+    const limit = Number.MAX_SAFE_INTEGER;
+    this.streamedOutputChars = Math.min(limit, this.streamedOutputChars + chars);
+    this.streamedOutputCharsBySession[sessionId] = Math.min(
+      limit,
+      (this.streamedOutputCharsBySession[sessionId] ?? 0) + chars,
+    );
+    this.notify();
   }
 }
 
