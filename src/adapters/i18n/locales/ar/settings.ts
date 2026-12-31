@@ -15,6 +15,11 @@ export const settings: EnSettingsMessages = {
   "settings.tab.setup.rerunAction": "إعادة تشغيل الإعداد",
   "settings.tab.setup.action": "بدء الإعداد",
 
+  "settings.advanced.systemPromptAdditions.name": "تعليمات إضافية لموجّه النظام",
+  "settings.advanced.systemPromptAdditions.desc":
+    "تُرسل هذه التعليمات مع موجّه النظام القياسي في محادثات Instant وThinking. اترك الحقل فارغًا لاستخدام الموجّه القياسي وحده.",
+  "settings.advanced.systemPromptAdditions.saveError": "تعذّر حفظ التعليمات الإضافية لموجّه النظام.",
+
   "settings.advanced.debugMode.name": "وضع التصحيح",
   "settings.advanced.debugMode.desc": "تسجيل تفاصيل طلبات الإضافة واستجاباتها. تُحجب مفاتيح API.",
   "settings.advanced.deleteChats.name": "حذف كل المحادثات",

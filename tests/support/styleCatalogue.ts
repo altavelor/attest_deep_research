@@ -359,6 +359,8 @@ function renderSettingsSurfaces(host: HTMLElement): void {
   new GeneralSettingsSection({
     t,
     deleteAllChats: () => {},
+    getSystemPromptAdditions: () => "",
+    setSystemPromptAdditions: () => {},
     isDebugMode: () => true,
     setDebugMode: () => {},
     getResearchExportFolder: () => "Attest/Research",

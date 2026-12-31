@@ -238,6 +238,7 @@ export class ThinkingResearchStrategy implements ResearchStrategy {
       ? await request.subAgentParent?.listSessions?.().catch(() => undefined)
       : undefined;
     const { messages, systemSections } = buildThinkingResearchPrompt({
+      systemPromptAdditions: this.deps.systemPromptAdditions,
       question,
       chatHistory: request.chatHistory,
       requiredTools: effectivePolicy.requiredTools,
