@@ -32,10 +32,15 @@ Connect MCP servers, work with images and attached files, and explore alternate 
 - Use **Fork chat** to continue in a separate chat with a link back to the original. Use
   **Roll back last turn** on an eligible turn to remove its answer and bring the question and
   attachments back to the composer. Saved vault notes are kept.
+- Add custom instructions to system prompts in **Settings → Advanced**.
 - See live token counts and tool progress, with search and page outcomes in the timeline.
   Expand the summary of a finished run to review its steps.
 - Settings group models, data sources and general options. The health summary points to profiles
   that need attention, and the chat history popover can be resized.
+
+### Fixes
+
+- Deep Research live generation-speed metrics now account for output across agents.
 
 ### Web reading fixes
 
