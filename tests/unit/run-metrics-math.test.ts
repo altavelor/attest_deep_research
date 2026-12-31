@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  averageTokensPerSecond,
   cacheHitPercent,
   contextFillPercent,
   CONTEXT_CRIT,
@@ -123,6 +124,19 @@ it("leaves idle time before and after the growth out of the rate", () => {
     { at: 2_900, tokens: 35 },
   ];
   expect(tokensPerSecond(history, 3_000)).toBe(100);
+});
+
+it("weights each generating session equally even when their streaming spans differ", () => {
+  const fast = [
+    { at: 1_000, tokens: 10 },
+    { at: 1_500, tokens: 60 },
+  ];
+  const slow = [
+    { at: 1_200, tokens: 0 },
+    { at: 2_200, tokens: 40 },
+  ];
+  expect(averageTokensPerSecond([fast, slow, []], 2_300)).toBe(70);
+  expect(averageTokensPerSecond([[]], 2_300)).toBeNull();
 });
 
 it("rounds and clamps context and cache percentages while hiding unavailable usage", () => {

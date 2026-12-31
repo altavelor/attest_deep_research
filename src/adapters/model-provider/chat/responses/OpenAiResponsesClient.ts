@@ -134,14 +134,17 @@ export class OpenAiResponsesClient implements ModelRoundProvider {
     const streamedText: string[] = [];
     let streamedReasoning = false;
     const openReasoning = new Set<string>();
-    const emitNormalized = (event: ModelStreamEvent): void => {
+    const emitNormalized = (event: ModelStreamEvent, terminal?: true): void => {
       request.onEvent?.(event);
-      if (event.type === "text-delta") request.onDelta?.({ type: "text", text: event.text });
+      const origin = terminal ? { terminal } : {};
+      if (event.type === "text-delta")
+        request.onDelta?.({ type: "text", text: event.text, ...origin });
       else if (event.type === "reasoning-delta") {
         request.onDelta?.({
           type: "reasoningSummary",
           text: event.text,
           segmentId: event.segmentId,
+          ...origin,
         });
       }
     };
@@ -199,12 +202,12 @@ export class OpenAiResponsesClient implements ModelRoundProvider {
         .entries()) {
         const segmentId = `reasoning-terminal-${index}`;
         emitNormalized({ type: "reasoning-start", segmentId, visibility: "summary" });
-        emitNormalized({ type: "reasoning-delta", segmentId, text: item.text });
+        emitNormalized({ type: "reasoning-delta", segmentId, text: item.text }, true);
         emitNormalized({ type: "reasoning-end", segmentId });
       }
     }
     if (streamedText.length === 0 && terminalText) {
-      emitNormalized({ type: "text-delta", text: terminalText });
+      emitNormalized({ type: "text-delta", text: terminalText }, true);
     }
     if (terminal.result.usage) {
       emitNormalized({ type: "usage", ...terminal.result.usage });

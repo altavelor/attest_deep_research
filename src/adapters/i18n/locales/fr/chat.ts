@@ -232,8 +232,6 @@ export const chat: EnChatMessages = {
   "chat.rollback.confirm": "Annuler le tour",
   "chat.notice.rolledBack": "Dernier tour annulé",
   "chat.notice.rollbackFailed": "Impossible d’annuler le tour : {reason}",
-  "chat.rollback.refusal.first-turn":
-    "C’est le premier tour du chat ; il n’y a rien à quoi revenir.",
   "chat.rollback.refusal.research-turn":
     "Un tour Deep Research ne peut pas être annulé. Dupliquez plutôt le chat.",
   "chat.rollback.refusal.compacted-turn":

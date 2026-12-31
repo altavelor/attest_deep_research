@@ -75,6 +75,22 @@ export function tokensPerSecond(
   return Number.isFinite(rate) ? rate : null;
 }
 
+/** Gives each session with a measurable recent rate equal weight. */
+export function averageTokensPerSecond(
+  sessions: Iterable<readonly RateSample[]>,
+  now: number,
+): number | null {
+  let total = 0;
+  let count = 0;
+  for (const samples of sessions) {
+    const rate = tokensPerSecond(samples, now);
+    if (rate === null) continue;
+    total += rate;
+    count += 1;
+  }
+  return count > 0 ? total / count : null;
+}
+
 export function contextFillPercent(
   round: RunRound | null,
   limitTokens: number | null | undefined,

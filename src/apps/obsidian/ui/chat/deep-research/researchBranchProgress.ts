@@ -173,7 +173,7 @@ function renderRowBody(
 }
 
 /**
- * Renders the spent budget of a research: model rounds, branch attempts and active minutes. The
+ * Renders the spent branch attempts and active minutes of a research. The
  * live budget of a running turn, when given, replaces the last committed one.
  */
 export function renderBudget(
@@ -189,8 +189,6 @@ export function renderBudget(
   blockEl.createDiv({
     cls: "attest-research-progress__budget",
     text: t("chat.deepResearch.progress.budget", {
-      rounds: budget.modelRounds,
-      maxRounds: limits.modelRoundsTotal,
       attempts: budget.branchAttempts,
       maxAttempts: limits.attemptsTotal,
       minutes: Math.floor(budget.activeMs / 60_000),

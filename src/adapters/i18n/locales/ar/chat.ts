@@ -219,8 +219,6 @@ export const chat: EnChatMessages = {
   "chat.rollback.confirm": "تراجع",
   "chat.notice.rolledBack": "تم التراجع عن الجولة الأخيرة",
   "chat.notice.rollbackFailed": "تعذّر التراجع عن الجولة: {reason}",
-  "chat.rollback.refusal.first-turn":
-    "هذه هي الجولة الأولى في المحادثة؛ لا يوجد ما يمكن الرجوع إليه.",
   "chat.rollback.refusal.research-turn":
     "لا يمكن التراجع عن جولة Deep Research. فرّع المحادثة بدلًا من ذلك.",
   "chat.rollback.refusal.compacted-turn": "دُمجت هذه الجولة في ملخص السجل ولا يمكن التراجع عنها.",

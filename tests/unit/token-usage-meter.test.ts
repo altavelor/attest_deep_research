@@ -1,10 +1,11 @@
+import { vi } from "vitest";
 import type { RunMetrics } from "@application/contracts/research";
 import { TokenUsageMeter } from "@application/use-cases/research/TokenUsageMeter";
 import { attachRunUsage } from "@application/use-cases/research/runDiagnostics";
 import { attentionItems } from "@apps/obsidian/ui/diagnostics/report/attention";
 import { buildRunFlow } from "@apps/obsidian/ui/diagnostics/report/chat/runFlow";
 import { minimalDiagnostics } from "../support/diagnosticReport";
-import type { ChatResponseChunk, ModelRoundResult } from "@core/agent";
+import type { ChatResponseChunk, ModelRoundProvider, ModelRoundResult } from "@core/agent";
 import { collectAsync } from "../support/async";
 
 type StopReason = ModelRoundResult["stopReason"];
@@ -162,6 +163,54 @@ describe("token usage meter", () => {
       cachedInputTokens: 0,
       requests: 0,
     });
+  });
+
+  it("observes interleaved model deltas independently of final usage", async () => {
+    const meter = new TokenUsageMeter(() => FIXED);
+    const snapshots: RunMetrics[] = [];
+    meter.observe((metrics) => snapshots.push(metrics));
+    const onDelta = vi.fn();
+    const provider: ModelRoundProvider = {
+      listModels: async () => [],
+      async runRound(request) {
+        request.onDelta?.({ type: "reasoningSummary", text: "thinking" });
+        await Promise.resolve();
+        request.onDelta?.({ type: "text", text: "answer" });
+        request.onDelta?.({ type: "reasoningSummary", text: "terminal summary", terminal: true });
+        return { items: [], stopReason: "complete", usage: { ...USAGE, outputTokens: 500 } };
+      },
+    };
+    const first = meter.agentRoundProvider(provider, "alpha");
+    const second = meter.agentRoundProvider(provider);
+    const text = "stream";
+    const chat = meter.chatModel(
+      chatModelOf([
+        { content: text, isComplete: false, events: [{ type: "text-delta", text }] },
+        { content: "legacy", isComplete: false },
+        { content: "", isComplete: true, events: [{ type: "usage", ...USAGE }] },
+      ]),
+    );
+
+    const request = { model: "m", messages: [] };
+    await Promise.all([
+      first.runRound({ ...request, onDelta }),
+      second.runRound(request),
+      collectAsync(chat.streamChat(request)),
+    ]);
+
+    expect(onDelta).toHaveBeenCalledTimes(3);
+    expect(
+      snapshots.some((sample) => sample.outputTokens === 0 && sample.streamedOutputChars === 8),
+    ).toBe(true);
+    await meter.agentRoundProvider(provider, "alpha").runRound(request);
+    expect(meter.metrics()).toMatchObject({
+      outputTokens: 1501,
+      streamedOutputChars: 54,
+      streamedOutputCharsBySession: { main: 12, "agent:alpha": 28, "branch:1": 14 },
+      requests: 4,
+    });
+    meter.reset();
+    expect(meter.metrics().streamedOutputCharsBySession).toBeUndefined();
   });
 
   it("bounds cumulative run metrics when valid reports exceed the safe integer range", () => {
