@@ -106,7 +106,7 @@
 .dr-root code,
 .dr-root pre,
 .dr-root .dr-mono {
-  font-family: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+  font-family: "JetBrains Mono", "Fira Code", monospace;
   font-size: 12px;
 }
 .dr-root a {
@@ -230,7 +230,7 @@
 .dr-root .dr-panel-suffix {
   margin-left: 10px;
   color: var(--dr-text);
-  font-family: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+  font-family: "JetBrains Mono", "Fira Code", monospace;
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0;
@@ -526,7 +526,7 @@
 }
 .dr-root .dr-trace-args {
   color: var(--dr-muted);
-  font-family: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+  font-family: "JetBrains Mono", "Fira Code", monospace;
   font-size: 11px;
   overflow-wrap: anywhere;
 }
@@ -693,6 +693,6 @@
     color: #000;
   }
   .dr-root .dr-card {
-    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }
