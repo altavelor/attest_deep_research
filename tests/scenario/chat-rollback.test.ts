@@ -767,37 +767,55 @@ it("settles an accepted attachment save when unloading during page cleanup", asy
   expect((await repository.loadChat(saved.id))?.attachedContextPaths).toEqual(["Before unload.md"]);
 });
 
-it("preserves settings changed on disk and reapplies only settings edited during rollback", async () => {
-  const { manager, repository } = createTestSessionManager();
-  const saved = await repository.saveChat(twoTurnChat());
-  const { sessionId } = manager.adoptChat(saved, {
-    ...DOCUMENT_CHAT_SETTINGS,
-    researchMode: "instant",
-  });
-  const entered = deferred<void>();
-  const proceed = deferred<void>();
-  const commit = repository.commitChatDocument.bind(repository);
-  const externalSettings = { ...saved.chatSettings, chatModelProfileId: "other-profile" };
-  vi.spyOn(repository, "commitChatDocument").mockImplementationOnce(async (change) => {
-    entered.resolve();
-    await proceed.promise;
-    const committed = await commit(change);
-    await repository.saveChat({ ...committed.chat, chatSettings: externalSettings });
-    return committed;
-  });
+it("preserves concurrent settings edits even when rolling back to an empty chat", async () => {
+  const notice: ChatDisplayMessage = {
+    role: "assistant",
+    kind: "notice",
+    content: "Companion notice",
+    createdAt: keptMessage.createdAt,
+  };
+  const cases = [
+    { remaining: keptMessages, status: "completed" },
+    { remaining: [], status: "idle" },
+    { remaining: [notice], status: "idle" },
+  ] as const;
+  for (const { remaining, status } of cases) {
+    const { manager, repository } = createTestSessionManager();
+    const saved = await repository.saveChat({
+      ...twoTurnChat(),
+      messages: [...remaining, question, lastMessage],
+    });
+    const { sessionId } = manager.adoptChat(saved, {
+      ...DOCUMENT_CHAT_SETTINGS,
+      researchMode: "instant",
+    });
+    const entered = deferred<void>();
+    const proceed = deferred<void>();
+    const commit = repository.commitChatDocument.bind(repository);
+    const externalSettings = { ...saved.chatSettings, chatModelProfileId: "other-profile" };
+    vi.spyOn(repository, "commitChatDocument").mockImplementationOnce(async (change) => {
+      entered.resolve();
+      await proceed.promise;
+      const committed = await commit(change);
+      await repository.saveChat({ ...committed.chat, chatSettings: externalSettings });
+      return committed;
+    });
 
-  const rollback = manager.rollbackLastTurn(sessionId);
-  await entered.promise;
-  const settings = manager.getSession(sessionId)!.chatSettings;
-  manager.update(sessionId, { chatSettings: { ...settings, thinkingLevel: "thorough" } });
-  const save = manager.save(sessionId);
-  proceed.resolve();
+    const rollback = manager.rollbackLastTurn(sessionId);
+    await entered.promise;
+    const settings = manager.getSession(sessionId)!.chatSettings;
+    manager.update(sessionId, { chatSettings: { ...settings, thinkingLevel: "thorough" } });
+    const save = manager.save(sessionId);
+    proceed.resolve();
 
-  await expect(rollback).resolves.toMatchObject({ ok: true });
-  await save;
-  const expected = { ...externalSettings, thinkingLevel: "thorough" };
-  expect(manager.getSession(sessionId)?.chatSettings).toEqual(expected);
-  expect((await repository.loadChat(saved.id))?.chatSettings).toEqual(expected);
+    await expect(rollback).resolves.toMatchObject({ ok: true });
+    await save;
+    const expected = { ...externalSettings, thinkingLevel: "thorough" };
+    expect(manager.getSession(sessionId)).toMatchObject({ status, chatSettings: expected });
+    const persisted = await repository.loadChat(saved.id);
+    expect(persisted).toMatchObject({ messages: remaining, chatSettings: expected });
+    if (status === "idle") expect(persisted?.lastRun).toBeUndefined();
+  }
 });
 
 it("keeps a manifest updated after prune staging started", async () => {
