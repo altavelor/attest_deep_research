@@ -271,7 +271,7 @@ export class FileChatRepository implements ChatRepository {
 
   private buildChat(id: string, input: SaveChatInput, existing: SavedChat | undefined): SavedChat {
     const now = this.now().toISOString();
-    const lastRun = input.lastRun ?? existing?.lastRun;
+    const lastRun = input.lastRun === undefined ? existing?.lastRun : input.lastRun;
     const diagnosticJournal = input.diagnosticJournal ?? existing?.diagnosticJournal;
     const forkedFromChatId = existing
       ? existing.forkedFromChatId

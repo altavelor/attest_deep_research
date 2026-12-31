@@ -1062,10 +1062,11 @@ describe("saved chats from the chat view", () => {
     await leaf.detach();
   });
 
-  it("rolls turns back one at a time, restoring the question or reopening the clarification card", async () => {
+  it("rolls turns back one at a time, restoring the first question and returning the saved chat to idle", async () => {
     const createdAt = summary.updatedAt;
     const clarified: SavedChat = {
       ...savedChat,
+      lastRun: { runId: "last-run", startedAt: createdAt, status: "completed" },
       messages: [
         { role: "user", content: "Find sources", createdAt },
         {
@@ -1124,7 +1125,21 @@ describe("saved chats from the chat view", () => {
     expect(messageCount()).toBe(2);
     expect(composer()).toHaveProperty("value", "Compare them");
     expect(view.contentEl.querySelector(".attest-clarification-card textarea")).not.toBeNull();
-    expect(rollback()?.getAttribute("aria-disabled")).toBe("true");
+    expect(rollback()?.getAttribute("aria-disabled")).toBeNull();
+
+    await rollBack();
+    expect(messageCount()).toBe(0);
+    expect(composer()).toHaveProperty("value", "Find sources\n\nCompare them");
+    expect(rollback()).toBeNull();
+    expect(view.displayedSession?.status).toBe("idle");
+    const persisted = await repository.loadChat(clarified.id);
+    expect(persisted).toMatchObject({
+      id: clarified.id,
+      messages: [],
+      lastAnswer: null,
+      chatSettings: clarified.chatSettings,
+    });
+    expect(persisted?.lastRun).toBeUndefined();
     await leaf.detach();
   });
 

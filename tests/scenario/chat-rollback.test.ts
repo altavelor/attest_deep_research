@@ -117,7 +117,7 @@ function indexedPages() {
   return { pages, store, sourceRegistry, keptRegistry, keptId, lastId, seed };
 }
 
-it("previews the live turn without writes and refuses research, first turns and continued children", async () => {
+it("previews the live turn without writes and allows a first turn and refuses research and continued children", async () => {
   const web = indexedPages();
   await web.seed();
   const { manager, repository } = createTestSessionManager({ webPages: web.store });
@@ -141,9 +141,9 @@ it("previews the live turn without writes and refuses research, first turns and 
     refusal: "research-turn",
   });
   manager.update(sessionId, { messages: keptMessages });
-  await expect(manager.previewRollback(sessionId)).resolves.toEqual({
-    ok: false,
-    refusal: "first-turn",
+  await expect(manager.previewRollback(sessionId)).resolves.toMatchObject({
+    ok: true,
+    preview: { question: keptMessages[0].content, counts: { messages: 2 } },
   });
 
   const children = realSubAgentChat(new MemoryFileSystem());
@@ -319,7 +319,9 @@ it("leaves the draft, pages and chat intact on refusal or failed commit and logs
     const commit = repository.commitChatDocument.bind(repository);
     const intact = await files.readText(chatPath);
     if (failure === "refused") {
-      await repository.saveChat(chatInput({ messages: keptMessages }));
+      await repository.saveChat(
+        chatInput({ messages: [{ ...keptMessages[0], researchTurn: true }, keptMessage] }),
+      );
     } else if (failure === "unsaved") {
       manager.update(sessionId, { attachedContextPaths: ["Unsaved.md"] });
     } else if (failure === "unsaved-settings") {
@@ -376,7 +378,7 @@ it("leaves the draft, pages and chat intact on refusal or failed commit and logs
         }),
       };
       const outcomes = {
-        refused: { ok: false, refusal: "first-turn" },
+        refused: { ok: false, refusal: "research-turn" },
         unsaved,
         "unsaved-settings": unsaved,
         commit: { ok: false, error },
