@@ -82,6 +82,7 @@ export class ChatFileStore {
         throw new AggregateError(
           [error, restoreError],
           "The prior chat generation could not be restored.",
+          { cause: restoreError },
         );
       }
       throw error;
