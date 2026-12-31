@@ -228,7 +228,8 @@ export class ResearchService implements ConversationEngine {
     this.subAgentRunnerDeps = {
       toolsetFactory,
       ...(options.searchProvider ? { searchProvider: options.searchProvider } : {}),
-      modelRound: options.modelRound ?? options.modelRoundFactory(options.chatModel),
+      modelRound: unmetered.modelRound ?? unmetered.modelRoundFactory(unmetered.chatModel),
+      scopeModelRound: (provider, id) => this.usage.agentRoundProvider(provider, id),
       model: options.chatModelName,
       temperature: chatOptions.temperature,
       maxTokens: chatOptions.maxTokens,

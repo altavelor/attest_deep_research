@@ -5,7 +5,7 @@ import { attachRunUsage } from "@application/use-cases/research/runDiagnostics";
 import { attentionItems } from "@apps/obsidian/ui/diagnostics/report/attention";
 import { buildRunFlow } from "@apps/obsidian/ui/diagnostics/report/chat/runFlow";
 import { minimalDiagnostics } from "../support/diagnosticReport";
-import type { ChatResponseChunk, ModelRoundResult } from "@core/agent";
+import type { ChatResponseChunk, ModelRoundProvider, ModelRoundResult } from "@core/agent";
 import { collectAsync } from "../support/async";
 
 type StopReason = ModelRoundResult["stopReason"];
@@ -170,7 +170,7 @@ describe("token usage meter", () => {
     const snapshots: RunMetrics[] = [];
     meter.observe((metrics) => snapshots.push(metrics));
     const onDelta = vi.fn();
-    const round = meter.roundProvider({
+    const provider: ModelRoundProvider = {
       listModels: async () => [],
       async runRound(request) {
         request.onDelta?.({ type: "reasoningSummary", text: "thinking" });
@@ -179,7 +179,9 @@ describe("token usage meter", () => {
         request.onDelta?.({ type: "reasoningSummary", text: "terminal summary", terminal: true });
         return { items: [], stopReason: "complete", usage: { ...USAGE, outputTokens: 500 } };
       },
-    });
+    };
+    const first = meter.agentRoundProvider(provider, "alpha");
+    const second = meter.agentRoundProvider(provider);
     const text = "stream";
     const chat = meter.chatModel(
       chatModelOf([
@@ -191,7 +193,8 @@ describe("token usage meter", () => {
 
     const request = { model: "m", messages: [] };
     await Promise.all([
-      round.runRound({ ...request, onDelta }),
+      first.runRound({ ...request, onDelta }),
+      second.runRound(request),
       collectAsync(chat.streamChat(request)),
     ]);
 
@@ -199,13 +202,15 @@ describe("token usage meter", () => {
     expect(
       snapshots.some((sample) => sample.outputTokens === 0 && sample.streamedOutputChars === 8),
     ).toBe(true);
+    await meter.agentRoundProvider(provider, "alpha").runRound(request);
     expect(meter.metrics()).toMatchObject({
-      outputTokens: 501,
-      streamedOutputChars: 26,
-      requests: 2,
+      outputTokens: 1501,
+      streamedOutputChars: 54,
+      streamedOutputCharsBySession: { main: 12, "agent:alpha": 28, "branch:1": 14 },
+      requests: 4,
     });
     meter.reset();
-    expect(meter.metrics().streamedOutputChars ?? 0).toBe(0);
+    expect(meter.metrics().streamedOutputCharsBySession).toBeUndefined();
   });
 
   it("bounds cumulative run metrics when valid reports exceed the safe integer range", () => {

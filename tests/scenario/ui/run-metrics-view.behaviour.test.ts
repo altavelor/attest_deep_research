@@ -308,6 +308,33 @@ describe("run metrics view", () => {
     expect(Math.max(...steps)).toBeLessThan(steady * 0.4);
   });
 
+  it("averages unequal parallel session rates and drops a session after it stops streaming", async () => {
+    vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+    const { session, controller, valueOf } = harness();
+    session.status = "running";
+    controller.refresh();
+
+    for (let step = 1; step <= 60; step++) {
+      await advanceTime(100);
+      const first = 40 * step;
+      const second = 16 * Math.min(step, 30);
+      session.runMetrics = {
+        inputTokens: 0,
+        outputTokens: 1200,
+        cachedInputTokens: 0,
+        requests: 2,
+        streamedOutputChars: first + second,
+        streamedOutputCharsBySession: { 1: first, 2: second },
+      };
+      controller.refresh();
+      if (step === 30) expect(Number.parseInt(valueOf("speed"), 10)).toBeCloseTo(70, -1);
+    }
+
+    expect(Math.abs(Number.parseInt(valueOf("speed"), 10) - 100)).toBeLessThanOrEqual(6);
+    expect(valueOf("out")).toBe("1,200");
+    controller.dispose();
+  });
+
   it("returns to zero while idle even when parallel requests report large final totals", async () => {
     const { session, controller, valueOf } = harness();
     session.status = "running";

@@ -48,6 +48,7 @@ export interface SubAgentRunnerDeps {
   searchProvider?: SearchProvider;
 
   modelRound: ModelRoundProvider;
+  scopeModelRound?: (provider: ModelRoundProvider, sessionId?: string) => ModelRoundProvider;
   model: string;
   temperature?: number;
   maxTokens?: number;
@@ -160,9 +161,11 @@ export class SubAgentRunner implements SubAgentPort {
       }),
     });
 
+    const modelRound =
+      this.deps.scopeModelRound?.(this.deps.modelRound, input.sessionId) ?? this.deps.modelRound;
     let draftSnapshot: ResearchEvidenceSnapshot | undefined;
     const result = await new ThinkingResearchRunner({
-      modelRound: this.deps.modelRound,
+      modelRound,
       model: this.deps.model,
       messages,
       tools: created.tools,
@@ -228,6 +231,7 @@ export class SubAgentRunner implements SubAgentPort {
         input,
         snapshot,
         created.tools.pageToolSet(),
+        modelRound,
         log,
       );
     }
@@ -286,6 +290,7 @@ export class SubAgentRunner implements SubAgentPort {
     input: SubAgentRunInput,
     snapshot: ResearchEvidenceSnapshot,
     pageToolSet: PageToolSet | undefined,
+    modelRound: ModelRoundProvider,
     log: (event: SubAgentLogEvent) => void,
   ): Promise<string> {
     const logStart = (excerpts: string[]): string[] => {
@@ -305,7 +310,7 @@ export class SubAgentRunner implements SubAgentPort {
     const answer = await synthesizeBoundedAnswer((evidenceChars) => {
       const excerpts = logStart(forcedAnswerExcerpts(snapshot, evidenceChars, pageToolSet));
       return {
-        modelRound: this.deps.modelRound,
+        modelRound,
         model: this.deps.model,
         messages: [
           {
