@@ -8,7 +8,7 @@ import { FakeChatModel } from "../support/researchFakes";
 
 describe("AnswerSynthesisService prompt capture", () => {
   const request = { question: "Why?", evidence: [], citations: [], evidenceLimit: 8 };
-  const synthesize = (contextDiagnostics?: ContextDiagnostics) => {
+  const synthesize = (contextDiagnostics?: ContextDiagnostics, systemPromptAdditions?: string) => {
     const chatModel = new FakeChatModel();
     const service = new AnswerSynthesisService({
       runToolLoop,
@@ -16,6 +16,7 @@ describe("AnswerSynthesisService prompt capture", () => {
       chatModelName: "qwen",
       chatOptions: {},
       now: fixedNow,
+      systemPromptAdditions,
     });
     return collectAsync(
       service.synthesize({
@@ -26,6 +27,21 @@ describe("AnswerSynthesisService prompt capture", () => {
       }),
     ).then((events) => ({ events, chatModel }));
   };
+
+  it("adds user instructions to the Instant system message and its recorded sections", async () => {
+    const diagnostics = minimalDiagnostics();
+    const additions = "Use metric units.\nList open questions.";
+    const { chatModel } = await synthesize(diagnostics, additions);
+    const system = chatModel.requests[0]!.messages[0]!;
+    expect(system.role).toBe("system");
+    expect(system.content).toContain("## Citation policy");
+    expect(system.content).toContain(`\n\n${additions}\n\n`);
+    const section = diagnostics.prompt?.system?.sections?.find(
+      ({ id }) => id === "system-prompt-additions",
+    );
+    expect(section).toBeDefined();
+    expect(system.content.slice(section!.start, section!.start + additions.length)).toBe(additions);
+  });
 
   it("stores the prompt in the diagnostics it is given, with the partial-results notice, and nothing without them", async () => {
     const diagnostics = minimalDiagnostics();

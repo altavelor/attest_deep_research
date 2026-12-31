@@ -229,8 +229,6 @@ export const chat: EnChatMessages = {
   "chat.rollback.confirm": "Deshacer",
   "chat.notice.rolledBack": "Último turno deshecho",
   "chat.notice.rollbackFailed": "No se pudo deshacer el turno: {reason}",
-  "chat.rollback.refusal.first-turn":
-    "Este es el primer turno del chat; no hay nada a lo que volver.",
   "chat.rollback.refusal.research-turn":
     "No se puede deshacer un turno de Deep Research. Bifurque el chat en su lugar.",
   "chat.rollback.refusal.compacted-turn":

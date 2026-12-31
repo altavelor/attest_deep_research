@@ -226,7 +226,6 @@ export const chat: EnChatMessages = {
   "chat.rollback.confirm": "Откатить",
   "chat.notice.rolledBack": "Последний ход откачен",
   "chat.notice.rollbackFailed": "Не удалось откатить ход: {reason}",
-  "chat.rollback.refusal.first-turn": "Это первый ход чата, откатываться некуда.",
   "chat.rollback.refusal.research-turn":
     "Ход Deep Research нельзя откатить. Вместо этого ответвите чат.",
   "chat.rollback.refusal.compacted-turn": "Этот ход вошёл в сводку истории, и его нельзя откатить.",

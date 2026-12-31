@@ -27,6 +27,16 @@ import { AttestSettings, ChatModelProfile } from "@adapters/settings";
 import { normalizeSettingsState } from "@adapters/settings/state/normalization";
 
 describe("Attest settings", () => {
+  it("defaults missing or malformed system prompt additions without resetting other settings", () => {
+    const saved = currentSettings({ debugMode: true });
+    const { systemPromptAdditions: _additions, ...legacy } = saved;
+    expect(readSettings(legacy)).toMatchObject({ debugMode: true, systemPromptAdditions: "" });
+    expect(readSettings({ ...legacy, systemPromptAdditions: false })).toMatchObject({
+      debugMode: true,
+      systemPromptAdditions: "",
+    });
+  });
+
   it("reads the web index settings field by field, clamped and stepped", () => {
     const stored = (webIndex: unknown) =>
       readSettings({ ...currentSettings(), webIndex: webIndex as AttestSettings["webIndex"] })

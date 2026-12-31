@@ -128,6 +128,22 @@ async function drain(
   return { events, outcome: next.value };
 }
 
+it("adds user instructions to the Thinking system message", async () => {
+  const modelRound = scriptedRounds(() => ({
+    items: [{ type: "text", text: "Answer." }],
+    stopReason: "complete",
+  }));
+  const additions = "Use metric units.\nList open questions.";
+  await drain(
+    strategy(modelRound, undefined, { systemPromptAdditions: additions }).execute(context()),
+  );
+
+  const system = modelRound.requests[0]!.messages[0]!;
+  expect(system.role).toBe("system");
+  expect(system.content).toContain("You are Attest");
+  expect(system.content).toContain(`\n\n${additions}`);
+});
+
 describe("ThinkingResearchStrategy chat web pages", () => {
   it.each([
     { thinkingLevel: "balanced" as const, pageToolSet: "basic", walks: false },

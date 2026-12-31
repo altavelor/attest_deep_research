@@ -66,6 +66,7 @@ export interface AnswerSynthesisServiceOptions {
     "protocol" | "capabilitySource" | "summaryAvailable" | "observedFormats"
   >;
   chatModelName: string;
+  systemPromptAdditions?: string;
   chatOptions: Pick<ChatRequest, "temperature" | "maxTokens">;
   contextLimitTokens?: number;
   now: () => Date;
@@ -105,6 +106,7 @@ export interface AnswerSynthesisInput {
 export class AnswerSynthesisService {
   private readonly chatModel: ChatModelProvider;
   private readonly chatModelName: string;
+  private readonly systemPromptAdditions?: string;
   private readonly chatOptions: Pick<ChatRequest, "temperature" | "maxTokens">;
   private readonly contextLimitTokens?: number;
   private readonly now: () => Date;
@@ -119,6 +121,7 @@ export class AnswerSynthesisService {
   constructor(options: AnswerSynthesisServiceOptions) {
     this.chatModel = options.chatModel;
     this.chatModelName = options.chatModelName;
+    this.systemPromptAdditions = options.systemPromptAdditions;
     this.chatOptions = options.chatOptions;
     this.contextLimitTokens = options.contextLimitTokens;
     this.now = options.now;
@@ -140,6 +143,7 @@ export class AnswerSynthesisService {
     const toolLoopEnabled = noteTools !== undefined || input.mcp !== undefined;
     const loopTools = instantTools(noteTools, input.mcp);
     const systemPromptOptions = {
+      systemPromptAdditions: this.systemPromptAdditions,
       indexDescription: input.indexDescription?.text,
       ...(noteTools
         ? { noteToolNames: noteTools.definitions().map((def) => def.function.name) }
@@ -464,6 +468,7 @@ export class AnswerSynthesisService {
       retrievalDiagnostics: input.retrievalDiagnostics,
       reservedOutputTokens: this.chatOptions.maxTokens,
       systemPromptOptions: {
+        systemPromptAdditions: this.systemPromptAdditions,
         indexDescription: input.indexDescription?.text,
       },
     });
