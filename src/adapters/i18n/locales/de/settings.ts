@@ -17,6 +17,12 @@ export const settings: EnSettingsMessages = {
   "settings.tab.setup.rerunAction": "Einrichtung erneut ausführen",
   "settings.tab.setup.action": "Einrichtung starten",
 
+  "settings.advanced.systemPromptAdditions.name": "Ergänzung zum Systemprompt",
+  "settings.advanced.systemPromptAdditions.desc":
+    "Zusätzliche Anweisungen für den Standard-Systemprompt in Instant- und Thinking-Chats. Ein leeres Feld verwendet nur den Standardprompt.",
+  "settings.advanced.systemPromptAdditions.saveError":
+    "Die Ergänzung zum Systemprompt konnte nicht gespeichert werden.",
+
   "settings.advanced.debugMode.name": "Debug-Modus",
   "settings.advanced.debugMode.desc":
     "Details zu Anfragen und Antworten des Plugins protokollieren. API-Schlüssel werden unkenntlich gemacht.",

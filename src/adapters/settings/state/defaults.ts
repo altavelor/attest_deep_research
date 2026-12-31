@@ -87,6 +87,7 @@ export const DEFAULT_SETTINGS: AttestSettings = {
   scriptCalculations: true,
   downloadFolder: DEFAULT_DOWNLOAD_FOLDER,
   researchExportFolder: DEFAULT_RESEARCH_EXPORT_FOLDER,
+  systemPromptAdditions: "",
   debugMode: false,
   onboardingCompleted: false,
   onboardingProfileIds: { ...EMPTY_ONBOARDING_PROFILE_IDS },

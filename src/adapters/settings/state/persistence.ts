@@ -135,6 +135,7 @@ function dropUnknownSettings(settings: AttestSettings): AttestSettings {
     scriptCalculations: settings.scriptCalculations,
     downloadFolder: settings.downloadFolder,
     researchExportFolder: settings.researchExportFolder,
+    systemPromptAdditions: settings.systemPromptAdditions,
     debugMode: settings.debugMode,
     onboardingCompleted: settings.onboardingCompleted === true,
     onboardingProfileIds: readOnboardingProfileIds(settings),
