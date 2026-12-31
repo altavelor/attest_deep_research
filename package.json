@@ -39,7 +39,7 @@
     "@vitest/coverage-v8": "^4.1.12",
     "dependency-cruiser": "^18.9.1",
     "esbuild": "^0.28.2",
-    "eslint": "^9.39.5",
+    "eslint": "^10.17.0",
     "eslint-plugin-obsidianmd": "^0.6.0",
     "happy-dom": "^21.0.4",
     "obsidian": "^1.16.0",

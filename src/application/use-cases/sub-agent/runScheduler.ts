@@ -202,8 +202,8 @@ export class SubAgentRunScheduler implements SubAgentImportCommitter {
       () => undefined,
       observation.observer(slot.sessionId, slot.runId, () => this.isAdmissible(slot)),
     );
-    let result: SubAgentExecutionResult | null = null;
-    let durationMs = 0;
+    let result: SubAgentExecutionResult | null;
+    let durationMs: number;
     observation.begin(slot.runId);
     try {
       result = await this.parts.context.execution.run(request);

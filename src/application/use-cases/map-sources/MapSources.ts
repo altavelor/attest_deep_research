@@ -275,7 +275,7 @@ export class MapSources {
     input: NormalizedMapSourcesInput,
   ): Promise<{ sourcePaths: string[]; kind: "explicit" | "relevance" }> {
     if (input.sourcePaths.length > 0) return { sourcePaths: input.sourcePaths, kind: "explicit" };
-    let chunks: RetrievedChunk[] = [];
+    let chunks: RetrievedChunk[];
     try {
       const scope = this.deps.indexPaths ?? [];
       const retrieval = await this.deps.retriever.search(input.question, {

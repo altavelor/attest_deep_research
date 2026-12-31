@@ -165,7 +165,7 @@ export class ModalResizeController {
   }
 
   private restore(): ModalSize {
-    let raw: unknown = null;
+    let raw: unknown;
     try {
       raw = this.store.loadLocalStorage(this.storageKey);
     } catch {
