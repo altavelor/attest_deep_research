@@ -450,7 +450,7 @@ export class ChatSessionManager {
     if (this.rewriting.has(sessionId) && !this.cleaningRollback.has(sessionId)) return;
     const runtime = this.sessions.get(sessionId);
     const state = runtime?.state;
-    if (!runtime || !state || state.messages.length === 0) return;
+    if (!runtime || !state || (state.chatId === null && state.messages.length === 0)) return;
     if (isNonTerminalChatSessionStatus(state.status) || this.starting.has(sessionId)) return;
     if (state.chatId !== null && this.deleting.has(state.chatId)) return;
     await runtime.persist(this.saveInput(state));

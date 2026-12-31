@@ -109,6 +109,7 @@ export interface ThinkingToolContext {
 }
 
 export interface BuildThinkingResearchMessagesOptions {
+  systemPromptAdditions?: string;
   question: string;
   chatHistory?: ResearchChatHistoryMessage[];
   requiredTools: readonly string[];
@@ -153,9 +154,16 @@ export function buildThinkingPromptSections(
   const mcpSources = toolContext.mcpSources ?? [];
   const mcpEvidence = toolContext.mcpEvidence === true ? mcpEvidenceTools(mcpSources) : [];
 
+  const additions = options.systemPromptAdditions?.trim();
   return [
     ...policySections(options, capabilities, mcpEvidence),
     ...workflowSections(capabilities, intent, mcpSources, mcpEvidence.length > 0),
+    optionalSection(
+      "system-prompt-additions",
+      "workflow",
+      Boolean(additions),
+      () => additions ?? "",
+    ),
     ...untrustedSections(options, capabilities),
   ];
 }

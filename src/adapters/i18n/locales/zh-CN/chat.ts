@@ -216,7 +216,6 @@ export const chat: EnChatMessages = {
   "chat.rollback.confirm": "回退",
   "chat.notice.rolledBack": "已回退上一轮",
   "chat.notice.rollbackFailed": "无法回退本轮：{reason}",
-  "chat.rollback.refusal.first-turn": "这是聊天的第一轮，没有可回退到的内容。",
   "chat.rollback.refusal.research-turn": "无法回退 Deep Research 轮次。请改为分叉此聊天。",
   "chat.rollback.refusal.compacted-turn": "本轮已并入历史摘要，无法回退。",
   "chat.rollback.refusal.sub-agent-continued":

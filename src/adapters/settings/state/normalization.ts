@@ -30,6 +30,8 @@ export function normalizeSettingsState(settings: AttestSettings): void {
       ? normalizeVaultFolder(settings.downloadFolder)
       : DEFAULT_DOWNLOAD_FOLDER;
   settings.researchExportFolder = researchExportFolder(settings.researchExportFolder);
+  settings.systemPromptAdditions =
+    typeof settings.systemPromptAdditions === "string" ? settings.systemPromptAdditions : "";
   settings.expandSearchQuery =
     typeof settings.expandSearchQuery === "boolean" ? settings.expandSearchQuery : true;
   settings.scriptCalculations =

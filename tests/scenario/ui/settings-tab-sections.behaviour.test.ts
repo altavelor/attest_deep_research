@@ -6,6 +6,7 @@ import type { SettingGroup } from "obsidian";
 
 import {
   DEFAULT_SETTINGS,
+  readSettings,
   cloneIndexProfile,
   DEFAULT_INDEX_PROFILE,
   fetchAvailableModels,
@@ -138,6 +139,59 @@ describe("settings tab sections", () => {
 
     expect(toggle).toBeDefined();
     expect(refreshed).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves multiline system prompt additions in Advanced and lets users clear them", async () => {
+    const tab = createTab();
+    const plugin = (tab as unknown as { plugin: AttestPlugin }).plugin;
+    const advanced = tab.containerEl.querySelector<HTMLButtonElement>(
+      'button[aria-controls^="attest-group-advanced-"]',
+    )!;
+    const content = tab.containerEl.querySelector(`#${advanced.getAttribute("aria-controls")}`)!;
+    expect(content.hasAttribute("hidden")).toBe(true);
+    advanced.click();
+    const input = content.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="System prompt additions"]',
+    )!;
+    expect(input.value).toBe("");
+
+    const additions = "Use metric units.\nList open questions.";
+    input.value = additions;
+    input.dispatchEvent(new Event("change"));
+    await eventually(async () =>
+      expect(readSettings(await plugin.loadData()).systemPromptAdditions).toBe(additions),
+    );
+    tab.display();
+    const restored = tab.containerEl.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="System prompt additions"]',
+    )!;
+    expect(restored.value).toBe(additions);
+
+    restored.value = "";
+    restored.dispatchEvent(new Event("change"));
+    await eventually(async () =>
+      expect(readSettings(await plugin.loadData()).systemPromptAdditions).toBe(""),
+    );
+  });
+
+  it("reports a failed system prompt save and keeps the previous setting", async () => {
+    const tab = createTab();
+    const plugin = (tab as unknown as { plugin: AttestPlugin }).plugin;
+    vi.spyOn(plugin, "saveSettings").mockRejectedValueOnce(new Error("Disk unavailable"));
+    const input = tab.containerEl.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="System prompt additions"]',
+    )!;
+    input.value = "Use metric units.";
+    input.dispatchEvent(new Event("change"));
+
+    const row = input.closest(".setting-item")!;
+    await eventually(() =>
+      expect(row.querySelector('[role="status"]')?.textContent).toBe(
+        "Could not save the system prompt additions.",
+      ),
+    );
+    expect(plugin.settings.systemPromptAdditions).toBe("");
+    expect(input.value).toBe("Use metric units.");
   });
 
   it("scrolls to the MCP section once per request and ignores a request with no settings window", () => {

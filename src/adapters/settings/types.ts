@@ -147,6 +147,7 @@ export interface AttestSettings {
   scriptCalculations: boolean;
   downloadFolder: string;
   researchExportFolder: string;
+  systemPromptAdditions: string;
   debugMode: boolean;
   onboardingCompleted: boolean;
   onboardingProfileIds: OnboardingProfileIds;

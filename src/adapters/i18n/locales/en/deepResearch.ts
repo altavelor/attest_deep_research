@@ -263,8 +263,7 @@ export const deepResearch = {
   "chat.deepResearch.progress.expand": "Show details of {title}",
   "chat.deepResearch.progress.task": "Task",
   "chat.deepResearch.progress.details": "Open agent details",
-  "chat.deepResearch.progress.budget":
-    "Rounds {rounds} of {maxRounds} · attempts {attempts} of {maxAttempts} · {minutes} min",
+  "chat.deepResearch.progress.budget": "Attempts {attempts} of {maxAttempts} · {minutes} min",
   "chat.deepResearch.paused":
     "Paused. Continue from the last completed step or cancel the research.",
   "chat.deepResearch.unwritten": "The report was not written: {reason}",

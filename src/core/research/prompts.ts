@@ -38,6 +38,7 @@ const INSTANT_BLOCK_POLICY = [
 ].join("\n");
 
 export interface ResearchSystemPromptOptions {
+  systemPromptAdditions?: string;
   indexDescription?: string;
 
   noteToolNames?: readonly string[];
@@ -122,6 +123,9 @@ export function buildResearchSystemPromptParts(
       ].join("\n"),
     });
   }
+
+  const additions = options.systemPromptAdditions?.trim();
+  if (additions) parts.push({ id: "system-prompt-additions", text: additions });
 
   return parts;
 }

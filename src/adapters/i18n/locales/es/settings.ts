@@ -16,6 +16,13 @@ export const settings: EnSettingsMessages = {
   "settings.tab.setup.rerunAction": "Volver a configurar",
   "settings.tab.setup.action": "Iniciar configuración",
 
+  "settings.advanced.systemPromptAdditions.name":
+    "Instrucciones adicionales del prompt del sistema",
+  "settings.advanced.systemPromptAdditions.desc":
+    "Estas instrucciones se envían junto con el prompt del sistema estándar en los chats Instant y Thinking. Deja el campo vacío para usar solo el prompt estándar.",
+  "settings.advanced.systemPromptAdditions.saveError":
+    "No se pudieron guardar las instrucciones adicionales.",
+
   "settings.advanced.debugMode.name": "Modo de depuración",
   "settings.advanced.debugMode.desc":
     "Registrar los detalles de las peticiones y respuestas del plugin. Las claves de API se ocultan.",

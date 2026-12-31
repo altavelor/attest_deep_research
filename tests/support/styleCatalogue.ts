@@ -359,6 +359,8 @@ function renderSettingsSurfaces(host: HTMLElement): void {
   new GeneralSettingsSection({
     t,
     deleteAllChats: () => {},
+    getSystemPromptAdditions: () => "",
+    setSystemPromptAdditions: () => {},
     isDebugMode: () => true,
     setDebugMode: () => {},
     getResearchExportFolder: () => "Attest/Research",
@@ -593,9 +595,8 @@ function renderStatusLineSurfaces(host: HTMLElement): RunMetricsView {
   metrics.update({
     running: false,
     metrics: { inputTokens: 100, outputTokens: 20, cachedInputTokens: 50, requests: 1 },
-    round: { round: 29, limit: 30, lastInputTokens: 10, lastOutputTokens: 5 },
+    steps: { round: 29, limit: 30 },
     finalUsage: undefined,
-    metricsRevision: 1,
   });
   return metrics;
 }

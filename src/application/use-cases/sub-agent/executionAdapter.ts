@@ -60,6 +60,7 @@ export class SubAgentExecutionAdapter implements SubAgentExecutionPort {
     const tools = new Map<string, SubAgentWorkflowItem>();
     const toolContext = this.deps.toolContext?.(request);
     const output = await this.deps.createRunner(observed).run({
+      sessionId: request.sessionId,
       task: taskWithContext(request),
       question: request.task,
       ...(toolContext ? { toolContext } : {}),
