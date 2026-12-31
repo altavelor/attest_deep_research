@@ -16,6 +16,12 @@ export const settings: EnSettingsMessages = {
   "settings.tab.setup.rerunAction": "Пройти настройку заново",
   "settings.tab.setup.action": "Запустить настройку",
 
+  "settings.advanced.systemPromptAdditions.name": "Дополнение к системному промпту",
+  "settings.advanced.systemPromptAdditions.desc":
+    "В режимах Instant и Thinking эти инструкции отправляются вместе со стандартным системным промптом. Оставьте поле пустым, чтобы использовать только стандартный промпт.",
+  "settings.advanced.systemPromptAdditions.saveError":
+    "Не удалось сохранить дополнение к системному промпту.",
+
   "settings.advanced.debugMode.name": "Режим отладки",
   "settings.advanced.debugMode.desc":
     "Записывать в журнал детали запросов и ответов плагина. Ключи API скрываются.",

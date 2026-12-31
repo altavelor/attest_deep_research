@@ -45,6 +45,7 @@ import type { UserImage } from "./attachedImages";
 export interface ResearchStrategyDeps {
   chatModel: ChatModelProvider;
   chatModelName: string;
+  systemPromptAdditions?: string;
   chatOptions: Pick<ChatRequest, "temperature" | "maxTokens">;
   apiFormat?: ApiFormat;
   modelRound?: ModelRoundProvider;

@@ -217,6 +217,7 @@ export function createResearchService(
       summaryAvailable: chatProfile.reasoningCapabilities?.summary === true,
     },
     chatModelName: chatProfile.modelName,
+    systemPromptAdditions: settings.systemPromptAdditions,
     chatOptions: {
       temperature: chatProfile.temperature,
       maxTokens: chatProfile.maxTokens,

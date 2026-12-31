@@ -15,6 +15,12 @@ export const settings = {
   "settings.tab.setup.rerunAction": "Run setup again",
   "settings.tab.setup.action": "Run setup",
 
+  "settings.advanced.systemPromptAdditions.name": "System prompt additions",
+  "settings.advanced.systemPromptAdditions.desc":
+    "Extra instructions sent with the standard system prompt in Instant and Thinking chats. Leave blank to use the standard prompt alone.",
+  "settings.advanced.systemPromptAdditions.saveError":
+    "Could not save the system prompt additions.",
+
   "settings.advanced.debugMode.name": "Debug mode",
   "settings.advanced.debugMode.desc":
     "Log plugin request and response details. API keys are redacted.",

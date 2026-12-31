@@ -14,6 +14,11 @@ export const settings: EnSettingsMessages = {
   "settings.tab.setup.rerunAction": "重新运行设置",
   "settings.tab.setup.action": "运行设置",
 
+  "settings.advanced.systemPromptAdditions.name": "系统提示词补充",
+  "settings.advanced.systemPromptAdditions.desc":
+    "在 Instant 和 Thinking 对话中，这些指令会随标准系统提示词一起发送。留空时仅使用标准提示词。",
+  "settings.advanced.systemPromptAdditions.saveError": "无法保存系统提示词补充。",
+
   "settings.advanced.debugMode.name": "调试模式",
   "settings.advanced.debugMode.desc": "记录插件请求与响应详情。API 密钥会被隐去。",
   "settings.advanced.deleteChats.name": "删除所有聊天",
