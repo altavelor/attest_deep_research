@@ -1,5 +1,5 @@
 import { linkChatWebPageRead } from "@adapters/chat-web";
-import { validatePublicWebUrl, webEvidenceId } from "@application/sources";
+import { citedChatWebEvidenceIds, validatePublicWebUrl, webEvidenceId } from "@application/sources";
 import {
   CHAT_PAGE_READ_CONCURRENCY,
   ChatPageReader,
@@ -13,7 +13,12 @@ import {
   createWebSearchSources,
   DuckDuckGoSearchProvider,
 } from "@adapters/web";
-import type { ChatWebPages, SearchProvider, WebSearchSource } from "@application/ports";
+import type {
+  ChatWebPages,
+  SearchProvider,
+  WebPageReader,
+  WebSearchSource,
+} from "@application/ports";
 import {
   FetchFallbackChain,
   refreshChatWebPage,
@@ -50,6 +55,30 @@ export interface WebSearchFactoryOptions {
   isMobile?: boolean;
 }
 
+export function createWebPageReader(
+  options: Pick<WebSearchFactoryOptions, "settings" | "logger" | "isMobile">,
+): WebPageReader {
+  const runtime = { fetch: obsidianRequestFetch, logger: options.logger };
+  const chain = createPageFetchChain(
+    createPageFetchPrimary(runtime, options.isMobile),
+    options.settings,
+    runtime,
+  );
+  return { fetchPage: chain.fetchPage.bind(chain), fetchMetadata: chain.fetchMetadata.bind(chain) };
+}
+
+function createPageFetchPrimary(
+  runtime: { fetch: typeof obsidianRequestFetch; logger: PluginDebugLogger },
+  isMobile?: boolean,
+): DuckDuckGoSearchProvider {
+  return new DuckDuckGoSearchProvider({
+    ...runtime,
+    fetchSupportsManualRedirects: false,
+    pdfParser: new PdfJsTextParser(),
+    pdfReads: isMobile ? mobilePdfReads : desktopPdfReads,
+  });
+}
+
 /** Creates the research web-search planner and its page-fetch fallback chain. */
 export function createWebSearchProvider(
   options: WebSearchFactoryOptions,
@@ -61,12 +90,7 @@ export function createWebSearchProvider(
   const duckDuckGoProfile = options.settings.webSources.find(
     (profile) => profile.sourceId === DUCKDUCKGO_DESCRIPTOR.id,
   );
-  const duckDuckGo = new DuckDuckGoSearchProvider({
-    ...runtime,
-    fetchSupportsManualRedirects: false,
-    pdfParser: new PdfJsTextParser(),
-    pdfReads: options.isMobile ? mobilePdfReads : desktopPdfReads,
-  });
+  const duckDuckGo = createPageFetchPrimary(runtime, options.isMobile);
   const hubSources = createWebSearchSources(options.settings.webSources, runtime);
   const pool: WebSearchSource[] = [
     ...(isWebSourceActive(duckDuckGoProfile)
@@ -93,23 +117,6 @@ export function createWebSearchProvider(
       options.logger.logError(error, { url: `source:${sourceId}` }),
   });
   return planner;
-}
-
-/** Resolves the stored page IDs for web citations, including citations used only by artifacts. */
-export function citedChatWebEvidenceIds(registry: ConversationSourceRegistry): string[] {
-  const ids = new Set<string>();
-  for (const source of registry.sources) {
-    if (source.identity.kind !== "web") continue;
-    for (const revision of source.revisions) {
-      if (!revision.usages.length) continue;
-      for (const { source: chunkSource } of revision.chunks) {
-        if (chunkSource.kind !== "web") continue;
-        const safe = validatePublicWebUrl(chunkSource.url);
-        if (safe.ok) ids.add(webEvidenceId(safe.url));
-      }
-    }
-  }
-  return [...ids];
 }
 
 /**

@@ -21,7 +21,7 @@ import {
 } from "@core/diagnostics";
 import { EvidencePlanner } from "@core/research";
 import { ResearchExecutionPolicy, ResearchModeRetrievalParameters } from "@core/research";
-import { SearchProvider } from "@application/ports/web";
+import { SearchProvider, type WebPageReader } from "@application/ports/web";
 import { VaultWriter } from "@application/ports/vault";
 import {
   ResearchRequest,
@@ -45,6 +45,7 @@ import type { UserImage } from "./attachedImages";
 export interface ResearchStrategyDeps {
   chatModel: ChatModelProvider;
   chatModelName: string;
+  systemPromptAdditions?: string;
   chatOptions: Pick<ChatRequest, "temperature" | "maxTokens">;
   apiFormat?: ApiFormat;
   modelRound?: ModelRoundProvider;
@@ -63,6 +64,7 @@ export interface ResearchStrategyDeps {
   retriever?: ResearchRetriever;
   urlStatusChecker?: UrlStatusChecker;
   searchProvider?: SearchProvider;
+  webPageReader?: WebPageReader;
   webPages?: ChatWebPages;
 
   imageSearch?: ImageSearchRegistry;
@@ -86,6 +88,7 @@ export interface ResearchStrategyDeps {
   toolsetFactory: ResearchToolsetFactory;
 
   toolsEnabled: boolean;
+  modelToolsEnabled: boolean;
   toolCapabilities: ToolCallingCapabilities;
   toolCapabilityProvenance?: Record<string, string>;
   toolCapabilityProbeAudit?: ToolCapabilityProbeAudit;

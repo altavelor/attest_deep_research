@@ -94,11 +94,15 @@ function createHarness() {
     getDefaultIndexProfileId: () => "index",
     getDefaultSearchMode: () => "indexOnly",
     getDefaultResearchMode: () => "instant",
+    getMcpServers: () => [],
+    checkMcpServer: async () => {},
+    openMcpSettings: () => {},
     getIndexProfiles: () => [{ id: "index", name: "Index", isIndexed: true }],
     getChatSourcesStatus: () => ({
       web: { kind: "off" },
       vault: { searched: true, indexName: "Index" },
     }),
+    hasUsableIndex: () => true,
     getIndexSearchEmbedderWarning: () => undefined,
     openIndexSettings: () => {},
     openSetup: () => {},
@@ -245,7 +249,7 @@ describe("background chat sessions", () => {
     const render = vi.spyOn(MarkdownRenderer, "render");
     const harness = createHarness();
     const { leaf, view } = await openLeaf(harness.app);
-    const text = "word ".repeat(80).trim();
+    const text = "word ".repeat(36).trim();
     const framesIn = async (ms: number) => {
       const before = render.mock.calls.length;
       await advanceTime(ms);

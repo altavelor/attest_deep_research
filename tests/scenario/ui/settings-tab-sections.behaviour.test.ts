@@ -6,12 +6,19 @@ import type { SettingGroup } from "obsidian";
 
 import {
   DEFAULT_SETTINGS,
+  readSettings,
   cloneIndexProfile,
   DEFAULT_INDEX_PROFILE,
   fetchAvailableModels,
   startChatProfileProbes,
 } from "@adapters/settings";
 import type { ChatModelProfile, AttestSettings, ServerProfile } from "@adapters/settings";
+import {
+  McpError,
+  readMcpCatalogSnapshot,
+  readMcpServerProfiles,
+  type McpCatalogSnapshot,
+} from "@core/mcp";
 import { AttestSettingTab } from "@apps/obsidian/ui/SettingsTab";
 import AttestPluginClass from "@apps/obsidian/main";
 import type AttestPlugin from "@apps/obsidian/main";
@@ -23,6 +30,7 @@ import {
   useDomFakeTimers,
 } from "../../support/domHarness";
 import { eventually, settle } from "../../support/async";
+import { mcpProfileWithTools } from "../../support/mcpProfiles";
 import { takeNotices } from "../../support/obsidian";
 import { deferred } from "../../support/subAgentSessions";
 
@@ -34,6 +42,14 @@ vi.mock("@adapters/settings", async (importOriginal) => {
     startChatProfileProbes: vi.fn(),
   };
 });
+
+function clickMcpRowAction(container: HTMLElement, label: string): void {
+  container.querySelector<HTMLElement>('[data-attest-row^="mcp:"] [aria-haspopup="menu"]')!.click();
+  const menu = Array.from(document.body.querySelectorAll<HTMLElement>(".menu")).at(-1)!;
+  Array.from(menu.querySelectorAll<HTMLElement>(".menu-item"))
+    .find((item) => item.textContent === label)!
+    .click();
+}
 
 function serverProfile(): ServerProfile {
   return {
@@ -125,6 +141,315 @@ describe("settings tab sections", () => {
     expect(refreshed).toHaveBeenCalledTimes(1);
   });
 
+  it("saves multiline system prompt additions in Advanced and lets users clear them", async () => {
+    const tab = createTab();
+    const plugin = (tab as unknown as { plugin: AttestPlugin }).plugin;
+    const advanced = tab.containerEl.querySelector<HTMLButtonElement>(
+      'button[aria-controls^="attest-group-advanced-"]',
+    )!;
+    const content = tab.containerEl.querySelector(`#${advanced.getAttribute("aria-controls")}`)!;
+    expect(content.hasAttribute("hidden")).toBe(true);
+    advanced.click();
+    const input = content.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="System prompt additions"]',
+    )!;
+    expect(input.value).toBe("");
+
+    const additions = "Use metric units.\nList open questions.";
+    input.value = additions;
+    input.dispatchEvent(new Event("change"));
+    await eventually(async () =>
+      expect(readSettings(await plugin.loadData()).systemPromptAdditions).toBe(additions),
+    );
+    tab.display();
+    const restored = tab.containerEl.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="System prompt additions"]',
+    )!;
+    expect(restored.value).toBe(additions);
+
+    restored.value = "";
+    restored.dispatchEvent(new Event("change"));
+    await eventually(async () =>
+      expect(readSettings(await plugin.loadData()).systemPromptAdditions).toBe(""),
+    );
+  });
+
+  it("reports a failed system prompt save and keeps the previous setting", async () => {
+    const tab = createTab();
+    const plugin = (tab as unknown as { plugin: AttestPlugin }).plugin;
+    vi.spyOn(plugin, "saveSettings").mockRejectedValueOnce(new Error("Disk unavailable"));
+    const input = tab.containerEl.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="System prompt additions"]',
+    )!;
+    input.value = "Use metric units.";
+    input.dispatchEvent(new Event("change"));
+
+    const row = input.closest(".setting-item")!;
+    await eventually(() =>
+      expect(row.querySelector('[role="status"]')?.textContent).toBe(
+        "Could not save the system prompt additions.",
+      ),
+    );
+    expect(plugin.settings.systemPromptAdditions).toBe("");
+    expect(input.value).toBe("Use metric units.");
+  });
+
+  it("scrolls to the MCP section once per request and ignores a request with no settings window", () => {
+    const tab = createTab();
+    const plugin = (tab as unknown as { plugin: AttestPlugin }).plugin;
+    const scrolled: string[] = [];
+    vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      scrolled.push(this.textContent ?? "");
+    });
+    plugin.openSettingsTab("mcp");
+    tab.display();
+    expect(scrolled).toEqual([]);
+
+    Reflect.set(tab.app, "setting", { open: () => {}, openTabById: () => {} });
+    plugin.openSettingsTab("mcp");
+    tab.display();
+    tab.display();
+    plugin.openSettingsTab();
+    tab.display();
+    expect(scrolled).toHaveLength(1);
+    expect(scrolled[0]).toContain("MCP servers");
+  });
+
+  it("adds an HTTP MCP server through its window and lets open chats pick it up", async () => {
+    const tab = createTab();
+    const plugin = (tab as unknown as { plugin: AttestPlugin }).plugin;
+    vi.spyOn(plugin, "saveSettings").mockResolvedValue(undefined);
+    const refreshed = vi.spyOn(plugin, "refreshChatViews").mockImplementation(() => {});
+    const add = tab.containerEl.querySelector<HTMLButtonElement>(
+      'button[aria-label="Add MCP server"]',
+    )!;
+    expect(add.textContent).toBe("");
+    expect(add.getAttribute("data-icon")).toBe("plus");
+    add.click();
+    const modal = document.body.querySelector<HTMLElement>(".attest-profile-modal")!;
+    expect(
+      modal.querySelector('option[value="streamable-http"], option[value="stdio"]'),
+    ).toBeNull();
+    for (const [name, value] of [
+      ["Name", "Tracker"],
+      ["URL", "https://tracker.example/mcp"],
+    ]) {
+      const input = Array.from(modal.querySelectorAll(".setting-item"))
+        .find((item) => item.firstElementChild?.textContent === name)!
+        .querySelector("input")!;
+      input.value = value;
+      input.dispatchEvent(new Event("input"));
+    }
+
+    modal.querySelector<HTMLButtonElement>("button.mod-cta")!.click();
+    await eventually(() => expect(refreshed).toHaveBeenCalled());
+
+    expect(plugin.settings.mcpServers).toMatchObject([
+      {
+        name: "Tracker",
+        transport: { kind: "streamable-http", url: "https://tracker.example/mcp" },
+      },
+    ]);
+    tab.display();
+    const saved = vi.mocked(plugin.saveSettings).mock.calls.length;
+    expect(
+      tab.containerEl.querySelector('[data-attest-row^="mcp:"] input[type="checkbox"]'),
+    ).toBeNull();
+    const dot = tab.containerEl.querySelector<HTMLButtonElement>(
+      'button[aria-label="Tracker: on in new chats. Click to turn it off."]',
+    )!;
+    expect(dot.classList.contains("is-on")).toBe(true);
+    expect(dot.title).toBe("Tracker: on in new chats. Click to turn it off.");
+    dot.click();
+    await eventually(() => expect(plugin.saveSettings).toHaveBeenCalledTimes(saved + 1));
+    expect(plugin.settings.mcpServers[0].enabledByDefault).toBe(false);
+    tab.display();
+    expect(
+      tab.containerEl
+        .querySelector('button[aria-label="Tracker: off in new chats. Click to turn it on."]')
+        ?.classList.contains("is-off"),
+    ).toBe(true);
+  });
+
+  it("removes an MCP server only after the deletion is confirmed", async () => {
+    const tab = createTab();
+    const plugin = (tab as unknown as { plugin: AttestPlugin }).plugin;
+    vi.spyOn(plugin, "saveSettings").mockResolvedValue(undefined);
+    plugin.settings.mcpServers = readMcpServerProfiles([
+      { id: "mcp-a", name: "Tracker", transport: { kind: "stdio", command: "npx" } },
+    ]);
+    tab.display();
+    clickMcpRowAction(tab.containerEl, "Delete server");
+    const confirm = document.body.querySelector<HTMLElement>(".attest-profile-modal")!;
+    expect(confirm.textContent).toContain("Delete the MCP server “Tracker”?");
+    expect(plugin.settings.mcpServers).toHaveLength(1);
+
+    const release = vi.spyOn(plugin.mcp.client, "release");
+    const forget = vi.spyOn(plugin.mcp.approvals, "forgetServer");
+    confirm.querySelector<HTMLButtonElement>("button.mod-cta")!.click();
+    await eventually(() => expect(plugin.settings.mcpServers).toEqual([]));
+    expect(release).toHaveBeenCalledWith("mcp-a");
+    expect(forget).toHaveBeenCalledWith("mcp-a");
+  });
+
+  it("warns when the enabled servers offer more tools than the model gets", () => {
+    const tab = createTab();
+    const plugin = (tab as unknown as { plugin: AttestPlugin }).plugin;
+    plugin.settings.mcpServers = [
+      mcpProfileWithTools(
+        "mcp-a",
+        "Tracker",
+        Array.from({ length: 65 }, (_, index) => `tool_${index}`),
+      ),
+    ];
+    tab.display();
+    expect(tab.containerEl.textContent).toContain(
+      "Enabled servers provide 65 tools; the model gets the first 64.",
+    );
+  });
+
+  it("forgets chat MCP permissions when a list check or a window save changes a known tool", async () => {
+    const tab = createTab();
+    const plugin = (tab as unknown as { plugin: AttestPlugin }).plugin;
+    vi.spyOn(plugin, "saveSettings").mockResolvedValue(undefined);
+    const stored = mcpProfileWithTools("mcp-a", "Tracker", ["search"]);
+    const catalog = stored.catalog!;
+    const changed = (readOnlyHint: boolean, description?: string) => ({
+      ...catalog,
+      tools: [{ ...catalog.tools[0]!, readOnlyHint, ...(description ? { description } : {}) }],
+    });
+    vi.spyOn(plugin.mcp.client, "inspect")
+      .mockResolvedValueOnce(catalog)
+      .mockResolvedValueOnce(changed(true))
+      .mockResolvedValueOnce(changed(true, "Search issues"));
+    const forget = vi.spyOn(plugin.mcp.approvals, "forgetServer");
+    plugin.settings.mcpServers = [stored];
+    tab.display();
+    const check = async (count: number) => {
+      clickMcpRowAction(tab.containerEl, "Check connection");
+      await eventually(() => expect(plugin.mcp.client.inspect).toHaveBeenCalledTimes(count));
+      await eventually(() => expect(plugin.mcp.catalog.isChecking("mcp-a")).toBe(false));
+      await settle();
+    };
+    await check(1);
+    expect(forget).not.toHaveBeenCalled();
+    await check(2);
+    expect(forget.mock.calls).toEqual([["mcp-a"]]);
+
+    Array.from(tab.containerEl.querySelectorAll('[data-attest-row^="mcp:"]'))
+      .find((item) => item.textContent?.includes("Tracker"))!
+      .querySelector<HTMLButtonElement>('[role="button"][aria-label="Edit MCP server"]')!
+      .click();
+    const modal = Array.from(
+      document.body.querySelectorAll<HTMLElement>(".attest-profile-modal"),
+    ).at(-1)!;
+    Array.from(modal.querySelectorAll<HTMLButtonElement>("button"))
+      .find((button) => button.textContent === "Check connection")!
+      .click();
+    await eventually(() => expect(modal.textContent).toContain("Search issues"));
+    modal.querySelector<HTMLButtonElement>("button.mod-cta")!.click();
+    await eventually(() => expect(forget.mock.calls).toEqual([["mcp-a"], ["mcp-a"]]));
+  });
+
+  it("stores the checked catalog and keeps it when a later check fails", async () => {
+    const tab = createTab();
+    const plugin = (tab as unknown as { plugin: AttestPlugin }).plugin;
+    vi.spyOn(plugin, "saveSettings").mockResolvedValue(undefined);
+    const catalog = readMcpCatalogSnapshot({
+      protocolVersion: "2025-11-25",
+      serverInfo: { name: "tracker" },
+      supports: { tools: true },
+      tools: [{ name: "search" }, { name: "create" }],
+      checkedAt: "2026-01-01T00:00:00.000Z",
+    })!;
+    const inspect = vi
+      .spyOn(plugin.mcp.client, "inspect")
+      .mockResolvedValueOnce(catalog)
+      .mockRejectedValueOnce(new McpError("mcp-unauthorized"));
+    plugin.settings.mcpServers = readMcpServerProfiles([
+      {
+        id: "mcp-a",
+        name: "Tracker",
+        enabledByDefault: true,
+        role: "database",
+        transport: { kind: "streamable-http", url: "https://tracker.example/mcp" },
+      },
+    ]);
+    tab.display();
+    const status = () =>
+      Array.from(tab.containerEl.querySelectorAll('[data-attest-row^="mcp:"]'))
+        .map((item) => item.textContent ?? "")
+        .find((text) => text.includes("Tracker")) ?? "";
+    const check = () => clickMcpRowAction(tab.containerEl, "Check connection");
+
+    expect(status()).toContain("HTTP · Database");
+    check();
+    await eventually(() => expect(status()).toContain("Tools 2 of 2"));
+    expect(plugin.settings.mcpServers[0].catalog).toEqual(catalog);
+
+    check();
+    await eventually(() =>
+      expect(status()).toContain("Error: The MCP server rejected the credentials."),
+    );
+    expect(plugin.settings.mcpServers[0].catalog).toEqual(catalog);
+
+    let answer: (value: McpCatalogSnapshot) => void = () => {};
+    inspect.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    check();
+    await settle();
+    const edited = plugin.settings.mcpServers[0];
+    plugin.settings.mcpServers = [
+      {
+        ...edited,
+        transport: { kind: "streamable-http", url: "https://other.example/mcp", headers: [] },
+      },
+    ];
+    answer({ ...catalog, tools: [] });
+    await eventually(() => expect(plugin.mcp.catalog.isChecking("mcp-a")).toBe(false));
+    await settle();
+    expect(plugin.settings.mcpServers[0].catalog).toEqual(catalog);
+    expect(plugin.settings.mcpServers[0].lastCheckError?.code).toBe("mcp-unauthorized");
+  });
+
+  it("saves a check that ends after the tab is hidden without redrawing the hidden tab", async () => {
+    const tab = createTab();
+    const plugin = (tab as unknown as { plugin: AttestPlugin }).plugin;
+    vi.spyOn(plugin, "saveSettings").mockResolvedValue(undefined);
+    const catalog = readMcpCatalogSnapshot({
+      protocolVersion: "2025-11-25",
+      serverInfo: { name: "tracker" },
+      supports: {},
+      checkedAt: "2026-01-01T00:00:00.000Z",
+    })!;
+    let answer: (value: McpCatalogSnapshot) => void = () => {};
+    vi.spyOn(plugin.mcp.client, "inspect").mockImplementation(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    plugin.settings.mcpServers = readMcpServerProfiles([
+      {
+        id: "mcp-a",
+        name: "Tracker",
+        transport: { kind: "streamable-http", url: "https://tracker.example/mcp" },
+      },
+    ]);
+    tab.display();
+    clickMcpRowAction(tab.containerEl, "Check connection");
+    await settle();
+
+    tab.hide();
+    const display = vi.spyOn(tab, "display");
+    answer(catalog);
+    await eventually(() => expect(plugin.settings.mcpServers[0].catalog).toEqual(catalog));
+    const again = plugin.mcp.catalog.check(plugin.settings.mcpServers[0]);
+    await settle();
+    answer(catalog);
+    await again;
+
+    expect(display).not.toHaveBeenCalled();
+  });
+
   it("offers the wizard again once the vault is configured", () => {
     const tab = createTab();
     const plugin = (tab as unknown as { plugin: AttestPlugin }).plugin;
@@ -199,8 +524,7 @@ describe("settings tab sections", () => {
   it("does not redraw a hidden tab when a dialog opened from it closes", () => {
     const tab = createTab();
     tab.containerEl
-      .querySelector<HTMLElement>('[data-attest-row="web-sources"]')!
-      .querySelector("button")!
+      .querySelector<HTMLElement>('[data-attest-row="web-sources"] [role="button"]')!
       .click();
     const dialog = document.body.querySelector<HTMLElement>('[data-attest-modal="web-sources"]')!;
     tab.hide();
@@ -385,6 +709,7 @@ describe("settings tab sections", () => {
     expect(headings).toEqual([
       "Attest",
       "Models",
+      "MCP servers",
       "New chat defaults",
       "Data sources",
       "Retrieval",

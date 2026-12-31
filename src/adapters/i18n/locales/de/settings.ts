@@ -17,6 +17,12 @@ export const settings: EnSettingsMessages = {
   "settings.tab.setup.rerunAction": "Einrichtung erneut ausführen",
   "settings.tab.setup.action": "Einrichtung starten",
 
+  "settings.advanced.systemPromptAdditions.name": "Ergänzung zum Systemprompt",
+  "settings.advanced.systemPromptAdditions.desc":
+    "Zusätzliche Anweisungen für den Standard-Systemprompt in Instant- und Thinking-Chats. Ein leeres Feld verwendet nur den Standardprompt.",
+  "settings.advanced.systemPromptAdditions.saveError":
+    "Die Ergänzung zum Systemprompt konnte nicht gespeichert werden.",
+
   "settings.advanced.debugMode.name": "Debug-Modus",
   "settings.advanced.debugMode.desc":
     "Details zu Anfragen und Antworten des Plugins protokollieren. API-Schlüssel werden unkenntlich gemacht.",
@@ -63,11 +69,12 @@ export const settings: EnSettingsMessages = {
   "settings.retrieval.useWebWhenFreshnessNeeded.name": "Web für Aktualitätsfragen nutzen",
   "settings.retrieval.useWebWhenFreshnessNeeded.desc":
     "Webbelegen bei Fragen zu Aktuellem oder Neuestem mehr Budget geben.",
-  "settings.retrieval.webIndex.enabled.name": "Web-Index verwenden",
+  "settings.retrieval.webIndex.enabled.name": "Index externer Quellen verwenden",
   "settings.retrieval.webIndex.enabled.desc":
-    "Von einem Chat gelesene Seiten in einem Index pro Chat halten und nach Bedeutung durchsuchen.",
-  "settings.retrieval.webIndex.model.name": "Modell des Web-Index",
-  "settings.retrieval.webIndex.model.desc": "Embedding-Modell für Webseiten.",
+    "Die in einem Chat gelesenen Webseiten in einem Index dieses Chats speichern und nach Bedeutung durchsuchen. Ausgeschaltet werden Seiten direkt gelesen, in jedem Modus und in jeder Tiefe.",
+  "settings.retrieval.webIndex.model.name": "Modell des Index externer Quellen",
+  "settings.retrieval.webIndex.model.desc":
+    "Embedding-Modell für Webseiten. Abschnitts- und Stapelgrößen stammen aus dem aktiven Indexprofil.",
   "settings.retrieval.webIndex.model.fromIndexProfile": "Aus dem aktiven Indexprofil",
   "settings.retrieval.webIndex.model.deletedOption": "Gelöschtes Profil",
   "settings.retrieval.webIndex.model.issue.missing":

@@ -13,6 +13,7 @@ import {
   invalidPageCursor,
   pageSource,
   pageVersionTag,
+  shownHeadingPath,
   type OpenedChatWebPage,
 } from "./ChatWebPageScope";
 
@@ -63,7 +64,7 @@ function readChunk(
       offset: range.start,
       ordinal: anchor.ordinal,
       fragmentCount: anchor.count,
-      headingPath: anchor.headingPath,
+      headingPath: shownHeadingPath(page.record, anchor.headingPath),
       ...(anchor.pdfPage !== undefined ? { pdfPage: anchor.pdfPage } : {}),
       spans,
       ...extra,
@@ -142,7 +143,7 @@ export function readPageSection(
   const anchor = findLastFragment(section, (fragment) => fragment.start <= start) ?? section[0];
   const chunk = readChunk(page, anchor, { start, end }, whole, section, { cursorTag: tag });
   return {
-    headingPath: section[0].headingPath,
+    headingPath: shownHeadingPath(page.record, section[0].headingPath),
     sourcePath: page.record.url,
     chunkStart: section[0].ordinal,
     chunkEnd: section.at(-1)!.ordinal,
@@ -172,9 +173,17 @@ export function pageOutlineOf(
     }
     openKey = key;
     const { headingPath, pdfPage, ordinal } = fragment;
+    const heading = headingPath.at(-1);
     sections.push({
-      headingPath,
-      title: headingPath.at(-1) ?? (pdfPage !== undefined ? `Page ${pdfPage}` : page.record.title),
+      headingPath: shownHeadingPath(page.record, headingPath),
+      title:
+        heading !== undefined
+          ? page.record.mcp
+            ? `Section ${sections.length + 1}`
+            : heading
+          : pdfPage !== undefined
+            ? `Page ${pdfPage}`
+            : page.record.title,
       level: headingPath.length,
       chunkStart: ordinal,
       chunkEnd: ordinal,

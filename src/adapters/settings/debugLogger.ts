@@ -6,6 +6,7 @@ import type {
   IndexingPerformanceLogEvent,
 } from "@adapters/indexing/IndexingService";
 import type { AttestSettings } from "./types";
+import { redactMcpServerProfile } from "@core/mcp";
 import { redactSensitiveData } from "@shared";
 
 export interface RequestLogContext {
@@ -61,7 +62,7 @@ export class PluginDebugLogger implements PluginRequestLogger, IndexingLogger, S
 
     this.console.debug("[Attest] Request", {
       ...redactSensitiveData(context),
-      settings: redactSensitiveData(settings),
+      settings: redactSettings(settings),
     });
   }
 
@@ -74,7 +75,7 @@ export class PluginDebugLogger implements PluginRequestLogger, IndexingLogger, S
 
     this.console.debug("[Attest] Response", {
       ...redactSensitiveData(context),
-      settings: redactSensitiveData(settings),
+      settings: redactSettings(settings),
     });
   }
 
@@ -90,7 +91,7 @@ export class PluginDebugLogger implements PluginRequestLogger, IndexingLogger, S
     this.console.error("[Attest] Error", {
       context: redactSensitiveData(context),
       error: redactSensitiveData(serializeError(error)),
-      settings: redactSensitiveData(this.getSettings()),
+      settings: redactSettings(this.getSettings()),
     });
   }
 
@@ -109,7 +110,7 @@ export class PluginDebugLogger implements PluginRequestLogger, IndexingLogger, S
 
     this.console.debug("[Attest] Configuration", {
       stage,
-      settings: redactSensitiveData(settings),
+      settings: redactSettings(settings),
     });
   }
 
@@ -122,7 +123,7 @@ export class PluginDebugLogger implements PluginRequestLogger, IndexingLogger, S
 
     this.console.debug("[Attest] Indexing file", {
       ...event,
-      settings: redactSensitiveData(settings),
+      settings: redactSettings(settings),
     });
   }
 
@@ -143,7 +144,7 @@ export class PluginDebugLogger implements PluginRequestLogger, IndexingLogger, S
 
     this.console.debug("[Attest] Indexing performance", {
       ...event,
-      settings: redactSensitiveData(settings),
+      settings: redactSettings(settings),
     });
   }
 }
@@ -170,4 +171,12 @@ function serializeError(error: unknown): unknown {
 
 function isObject(value: unknown): value is object {
   return typeof value === "object" && value !== null;
+}
+
+/** Redacts settings for a log entry, masking MCP secrets by value as well as sensitive keys. */
+function redactSettings(settings: AttestSettings): unknown {
+  return redactSensitiveData({
+    ...settings,
+    mcpServers: settings.mcpServers.map(redactMcpServerProfile),
+  });
 }

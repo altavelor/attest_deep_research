@@ -72,6 +72,7 @@ export class ChatWriteBuffer implements SubAgentDurableWriter {
     this.limits = { ...DEFAULT_CHAT_WRITE_LIMITS, ...options.limits };
     this.durable = options.base;
     this.baseline = options.baseline;
+    this.conflict = options.initialConflict ?? null;
     this.revision = options.base?.revision ?? 0;
   }
 
@@ -302,7 +303,7 @@ export class ChatWriteBuffer implements SubAgentDurableWriter {
     subAgents: SubAgentStateSnapshot | undefined,
   ): Promise<void> {
     const commit = await this.options.repository.commitChatDocument(
-      chatDocumentChange(chatId, this.baseline, chat, subAgents),
+      chatDocumentChange(chatId, this.baseline, chat, subAgents, this.options.titleOnCreateOnly),
     );
     this.baseline = commit.base;
     if (this.chat === chat) this.chat = null;

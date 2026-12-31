@@ -1,4 +1,5 @@
 import { ChatImagePart, ChatMessage } from "@core/agent/protocol";
+import type { McpTurnSource } from "@core/mcp";
 import type { PageToolScope, PageToolSet } from "@core/agent/tool";
 import { joinPromptParts } from "@core/diagnosticsPrompt";
 import type { PromptSectionMark } from "@core/diagnosticsPromptTypes";
@@ -42,11 +43,13 @@ import {
   buildSafeMutationPolicy,
 } from "./thinking-prompt/promptActions";
 import {
+  PageContent,
   PromptCapabilities,
   registered,
   resolvePromptCapabilities,
 } from "./thinking-prompt/promptCapabilities";
 import { classifyPromptIntent, PromptIntent } from "./thinking-prompt/promptIntent";
+import { buildMcpSourcesSection, mcpEvidenceTools } from "./thinking-prompt/promptMcp";
 import {
   ACTION_HONESTY_POLICY,
   buildCitationPolicy,
@@ -97,9 +100,16 @@ export interface ThinkingToolContext {
   pageScope?: PageToolScope;
 
   pageToolSet?: PageToolSet;
+
+  mcpSources?: readonly McpTurnSource[];
+
+  mcpEvidence?: boolean;
+
+  pageContent?: PageContent;
 }
 
 export interface BuildThinkingResearchMessagesOptions {
+  systemPromptAdditions?: string;
   question: string;
   chatHistory?: ResearchChatHistoryMessage[];
   requiredTools: readonly string[];
@@ -131,6 +141,7 @@ export function buildThinkingPromptSections(
     availableTools: toolContext.availableTools,
     ...(toolContext.pageScope ? { pageScope: toolContext.pageScope } : {}),
     ...(toolContext.pageToolSet ? { pageToolSet: toolContext.pageToolSet } : {}),
+    ...(toolContext.pageContent ? { pageContent: toolContext.pageContent } : {}),
     ...(toolContext.parallelToolCalls !== undefined
       ? { parallelToolCalls: toolContext.parallelToolCalls }
       : {}),
@@ -140,9 +151,19 @@ export function buildThinkingPromptSections(
     requiredTools: options.requiredTools,
   });
 
+  const mcpSources = toolContext.mcpSources ?? [];
+  const mcpEvidence = toolContext.mcpEvidence === true ? mcpEvidenceTools(mcpSources) : [];
+
+  const additions = options.systemPromptAdditions?.trim();
   return [
-    ...policySections(options, capabilities),
-    ...workflowSections(capabilities, intent),
+    ...policySections(options, capabilities, mcpEvidence),
+    ...workflowSections(capabilities, intent, mcpSources, mcpEvidence.length > 0),
+    optionalSection(
+      "system-prompt-additions",
+      "workflow",
+      Boolean(additions),
+      () => additions ?? "",
+    ),
     ...untrustedSections(options, capabilities),
   ];
 }
@@ -150,6 +171,7 @@ export function buildThinkingPromptSections(
 function policySections(
   options: BuildThinkingResearchMessagesOptions,
   capabilities: PromptCapabilities,
+  mcpEvidence: readonly string[],
 ): PromptSection[] {
   return [
     section(
@@ -174,7 +196,7 @@ function policySections(
       !options.answersParent,
       () => `## How the answer reads\n${ANSWER_VOICE_RULES}`,
     ),
-    section("evidence-model", "policy", buildEvidenceModelPolicy(capabilities)),
+    section("evidence-model", "policy", buildEvidenceModelPolicy(capabilities, mcpEvidence)),
     optionalSection(
       "source-selection",
       "policy",
@@ -184,13 +206,24 @@ function policySections(
     optionalSection(
       "citation-policy",
       "policy",
-      capabilities.web || capabilities.index || capabilities.noteRead,
-      () => buildCitationPolicy(capabilities),
+      capabilities.web ||
+        capabilities.webFetch ||
+        capabilities.index ||
+        capabilities.noteRead ||
+        mcpEvidence.length > 0,
+      () => buildCitationPolicy(capabilities, mcpEvidence.length > 0),
     ),
     section(
       "source-availability",
       "policy",
-      buildSourceAvailabilityRule(capabilities.web, capabilities.index, capabilities.pageIndex),
+      buildSourceAvailabilityRule(
+        capabilities.web,
+        capabilities.index,
+        capabilities.pageIndex,
+        options.toolContext.mcpSources ?? [],
+        capabilities.pageContent,
+        capabilities.webFetch,
+      ),
     ),
     optionalSection(
       "safe-mutations",
@@ -211,7 +244,12 @@ function policySections(
   ];
 }
 
-function workflowSections(capabilities: PromptCapabilities, intent: PromptIntent): PromptSection[] {
+function workflowSections(
+  capabilities: PromptCapabilities,
+  intent: PromptIntent,
+  mcpSources: readonly McpTurnSource[],
+  mcpCited: boolean,
+): PromptSection[] {
   return [
     optionalSection(
       "clarification",
@@ -247,6 +285,13 @@ function workflowSections(capabilities: PromptCapabilities, intent: PromptIntent
       capabilities.web,
       () => buildWebSection(capabilities),
       registered(capabilities.tools, [WEB_SEARCH_TOOL, WEB_FETCH_TOOL, WEB_LOAD_TOOL]),
+    ),
+    optionalSection(
+      "mcp-sources",
+      "workflow",
+      mcpSources.length > 0,
+      () => buildMcpSourcesSection(mcpSources, mcpCited),
+      mcpSources.flatMap((source) => source.tools),
     ),
     optionalSection(
       "download",

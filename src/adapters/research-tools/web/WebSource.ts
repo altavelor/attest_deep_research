@@ -2,7 +2,12 @@ import type { ChatWebChunking } from "@adapters/chat-web";
 import { Tool } from "@core/agent";
 import type { WebSourceSelectionDiagnostics } from "@core/diagnostics";
 import type { ResearchModeWebParameters } from "@core/research";
-import type { ChatWebPages, PageExtractor, SearchProvider } from "@application/ports";
+import type {
+  ChatWebPages,
+  PageExtractor,
+  SearchProvider,
+  WebPageReader,
+} from "@application/ports";
 import { DataSource, DataSourceDescriptor } from "@application/sources";
 import { EvidenceRegistry } from "@application/sources";
 import { WebSearchResearchTool } from "./WebSearchResearchTool";
@@ -19,7 +24,7 @@ import type { PdfPageDeliveryDeps } from "../media/pdfPageListing";
 import type { PdfFetchPolicy } from "./pdfFetchOptions";
 
 export interface WebSourceOptions {
-  provider: SearchProvider;
+  provider: SearchProvider | WebPageReader;
   evidence: EvidenceRegistry;
   artifacts?: AnswerArtifactRegistry;
   webPages?: ChatWebPages;
@@ -40,7 +45,7 @@ export interface WebSourceOptions {
 
 export class WebSource implements DataSource {
   readonly descriptor: DataSourceDescriptor;
-  private readonly provider: SearchProvider;
+  private readonly provider: SearchProvider | WebPageReader;
   private readonly evidence: EvidenceRegistry;
   private readonly artifacts?: AnswerArtifactRegistry;
   private readonly webPages?: ChatWebPages;
@@ -92,7 +97,10 @@ export class WebSource implements DataSource {
       ...(this.web ? { web: this.web } : {}),
       ...(this.onSourceSelection ? { onSourceSelection: this.onSourceSelection } : {}),
     };
-    const tools: Tool[] = [new WebSearchResearchTool(deps)];
+    const tools: Tool[] = [];
+    if ("search" in this.provider) {
+      tools.push(new WebSearchResearchTool({ ...deps, provider: this.provider }));
+    }
     if (this.provider.fetchPage) {
       if (this.webPages && !this.webPages.direct) {
         const chunking = this.pageChunking ? { chunking: this.pageChunking } : {};

@@ -10,6 +10,7 @@ import { ContextMode } from "@core/diagnostics";
 import { accessMarksOf } from "@core/model";
 import type { ChatDiagnosticJournal } from "@core/diagnosticsJournal";
 import { parseDiagnosticJournal } from "./diagnosticJournal";
+import { readMcpServerOverrides, type McpServerOverrides } from "@core/mcp";
 import { parseSavedChatRunState, type SavedChatRunState } from "./chatSession";
 import { condenseTitleText } from "./titlePolicy";
 import { readContextPaths, withValidContextPaths } from "./savedChatPaths";
@@ -59,6 +60,7 @@ export interface SavedChatSettings {
   researchDepthBinding?: { researchId: string; preset: ResearchPreset };
   researchPlanMode?: { researchId: string; mode: ResearchPlanMode };
   thinkingLevel?: ResearchPreset;
+  mcpServerOverrides?: McpServerOverrides;
 }
 
 export interface SavedChat {
@@ -75,6 +77,8 @@ export interface SavedChat {
   unreadCompletion: boolean;
 
   isFavorite?: boolean;
+  forkedFromChatId?: string;
+  forkedAtTimelineSequence?: number;
   lastRun?: SavedChatRunState;
   subAgents?: SavedChatSubAgents;
   deepResearch?: SavedChatDeepResearch;
@@ -106,6 +110,8 @@ export interface SavedChatSummary {
 
 export interface SaveChatInput {
   id?: string;
+  forkedFromChatId?: string;
+  forkedAtTimelineSequence?: number;
   title?: string;
   createdAt?: string;
   messages: ChatDisplayMessage[];
@@ -114,7 +120,7 @@ export interface SaveChatInput {
   chatSettings: SavedChatSettings;
   sourceRegistry?: ConversationSourceRegistry;
   unreadCompletion?: boolean;
-  lastRun?: SavedChatRunState;
+  lastRun?: SavedChatRunState | null;
   updatedAt?: string;
   subAgentDispatches?: SubAgentDispatchEntry[];
   subAgentNotices?: SubAgentNoticeEntry[];
@@ -135,6 +141,14 @@ export function normalizeTitle(title: string): string {
 
 export function isSafeChatId(id: string): boolean {
   return SAFE_CHAT_ID.test(id);
+}
+
+export function readForkedFromChatId(value: unknown, chatId: string): string | undefined {
+  return typeof value === "string" &&
+    isSafeChatId(value) &&
+    value.toLowerCase() !== chatId.toLowerCase()
+    ? value
+    : undefined;
 }
 
 export function isSavedChat(value: unknown): value is SavedChat {
@@ -171,12 +185,16 @@ export function parseSavedChat(value: unknown): SavedChat | null {
     subAgents: _subAgents,
     deepResearch: _deepResearch,
     recoveredFrom: _recoveredFrom,
+    forkedFromChatId: storedOrigin,
+    forkedAtTimelineSequence: storedForkSequence,
     subAgentDispatches: _subAgentDispatches,
     subAgentNotices: _subAgentNotices,
     timelineSequence: _timelineSequence,
     diagnosticJournal: _diagnosticJournal,
     ...rest
   } = chat;
+  const forkedFromChatId = readForkedFromChatId(storedOrigin, chat.id!);
+  const forkedAtTimelineSequence = parseTimelineSequence(storedForkSequence);
   const subAgents = parseSavedChatSubAgents((value as { subAgents?: unknown }).subAgents, chat.id!);
   const deepResearch = parseSavedChatDeepResearch(
     (value as { deepResearch?: unknown }).deepResearch,
@@ -191,7 +209,9 @@ export function parseSavedChat(value: unknown): SavedChat | null {
       SavedChat,
       "schemaVersion" | "sourceRegistry" | "unreadCompletion" | "lastRun"
     >),
-    chatSettings: withValidThinkingLevel(withValidResearchDepth(chat.chatSettings!)),
+    chatSettings: withValidMcpServerOverrides(
+      withValidThinkingLevel(withValidResearchDepth(chat.chatSettings!)),
+    ),
     messages: chat.messages!.map((message) =>
       withValidClarification(withValidReply(withValidAttachments(withValidContextPaths(message)))),
     ),
@@ -203,6 +223,8 @@ export function parseSavedChat(value: unknown): SavedChat | null {
         : sanitizeConversationSourceRegistry(chat.sourceRegistry),
     unreadCompletion: isCurrent && chat.unreadCompletion === true,
     ...(lastRun ? { lastRun } : {}),
+    ...(forkedFromChatId ? { forkedFromChatId } : {}),
+    ...(forkedFromChatId && forkedAtTimelineSequence ? { forkedAtTimelineSequence } : {}),
     ...(subAgents ? { subAgents } : {}),
     ...(deepResearch ? { deepResearch } : {}),
     ...(timeline ?? {}),
@@ -279,6 +301,14 @@ export function researchSectionView(saved: SavedChatDeepResearch | undefined): R
   if (!saved) return { status: "ready", active: null, history: [] };
   if (saved.status === "unreadable") return { status: "unreadable", reason: saved.reason };
   return { status: "ready", active: saved.section.active, history: saved.section.history };
+}
+
+/** Replaces stored MCP server overrides with their validated form, dropping the key when none survive. */
+function withValidMcpServerOverrides(settings: SavedChatSettings): SavedChatSettings {
+  if (!Object.prototype.hasOwnProperty.call(settings, "mcpServerOverrides")) return settings;
+  const { mcpServerOverrides: stored, ...rest } = settings;
+  const mcpServerOverrides = readMcpServerOverrides(stored);
+  return mcpServerOverrides ? { ...rest, mcpServerOverrides } : rest;
 }
 
 /** Drops a malformed clarification from a stored answer and keeps the rest of the message. */

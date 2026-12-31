@@ -176,7 +176,8 @@ export class ChatSubAgents {
       ...(research
         ? {
             research: {
-              delegator: (branch, allocation) => this.researchDelegator(branch, allocation),
+              delegator: (branch, allocation, options) =>
+                this.researchDelegator(branch, allocation, options),
               attachBudget: (port) => this.router.attach(port),
             },
           }
@@ -251,7 +252,11 @@ export class ChatSubAgents {
    * scope within the chat's sources without active file or note mutation, and takes its round
    * and search limits from the allocation.
    */
-  researchDelegator(branch: ResearchBranch, allocation: BranchAllocation): SubAgentDelegator {
+  researchDelegator(
+    branch: ResearchBranch,
+    allocation: BranchAllocation,
+    options?: { mcpTools: boolean },
+  ): SubAgentDelegator {
     const binding = this.binding;
     const researchId = this.router.activeResearchId();
     const request = binding ? this.requests.get(binding.parentRunId) : undefined;
@@ -263,7 +268,14 @@ export class ChatSubAgents {
     if (!this.closingRuns.has(parentRunId)) {
       this.grants.set(
         grantId,
-        researchGrant(binding, this.sourcePolicy(request, false), branch, allocation, researchId),
+        researchGrant(
+          binding,
+          this.sourcePolicy(request, false),
+          branch,
+          allocation,
+          researchId,
+          options?.mcpTools === true,
+        ),
       );
     }
     return this.host.delegatorFor(binding, { deliveryEpoch: this.epoch, grantId });

@@ -19,3 +19,4 @@ export * from "./researchExport";
 export * from "./researchLabels";
 export * from "./scriptRunner";
 export * from "./pageExtractor";
+export * from "./mcp";

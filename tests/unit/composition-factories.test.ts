@@ -5,7 +5,10 @@ const { createWebSearchProvider, researchServiceOptions } = vi.hoisted(() => ({
   researchServiceOptions: [] as Record<string, unknown>[],
 }));
 
-vi.mock("@apps/obsidian/composition/webSearchFactory", () => ({ createWebSearchProvider }));
+vi.mock("@apps/obsidian/composition/webSearchFactory", () => ({
+  createWebSearchProvider,
+  createWebPageReader: () => ({}),
+}));
 
 vi.mock("@application/use-cases/research", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -179,7 +182,10 @@ describe("research service composition", () => {
   it("opens the store for a web-only turn with a chat ID and allows a turn without one", () => {
     const webPages = fakeChatWebPages();
     const open = vi.fn(() => webPages);
-    const context = { ...createContext(), webPages: { open, delete: vi.fn(), dispose: vi.fn() } };
+    const context = {
+      ...createContext(),
+      webPages: { open, copy: vi.fn(), delete: vi.fn(), dispose: vi.fn() },
+    };
 
     const options = composedOptions(context, "webOnly", "chat-1");
     expect(options.webPages).toBe(webPages);
@@ -355,7 +361,10 @@ describe("research service composition", () => {
 
   it("keeps a direct run's pages in memory and leaves the chat store closed", () => {
     const open = vi.fn(() => fakeChatWebPages());
-    const context = { ...createContext(), webPages: { open, delete: vi.fn(), dispose: vi.fn() } };
+    const context = {
+      ...createContext(),
+      webPages: { open, copy: vi.fn(), delete: vi.fn(), dispose: vi.fn() },
+    };
     researchServiceOptions.length = 0;
     createWebSearchProvider.mockReturnValue({ search: vi.fn() });
 
@@ -374,6 +383,27 @@ describe("research service composition", () => {
     expect(() => createResearchService(createContext(), "chat")).toThrow(
       "Index this profile before using it in chat or search.",
     );
+  });
+
+  it("composes a turn whose index is optional without a retriever until an index is built", () => {
+    createWebSearchProvider.mockReturnValue({ search: vi.fn() });
+    const retrieverWith = (ctx: CompositionContext) => {
+      createResearchService(ctx, "chat", undefined, "indexOnly", null, "indexed", {
+        indexOptional: true,
+      });
+      return researchServiceOptions.at(-1)!.retriever;
+    };
+
+    expect(retrieverWith(createContext())).toBeUndefined();
+    expect(retrieverWith(createContext(true))).toBeDefined();
+    const orphaned = createContext(true);
+    orphaned.getSettings().embeddingModelProfiles = [];
+    expect(retrieverWith(orphaned)).toBeUndefined();
+    const unreachable = createContext(true);
+    const settings = unreachable.getSettings();
+    settings.serverProfiles.push({ ...settings.serverProfiles[0]!, id: "gone", isSuspended: true });
+    settings.embeddingModelProfiles = [{ ...embeddingProfile, serverProfileId: "gone" }];
+    expect(retrieverWith(unreachable)).toBeUndefined();
   });
 
   it("keeps every index-backed collaborator for a turn that reads the vault", () => {

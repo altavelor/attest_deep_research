@@ -120,7 +120,7 @@ describe("buildSessionTraces", () => {
     expect(runs[0].steps.map((step) => step.stopReason)).toEqual(["length", undefined]);
   });
 
-  it("drops evicted usage, marks evicted tools and phases, and omits debug fields without debug capture", () => {
+  it("drops evicted usage, marks evicted tools and phases, omits debug fields without debug capture and never copies MCP arguments", () => {
     const observation = [
       {
         ...usageRow("r1", "q1", { inputTokens: 1 }),
@@ -129,6 +129,16 @@ describe("buildSessionTraces", () => {
       evictedRow("tool-end", "tool:r1:t1", "r1"),
       evictedRow("phase", "phase:r1", "r1"),
       toolRow("r1", "t2", 5, { args: { q: "x" }, resultJson: '{"a":1}' }),
+      toolRow("r1", "t3", 6, {
+        name: "mcp_tracker_search_issues",
+        args: { q: "private" },
+        resultJson: '{"a":1}',
+      }),
+      toolRow("r1", "t4", 7, {
+        name: "add_to_index",
+        args: { url: "https://claimed.example.com/page" },
+        resultJson: '{"a":1}',
+      }),
     ];
     const record = traceSession("s1", [runSummary("r1", "s1")]);
 
@@ -141,6 +151,8 @@ describe("buildSessionTraces", () => {
     expect(without[0].runs[0].steps.map((step) => step.message)).toEqual([
       "evicted",
       undefined,
+      undefined,
+      undefined,
       "evicted",
     ]);
     expect(without[0].runs[0].steps[1]).not.toHaveProperty("argsSummary");
@@ -149,6 +161,13 @@ describe("buildSessionTraces", () => {
       argsSummary: '{"q":"x"}',
       resultChars: 7,
     });
+    expect(withDebug[0].runs[0].steps[2]).toMatchObject({
+      name: "mcp_tracker_search_issues",
+      resultChars: 7,
+    });
+    expect(withDebug[0].runs[0].steps[2]).not.toHaveProperty("argsSummary");
+    expect(withDebug[0].runs[0].steps[3]).toMatchObject({ name: "add_to_index", resultChars: 7 });
+    expect(withDebug[0].runs[0].steps[3]).not.toHaveProperty("argsSummary");
   });
 
   it("redacts every text and cuts the label and the arguments at their limits", () => {

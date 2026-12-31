@@ -269,8 +269,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.progress.expand": "Mostrar detalles: {title}",
   "chat.deepResearch.progress.task": "Tarea",
   "chat.deepResearch.progress.details": "Abrir detalles del agente",
-  "chat.deepResearch.progress.budget":
-    "Rondas {rounds} de {maxRounds} · intentos {attempts} de {maxAttempts} · {minutes} min",
+  "chat.deepResearch.progress.budget": "Intentos {attempts} de {maxAttempts} · {minutes} min",
   "chat.deepResearch.paused":
     "En pausa. Continúa desde el último paso completado o cancela la investigación.",
   "chat.deepResearch.unwritten": "No se ha redactado el informe: {reason}",

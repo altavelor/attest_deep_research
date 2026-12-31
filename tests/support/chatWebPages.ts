@@ -2,6 +2,7 @@ import { vi } from "vitest";
 
 import { FileChatWebPagesStore, type ChatWebEmbedding } from "@adapters/chat-web";
 import { FileVectorIndexStore } from "@adapters/indexing";
+import type { FileSystemPort } from "@application/ports";
 import type { ChatWebPageInput } from "@core/chat/chatWebPage";
 import { MemoryFileSystem } from "./memoryFileSystem";
 
@@ -33,15 +34,22 @@ export function setupChatWebPages(
   options: {
     loadCitations?: (chatId: string) => Promise<readonly string[]>;
     retainedChatCaches?: number;
+    caseInsensitive?: boolean;
+    now?: () => Date;
   } = {},
 ) {
   const fileSystem = new MemoryFileSystem();
+  const storeFileSystem = options.caseInsensitive ? caseInsensitivePaths(fileSystem) : fileSystem;
   const onWarning = vi.fn();
   const client: ChatWebEmbedding["client"] = {
     listModels: async () => [],
     embed: vi.fn(async ({ model, input }) => ({ model, embeddings: input.map(() => [1, 0]) })),
   };
-  const settings: { embedding: ChatWebEmbedding | null } = {
+  const settings: {
+    embedding: ChatWebEmbedding | null;
+    mcpEmbedAllowed: (serverId: string) => boolean;
+  } = {
+    mcpEmbedAllowed: () => true,
     embedding: {
       client,
       model: "model-a",
@@ -60,12 +68,13 @@ export function setupChatWebPages(
   let time = Date.UTC(2026, 0, 1);
   const reopen = (maxPageChars?: number) =>
     new FileChatWebPagesStore({
-      fileSystem,
+      fileSystem: storeFileSystem,
       root,
       ...options,
       limits: maxPageChars === undefined ? capacity : { ...capacity, maxPageChars },
       embedding: () => settings.embedding,
-      now: () => new Date(time++),
+      mcpEmbedAllowed: (serverId) => settings.mcpEmbedAllowed(serverId),
+      now: options.now ?? (() => new Date(time++)),
       onWarning,
     });
   const store = reopen();
@@ -90,4 +99,16 @@ export function setupChatWebPages(
     capacity,
     onWarning,
   };
+}
+
+function caseInsensitivePaths(fileSystem: FileSystemPort): FileSystemPort {
+  return new Proxy(fileSystem, {
+    get(target, key: keyof FileSystemPort) {
+      if (key === "rename") {
+        return (from: string, to: string) => target.rename(from.toLowerCase(), to.toLowerCase());
+      }
+      return (path: string, ...args: unknown[]) =>
+        Reflect.apply(target[key], target, [path.toLowerCase(), ...args]);
+    },
+  });
 }

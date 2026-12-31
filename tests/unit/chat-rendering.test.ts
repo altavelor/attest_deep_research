@@ -38,7 +38,7 @@ import { formatIndexSearchCitation } from "@apps/obsidian/ui/index/IndexSearchPa
 import { ContextDiagnostics } from "@core/diagnostics";
 import { Citation } from "@core/model";
 import { SourceReference } from "@core/model";
-import { metricsArtifact } from "../support/factories";
+import { mcpOrphanSource, metricsArtifact } from "../support/factories";
 
 const t = createTranslator("en").t;
 
@@ -51,6 +51,7 @@ describe("chat rendering helpers", () => {
       getDefaultIndexProfileId: () => "index",
       getDefaultSearchMode: () => "indexAndWeb",
       getDefaultResearchMode: () => "thinking",
+      getMcpServers: () => [],
     });
 
     expect(settings).toMatchObject({
@@ -70,6 +71,7 @@ describe("chat rendering helpers", () => {
         getDefaultIndexProfileId: () => "",
         getDefaultSearchMode: () => "none",
         getDefaultResearchMode: () => "thinking",
+        getMcpServers: () => [],
       }).researchMode,
     ).toBe("instant");
   });
@@ -82,6 +84,7 @@ describe("chat rendering helpers", () => {
       getDefaultIndexProfileId: () => "index",
       getDefaultSearchMode: () => "indexOnly" as const,
       getDefaultResearchMode: () => "instant" as const,
+      getMcpServers: () => [],
     };
 
     expect(
@@ -348,6 +351,9 @@ describe("chat rendering helpers", () => {
     expect(formatCitationForChunk(markdown, t)).toMatchObject({ label: "Notes/Plan.md" });
     expect(formatCitationForChunk(document, t)).toMatchObject({ label: "Papers/report.docx" });
     expect(formatCitationForChunk(web, t)).toMatchObject({ label: "https://example.com/article" });
+    const orphan = { ...web, source: mcpOrphanSource() };
+    expect(formatCitationForChunk(orphan, t).label).toBe("MCP server");
+    expect(formatIndexSearchCitation(orphan, t)).toBe("MCP server");
   });
 
   it("limits the source list to evidence the finalized answer actually cites", () => {

@@ -23,6 +23,7 @@ import {
 } from "./attachments/attachmentThumbnails";
 import { listenForComposerFiles } from "./attachments/composerImageInput";
 import type { RunStatusLine } from "./RunStatusLine";
+import { createMcpButton, type McpButton, type McpButtonState } from "./mcp/index";
 
 export interface ChatComposerControllerOptions {
   getSettings: () => SavedChatSettings;
@@ -63,11 +64,14 @@ export interface ChatComposerControllerOptions {
   getActiveSubAgentCount: () => number;
   hasSubAgentRuns: () => boolean;
   onOpenSubAgents: (sessionId?: string) => void;
+  getMcpButtonState: () => McpButtonState | null;
+  onOpenMcp: () => void;
 }
 
 /** Owns chat-composer DOM references, rendering, and submit availability. */
 export class ChatComposerController {
   private refs: ChatComposerRefs | null = null;
+  private mcpButton: McpButton | null = null;
   private listeners: AbortController | null = null;
 
   constructor(private readonly options: ChatComposerControllerOptions) {}
@@ -111,7 +115,11 @@ export class ChatComposerController {
     this.listenForFiles(this.refs);
     this.renderAttachments();
     this.renderAttachedContext();
+    this.mcpButton = createMcpButton(containerEl.ownerDocument, this.options.t, () =>
+      this.options.onOpenMcp(),
+    );
     this.setFormRunning(this.options.isRunning());
+    this.updateMcpButton();
     this.updateSubAgentsButton();
   }
 
@@ -129,6 +137,7 @@ export class ChatComposerController {
   dispose(): void {
     this.listeners?.abort();
     this.listeners = null;
+    this.mcpButton = null;
     if (this.refs) disposeAttachmentThumbnails(this.refs.formEl);
   }
 
@@ -156,9 +165,36 @@ export class ChatComposerController {
       return;
     }
     refs.updateSubAgentCount(this.options.getActiveSubAgentCount());
-    if (buttonEl.nextElementSibling !== refs.modelRowSpacerEl) {
-      refs.modelRowSpacerEl.before(buttonEl);
+    const mcpButtonEl = this.mcpButton?.buttonEl;
+    const anchor =
+      mcpButtonEl && mcpButtonEl.parentElement === refs.modelRowSpacerEl.parentElement
+        ? mcpButtonEl
+        : refs.modelRowSpacerEl;
+    if (buttonEl.nextElementSibling !== anchor) anchor.before(buttonEl);
+  }
+
+  /** Shows the MCP button in the model row while the chat offers MCP servers, or removes it from the DOM. */
+  updateMcpButton(): void {
+    const refs = this.refs;
+    const button = this.mcpButton;
+    if (!refs || !button) return;
+    const state = this.options.getMcpButtonState();
+    if (!state) {
+      button.buttonEl.remove();
+      return;
     }
+    button.update(state);
+    if (button.buttonEl.nextElementSibling !== refs.modelRowSpacerEl) {
+      refs.modelRowSpacerEl.before(button.buttonEl);
+    }
+  }
+
+  /** Focuses the MCP button when it is shown and reports whether it did. */
+  focusMcpButton(): boolean {
+    const buttonEl = this.mcpButton?.buttonEl;
+    if (!buttonEl?.isConnected) return false;
+    buttonEl.focus();
+    return true;
   }
 
   /** Focuses the agents button when it is shown and reports whether it did. */

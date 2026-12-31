@@ -38,6 +38,7 @@ vi.mock("@apps/obsidian/composition/indexingFactory", async (importOriginal) => 
 
 vi.mock("@apps/obsidian/composition/webSearchFactory", () => ({
   createWebSearchProvider: () => undefined,
+  createWebPageReader: () => ({}),
 }));
 
 import { DEFAULT_INDEX_PROFILE, DEFAULT_SETTINGS } from "@adapters/settings";

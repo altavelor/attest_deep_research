@@ -3,12 +3,15 @@ import type { FileSystemPort } from "@application/ports";
 import { readPdfInfo, type ChatWebPageRecord } from "@core/chat/chatWebPage";
 import { ELIGIBLE_IMAGE_FORMATS, MAX_STORED_PAGE_IMAGES } from "@core/media/imagePolicy";
 import { readStoredImage } from "./chatWebPageImages";
+import { MCP_CLAIMED_URL_CHARS, MCP_SERVER_ID_CHARS, MCP_STORED_TEXT_CHARS } from "@core/mcp";
 import { isRecord, resolveInsideVaultFolder, sha256Hex } from "@shared";
+import { CHAT_WEB_MANIFEST_BYTES } from "./chatWebFileLimits";
+
+export type InvalidManifestPolicy = "discard" | "skip" | "reject";
 
 const SCHEMA_VERSION = 1;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { ignoreBOM: true, fatal: true });
-const MAX_MANIFEST_BYTES = 50_000_000;
 
 type PageManifest = {
   pages: Map<string, ChatWebPageRecord>;
@@ -69,7 +72,7 @@ export class ChatWebPageFiles {
       this.invalid = false;
       return (this.data ??= emptyManifest());
     }
-    if (stat.kind !== "file" || stat.size > MAX_MANIFEST_BYTES) {
+    if (stat.kind !== "file" || stat.size > CHAT_WEB_MANIFEST_BYTES) {
       throw new Error("Invalid chat web pages manifest size.");
     }
     const bytes = await this.fileSystem.readBinary(this.manifest);
@@ -92,17 +95,35 @@ export class ChatWebPageFiles {
     return this.data;
   }
 
-  /** Returns false for an invalid index that the caller has no right to discard. */
-  async prepareWrite(signal: AbortSignal, discardInvalid = true): Promise<boolean> {
+  /** Refreshes the manifest before the writer applies its policy for invalid records. */
+  async prepareWrite(signal: AbortSignal, policy: InvalidManifestPolicy): Promise<boolean> {
     try {
       await this.loadManifest(true);
     } catch (error) {
       this.forget();
       throw error;
     }
-    if (this.invalid && !discardInvalid) return false;
+    if (this.invalid && policy === "reject") {
+      this.forget();
+      throw new Error("Invalid chat web pages manifest.");
+    }
+    if (this.invalid && policy === "skip") return false;
     if (this.invalid && !signal.aborted) await this.clear();
     return true;
+  }
+
+  /** Compares the unstaged manifest with the one that selected the prune candidates. */
+  pruneGuard(): (fileSystem: FileSystemPort) => Promise<void> {
+    const expected = this.manifestDigest;
+    return async (fileSystem) => {
+      const stat = await fileSystem.stat(this.manifest);
+      if (!stat && expected === undefined) return;
+      if (stat?.kind === "file" && stat.size <= CHAT_WEB_MANIFEST_BYTES) {
+        const bytes = await fileSystem.readBinary(this.manifest);
+        if (bytes.byteLength === stat.size && sha256Hex(bytes) === expected) return;
+      }
+      throw new Error("The chat web pages manifest changed before pruning.");
+    };
   }
 
   private async hasEntries(folder: string): Promise<boolean> {
@@ -231,7 +252,7 @@ export class ChatWebPageFiles {
         ...(removed.size ? { removed: [...removed] } : {}),
       }),
     );
-    if (manifest.byteLength > MAX_MANIFEST_BYTES)
+    if (manifest.byteLength > CHAT_WEB_MANIFEST_BYTES)
       throw new Error("Chat web pages manifest too large.");
     await this.fileSystem.writeBinary(this.manifest, manifest);
     this.written = true;
@@ -248,6 +269,10 @@ export class ChatWebPageFiles {
     this.data = undefined;
     this.manifestDigest = undefined;
     this.invalid = false;
+  }
+
+  forgetManifestPresence(): void {
+    this.written = false;
   }
 
   private pagePath(evidenceId: string): string {
@@ -331,6 +356,7 @@ function isPage(page: unknown): page is ChatWebPageRecord & { contentDigest?: st
     (page.status === "found" || page.status === "read") &&
     (page.state === "indexed" || page.state === "words-only" || page.state === "failed") &&
     (page.origin === undefined || page.origin === "search-provider") &&
+    (page.mcp === undefined || isStoredMcpOrigin(page.mcp)) &&
     (page.error === undefined || typeof page.error === "string") &&
     (page.contentDigest === undefined || typeof page.contentDigest === "string") &&
     (page.images === undefined || (Array.isArray(page.images) && page.images.every(isImage))) &&
@@ -340,6 +366,19 @@ function isPage(page: unknown): page is ChatWebPageRecord & { contentDigest?: st
     ) &&
     typeof page.truncated === "boolean" &&
     typeof page.cited === "boolean"
+  );
+}
+
+function isStoredMcpOrigin(origin: unknown): boolean {
+  return (
+    isRecord(origin) &&
+    hasStrings(origin, ["serverId", "serverName", "tool"]) &&
+    hasStrings(origin, ["claimedUrl"], true) &&
+    (origin.serverId as string).length <= MCP_SERVER_ID_CHARS &&
+    (origin.serverName as string).length <= MCP_STORED_TEXT_CHARS &&
+    (origin.tool as string).length <= MCP_STORED_TEXT_CHARS &&
+    ((origin.claimedUrl as string | undefined)?.length ?? 0) <= MCP_CLAIMED_URL_CHARS &&
+    typeof origin.embed === "boolean"
   );
 }
 

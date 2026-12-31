@@ -53,11 +53,14 @@ export const chat: EnChatMessages = {
   "chat.sources.tabsLabel": "Type de source",
   "chat.sources.tab.web": "Web",
   "chat.sources.tab.vault": "Coffre",
-  "chat.sources.webIndex.on": "Index web : activé · {model}",
-  "chat.sources.webIndex.off": "Index web : désactivé dans les paramètres",
-  "chat.sources.webIndex.economy": "Index web : non utilisé à la profondeur « Économique »",
-  "chat.sources.webIndex.instant": "Index web : non utilisé en mode « Instantané »",
-  "chat.sources.webIndex.no-model": "Index web : aucun modèle d’embedding utilisable",
+  "chat.sources.webIndex.on": "Index des sources externes : activé · {model}",
+  "chat.sources.webIndex.off": "Index des sources externes : désactivé dans les paramètres",
+  "chat.sources.webIndex.economy":
+    "Index des sources externes : non utilisé à la profondeur « Économique »",
+  "chat.sources.webIndex.instant":
+    "Index des sources externes : non utilisé en mode « Instantané »",
+  "chat.sources.webIndex.no-model":
+    "Index des sources externes : aucun modèle d’embedding utilisable",
   "chat.sources.vaultSearch.on":
     "Recherche dans le coffre : activée pour ce chat · index « {index} »",
   "chat.sources.vaultSearch.off":
@@ -71,14 +74,14 @@ export const chat: EnChatMessages = {
   "chat.sources.pathSearch": "Rechercher dans les titres et les chemins",
   "chat.sources.capacity": "{count} pages · {size} Mo sur {max}",
   "chat.sources.pending": "Lecture ou indexation : {count}",
-  "chat.sources.clearPages": "Vider l’index web de ce chat",
+  "chat.sources.clearPages": "Vider l’index des sources externes de ce chat",
   "chat.sources.indexSearch": "Rechercher dans les titres, adresses et textes",
   "chat.sources.filterLabel": "Afficher",
   "chat.sources.sortLabel": "Tri",
   "chat.sources.filterCount": "{filter} · {count}",
   "chat.sources.filter.all": "Toutes",
   "chat.sources.filter.cited": "Citées",
-  "chat.sources.filter.in-index": "Dans l’index web",
+  "chat.sources.filter.in-index": "Dans l’index des sources externes",
   "chat.sources.filter.direct": "Lues directement",
   "chat.sources.filter.from-index": "Issues de l’index du coffre",
   "chat.sources.filter.found": "Trouvées",
@@ -95,7 +98,7 @@ export const chat: EnChatMessages = {
   "chat.sources.direction.descending": "décroissant",
   "chat.sources.sortOption": "{column} · {direction}",
   "chat.sources.sortBy": "Trier par {column}",
-  "chat.sources.tag.web-index": "Index web",
+  "chat.sources.tag.web-index": "Index des sources externes",
   "chat.sources.tag.vault-index": "Index du coffre",
   "chat.sources.tag.direct": "Directe",
   "chat.sources.tag.processing": "en cours de traitement",
@@ -106,7 +109,7 @@ export const chat: EnChatMessages = {
   "chat.sources.use.loaded": "Chargée",
   "chat.sources.use.found": "Trouvée",
   "chat.sources.use.failed": "Échec",
-  "chat.sources.storage.web-index": "Dans l’index web",
+  "chat.sources.storage.web-index": "Dans l’index des sources externes",
   "chat.sources.storage.vault-index": "Dans l’index du coffre",
   "chat.sources.storage.direct": "Lecture directe",
   "chat.sources.selectAll": "Sélectionner toutes les sources web correspondantes",
@@ -162,7 +165,7 @@ export const chat: EnChatMessages = {
   "chat.thinking.level.chip": "Recherche : {value}",
   "chat.thinking.level.description":
     "Jusqu’à {rounds} tours d’outils · {childRounds} pour les sous-agents",
-  "chat.thinking.level.noWebIndex": "sans index web",
+  "chat.thinking.level.noWebIndex": "sans index des sources externes",
   "chat.composer.model.aria": "Modèle",
   "chat.composer.model.placeholder": "Modèle",
   "chat.composer.attachment.activeFile": "Fichier actif (inclus automatiquement) : {path}",
@@ -214,6 +217,29 @@ export const chat: EnChatMessages = {
 
   "chat.notice.chatDeleted": "Chat supprimé.",
   "chat.notice.savedChatNotFound": "Le chat enregistré est introuvable.",
+  "chat.fork.origin": "Chat d’origine",
+  "chat.fork.title": "{title} (copie)",
+  "chat.notice.chatForked": "Chat dupliqué dans un nouveau chat",
+  "chat.notice.forkFailed": "Impossible de dupliquer le chat : {reason}",
+  "chat.notice.forkBlocked": "Arrêtez l’exécution avant de dupliquer ce chat.",
+  "chat.rollback.title": "Annuler le dernier tour ?",
+  "chat.rollback.text": "La dernière question et sa réponse seront retirées de ce chat.",
+  "chat.rollback.messages": "Messages supprimés : {count}",
+  "chat.rollback.webPages": "Pages web supprimées : {count}",
+  "chat.rollback.subAgentSessions": "Sessions de sous-agents supprimées : {count}",
+  "chat.rollback.note":
+    "Votre question revient dans la zone de saisie. Les notes déjà enregistrées dans le coffre sont conservées. Cette action est irréversible.",
+  "chat.rollback.confirm": "Annuler le tour",
+  "chat.notice.rolledBack": "Dernier tour annulé",
+  "chat.notice.rollbackFailed": "Impossible d’annuler le tour : {reason}",
+  "chat.rollback.refusal.research-turn":
+    "Un tour Deep Research ne peut pas être annulé. Dupliquez plutôt le chat.",
+  "chat.rollback.refusal.compacted-turn":
+    "Ce tour a été intégré à un résumé de l’historique et ne peut pas être annulé.",
+  "chat.rollback.refusal.sub-agent-continued":
+    "Une session de sous-agent de ce tour appartient aussi à un tour antérieur ; le tour ne peut donc pas être annulé.",
+  "chat.rollback.refusal.run-active": "Arrêtez l’exécution avant d’annuler.",
+  "chat.rollback.refusal.no-turn": "Il n’y a rien à annuler.",
   "chat.notice.chatRecoveredFromPrevious":
     "Ce chat a été restauré depuis sa version enregistrée précédente, car le dernier fichier était illisible. Les sous-agents y restent désactivés jusqu’au prochain enregistrement du chat.",
   "chat.notice.openIndexSettings": "Ouvrir les paramètres d’index",
@@ -223,6 +249,8 @@ export const chat: EnChatMessages = {
   "chat.message.contextDocuments.aria": "Documents de contexte",
   "chat.message.edit": "Modifier la question",
   "chat.message.copy": "Copier le message",
+  "chat.message.fork": "Dupliquer le chat",
+  "chat.message.rollback": "Annuler le dernier tour",
   "chat.message.tokens": "Jetons : {input} en entrée · {output} en sortie",
   "chat.message.diagnostic": "Ouvrir le rapport de diagnostic",
   "chat.answer.empty":
@@ -371,6 +399,8 @@ export const chat: EnChatMessages = {
   "chat.contextPicker.collapse": "Replier {name}",
   "chat.contextPicker.expand": "Déplier {name}",
 
+  "chat.savedChats.resize":
+    "Redimensionner l’historique. Utilisez les flèches ou Origine pour réinitialiser.",
   "chat.savedChats.title": "Chats enregistrés",
   "chat.savedChats.count": "{count} enregistrés",
   "chat.savedChats.empty": "Aucun chat enregistré pour l’instant.",
@@ -390,6 +420,7 @@ export const chat: EnChatMessages = {
   "chat.savedChats.rename": "Renommer le chat",
   "chat.savedChats.delete": "Supprimer le chat",
   "chat.savedChats.delete.title": "Supprimer le chat du disque",
+  "chat.savedChats.fork": "Dupliquer le chat",
   "chat.savedChats.messageCount.one": "{count} message",
   "chat.savedChats.messageCount.other": "{count} messages",
   "chat.savedChats.time.now": "à l’instant",

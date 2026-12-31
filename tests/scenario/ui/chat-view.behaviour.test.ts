@@ -28,11 +28,12 @@ import {
   useDomFakeTimers,
 } from "../../support/domHarness";
 import { createTestSessionManager, gatedResearch } from "../../support/chatSessions";
-import { metricsArtifact } from "../../support/factories";
+import { mcpWebSource, metricsArtifact } from "../../support/factories";
 import {
   finishedReport,
   pausedResearch,
   pendingResearch,
+  proposingResearch,
   researchBranch,
   researchPlan,
 } from "../../support/deepResearch";
@@ -49,6 +50,9 @@ import {
 import { eventually, settle } from "../../support/async";
 import { deferred } from "../../support/subAgentSessions";
 import { fakeChatWebPages } from "../../support/chatWebPagesFake";
+import { mcpProfileWithTools, mcpServerProfile } from "../../support/mcpProfiles";
+import { createChatSessionManager } from "@apps/obsidian/composition/chatSessionFactory";
+import { FileChatRepository } from "@adapters/filesystem/FileChatRepository";
 
 const searchWeb: ChainItem = {
   kind: "tool-call",
@@ -145,11 +149,15 @@ function createServices(overrides: Partial<AttestChatViewServices> = {}) {
     getDefaultIndexProfileId: () => "index",
     getDefaultSearchMode: () => "indexOnly",
     getDefaultResearchMode: () => "instant",
+    getMcpServers: () => [],
+    checkMcpServer: async () => {},
+    openMcpSettings: () => {},
     getIndexProfiles: () => [{ id: "index", name: "Index", isIndexed: true }],
     getChatSourcesStatus: () => ({
       web: { kind: "off" },
       vault: { searched: true, indexName: "Index" },
     }),
+    hasUsableIndex: () => true,
     getIndexSearchEmbedderWarning: () => undefined,
     openIndexSettings: () => {},
     openSetup: () => {},
@@ -777,6 +785,53 @@ describe("chat view citation navigation", () => {
     await leaf.detach();
   });
 
+  it("opens an MCP citation at its claimed address, or its source in the sources window when it has none", async () => {
+    const openExternalUrl = vi.fn();
+    const { view, workspace, leaf, services } = await openView({ openExternalUrl });
+    const source = mcpWebSource();
+    const revisionId = "source-1:revision-1";
+    services.sessions.update(
+      (view as unknown as { session: { sessionId: string } }).session.sessionId,
+      {
+        sourceRegistry: {
+          sources: [
+            {
+              id: "source-1",
+              identity: { kind: "web", canonicalKey: source.url },
+              title: "Stored",
+              revisions: [
+                {
+                  id: revisionId,
+                  contentHash: "hash",
+                  capturedAt: "2026-01-01T00:00:00.000Z",
+                  status: "active",
+                  usages: [],
+                  chunks: [{ id: revisionId, text: "Plan", contentHash: "hash", score: 1, source }],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    );
+
+    await openCitation(view, { id: revisionId, label: "ignored", source });
+
+    expect(openExternalUrl).not.toHaveBeenCalled();
+    expect(document.querySelectorAll(".attest-chat-sources-modal-host")).toHaveLength(1);
+    expect(document.querySelector(`[data-revision-id="${revisionId}"].is-targeted`)).not.toBeNull();
+
+    await openCitation(view, {
+      id: revisionId,
+      label: "ignored",
+      source: mcpWebSource({ claimedUrl: "https://example.com/p" }),
+    });
+
+    expect(openExternalUrl).toHaveBeenCalledWith("https://example.com/p");
+    expect(workspace.openedLinks).toEqual([]);
+    await leaf.detach();
+  });
+
   it("keeps vault citations on Workspace.openLinkText", async () => {
     const openExternalUrl = vi.fn();
     const { view, workspace, leaf } = await openView({ openExternalUrl });
@@ -902,10 +957,10 @@ describe("saved chats from the chat view", () => {
       expect(view.contentEl.querySelector(".attest-chat__history-popover")).not.toBeNull();
     });
 
-    view.contentEl.querySelectorAll<HTMLButtonElement>(".attest-chat__saved-action")[0]?.click();
+    view.contentEl.querySelectorAll<HTMLButtonElement>(".attest-chat__saved-action")[1]?.click();
     await eventually(() => expect(setSavedChatFavorite).toHaveBeenCalledWith(summary.id, true));
 
-    view.contentEl.querySelectorAll<HTMLButtonElement>(".attest-chat__saved-action")[1]?.click();
+    view.contentEl.querySelectorAll<HTMLButtonElement>(".attest-chat__saved-action")[2]?.click();
     const titleInput = view.contentEl.querySelector<HTMLInputElement>(
       ".attest-chat__saved-title-input",
     );
@@ -922,6 +977,319 @@ describe("saved chats from the chat view", () => {
     await eventually(() => {
       expect(takeNotices().map((notice) => notice.message)).toContain("Chat deleted.");
     });
+    await leaf.detach();
+  });
+
+  it("forks the open chat, opens the copy, and keeps the chat open when a fork fails", async () => {
+    const runs = gatedResearch();
+    const { manager: sessions, repository } = createTestSessionManager({
+      createResearchService: runs.service,
+    });
+    await repository.saveChat({
+      ...savedChat,
+      messages: [
+        ...savedChat.messages,
+        { role: "assistant", content: "Copied answer", createdAt: summary.updatedAt },
+      ],
+    });
+    const { view, leaf } = await openView({
+      sessions,
+      listSavedChats: () => repository.listChats(),
+      loadSavedChat: (id) => repository.loadChat(id),
+    });
+    await eventually(() =>
+      expect(
+        view.contentEl.querySelector('.attest-chat__empty-state [aria-label="Fork chat"]'),
+      ).not.toBeNull(),
+    );
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    const fork = () =>
+      view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__message-fork");
+    await eventually(() => expect(fork()).not.toBeNull());
+    takeNotices();
+    const notices: string[] = [];
+    const collect = () => notices.push(...takeNotices().map((notice) => notice.message));
+
+    fork()?.click();
+    await eventually(() => {
+      collect();
+      expect(notices).toEqual(["Forked to a new chat"]);
+    });
+    const titles = (await repository.listChats()).map((chat) => chat.title);
+    expect(titles.sort()).toEqual(["Pending fetch", "Pending fetch (fork)"]);
+    const opened = view.displayedSession?.chatId;
+    expect(opened).not.toBe(savedChat.id);
+    expect(view.contentEl.querySelector(".attest-chat__transcript.is-fork-opening")).not.toBeNull();
+    const origin = () =>
+      view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__fork-origin button");
+    expect(origin()?.textContent).toBe("Original chat");
+    expect(origin()?.title).toBe("Pending fetch");
+    expect(
+      origin()?.parentElement?.previousElementSibling?.classList.contains("is-before-fork-origin"),
+    ).toBe(true);
+    expect(origin()?.parentElement).toBe(
+      Array.from(
+        view.contentEl.querySelectorAll(".attest-chat__transcript .attest-chat__message"),
+      ).at(-1)?.nextElementSibling,
+    );
+
+    vi.spyOn(repository, "commitChatDocument").mockRejectedValueOnce(new Error("Read-only vault"));
+    fork()?.click();
+    await eventually(() => {
+      collect();
+      expect(notices.at(-1)).toBe("The chat could not be forked: Something went wrong in Attest.");
+    });
+    expect(view.displayedSession?.chatId).toBe(opened);
+
+    const input = view.contentEl.querySelector<HTMLTextAreaElement>(".attest-chat__input")!;
+    input.value = "Question after forking";
+    input.dispatchEvent(new Event("input"));
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__submit")!.click();
+    await eventually(() => {
+      expect(origin()?.parentElement?.nextElementSibling?.textContent).toContain(
+        "Question after forking",
+      );
+    });
+    runs.end(0);
+    await settle();
+
+    origin()?.click();
+    await eventually(() => {
+      expect(view.displayedSession?.chatId).toBe(savedChat.id);
+      expect(origin()).toBeNull();
+    });
+    expect(view.contentEl.querySelector(".attest-chat__transcript.is-fork-opening")).toBeNull();
+    await leaf.detach();
+  });
+
+  it("keeps the fork open when its original chat has been deleted", async () => {
+    const { manager: sessions, repository } = createTestSessionManager();
+    const parent = await repository.saveChat({
+      ...savedChat,
+      messages: [
+        ...savedChat.messages,
+        { role: "assistant", content: "Copied answer", createdAt: summary.updatedAt },
+      ],
+    });
+    const { sessionId } = sessions.adoptChat(parent, parent.chatSettings);
+    const fork = await sessions.forkChat({ sessionId }, "Only the fork remains");
+    if (!fork.ok) throw new Error("Could not create fixture fork");
+    await sessions.deleteChat(parent.id);
+    expect(await repository.loadChat(parent.id)).toBeNull();
+    const { view, leaf } = await openView({
+      sessions,
+      listSavedChats: () => repository.listChats(),
+      loadSavedChat: (id) => repository.loadChat(id),
+    });
+    try {
+      view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+      const origin = () =>
+        view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__fork-origin button");
+      await eventually(() => expect(view.displayedSession?.chatId).toBe(fork.chatId));
+      expect(origin()).toMatchObject({ textContent: "Original chat", title: "", disabled: false });
+      takeNotices();
+      origin()?.click();
+      const notices: string[] = [];
+      await eventually(() => {
+        notices.push(...takeNotices().map((notice) => notice.message));
+        expect(notices).toEqual([createTranslator("en").t("chat.notice.savedChatNotFound")]);
+      });
+      expect(view.displayedSession?.chatId).toBe(fork.chatId);
+      expect(origin()).toMatchObject({ textContent: "Original chat", disabled: false });
+      expect(view.contentEl.textContent).toContain("Copied answer");
+    } finally {
+      await leaf.detach();
+    }
+  });
+
+  it("rolls turns back one at a time, restoring the first question and returning the saved chat to idle", async () => {
+    const createdAt = summary.updatedAt;
+    const clarified: SavedChat = {
+      ...savedChat,
+      lastRun: { runId: "last-run", startedAt: createdAt, status: "completed" },
+      messages: [
+        { role: "user", content: "Find sources", createdAt },
+        {
+          role: "assistant",
+          content: "Which period?",
+          createdAt,
+          answer: {
+            ...completedAnswer,
+            clarification: {
+              questions: [{ questionId: "period", prompt: "Which period?", suggestions: [] }],
+            },
+          },
+        },
+        {
+          role: "user",
+          content: "Last year",
+          createdAt,
+          clarificationReply: { answers: { period: "Last year" }, skipped: false },
+        },
+        { role: "assistant", content: "Done", createdAt },
+        { role: "user", content: "Compare them", createdAt, contextPaths: ["Notes/Period.md"] },
+        { role: "assistant", content: "Compared", createdAt },
+      ],
+    };
+    const { manager: sessions, repository } = createTestSessionManager();
+    await repository.saveChat(clarified);
+    const { view, leaf } = await openView({
+      sessions,
+      listSavedChats: () => repository.listChats(),
+      loadSavedChat: (id) => repository.loadChat(id),
+    });
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    const rollback = () =>
+      view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__message-rollback");
+    await eventually(() => expect(rollback()).not.toBeNull());
+    takeNotices();
+
+    const rollBack = async () => {
+      rollback()?.click();
+      const confirm = () => document.querySelector<HTMLButtonElement>("button.mod-warning");
+      await eventually(() => expect(confirm()).not.toBeNull());
+      confirm()?.click();
+      await eventually(() => {
+        expect(takeNotices().map((notice) => notice.message)).toEqual(["Last turn rolled back"]);
+      });
+    };
+    const messageCount = () => view.contentEl.querySelectorAll(".attest-chat__message").length;
+    const composer = () => view.contentEl.querySelector("textarea.attest-chat__input");
+
+    await rollBack();
+    expect(messageCount()).toBe(4);
+    expect(composer()).toHaveProperty("value", "Compare them");
+    expect(view.contentEl.textContent).toContain("Period.md");
+
+    await rollBack();
+    expect(messageCount()).toBe(2);
+    expect(composer()).toHaveProperty("value", "Compare them");
+    expect(view.contentEl.querySelector(".attest-clarification-card textarea")).not.toBeNull();
+    expect(rollback()?.getAttribute("aria-disabled")).toBeNull();
+
+    await rollBack();
+    expect(messageCount()).toBe(0);
+    expect(composer()).toHaveProperty("value", "Find sources\n\nCompare them");
+    expect(rollback()).toBeNull();
+    expect(view.displayedSession?.status).toBe("idle");
+    const persisted = await repository.loadChat(clarified.id);
+    expect(persisted).toMatchObject({
+      id: clarified.id,
+      messages: [],
+      lastAnswer: null,
+      chatSettings: clarified.chatSettings,
+    });
+    expect(persisted?.lastRun).toBeUndefined();
+    await leaf.detach();
+  });
+
+  it("surfaces a refused rollback as a dimmed button or a notice without a dialog", async () => {
+    const createdAt = summary.updatedAt;
+    const turns: SavedChat = {
+      ...savedChat,
+      messages: [
+        { role: "user", content: "Find sources", createdAt },
+        { role: "assistant", content: "Found", createdAt },
+        { role: "user", content: "Research it", createdAt, researchTurn: true },
+        { role: "assistant", content: "Researched", createdAt },
+      ],
+    };
+    const { manager: sessions, repository } = createTestSessionManager();
+    await repository.saveChat(turns);
+    const { view, leaf } = await openView({
+      sessions,
+      loadSavedChat: (id) => repository.loadChat(id),
+    });
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    const rollback = () =>
+      view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__message-rollback");
+    await eventually(() => expect(rollback()).not.toBeNull());
+    takeNotices();
+
+    rollback()?.click();
+    expect(rollback()?.getAttribute("aria-disabled")).toBe("true");
+    expect(takeNotices().map((notice) => notice.message)).toEqual([
+      "A Deep Research turn cannot be rolled back. Fork the chat instead.",
+    ]);
+
+    await leaf.detach();
+
+    const plain: SavedChat = {
+      ...turns,
+      messages: turns.messages.map(({ researchTurn: _researchTurn, ...message }) => message),
+    };
+    const second = createTestSessionManager();
+    await second.repository.saveChat(plain);
+    vi.spyOn(second.manager, "previewRollback").mockResolvedValueOnce({
+      ok: false,
+      refusal: "sub-agent-continued",
+    });
+    const reopened = await openView({
+      sessions: second.manager,
+      loadSavedChat: (id) => second.repository.loadChat(id),
+    });
+    reopened.view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    const enabled = () =>
+      reopened.view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__message-rollback");
+    await eventually(() => expect(enabled()).not.toBeNull());
+    takeNotices();
+    enabled()?.click();
+    await eventually(() => {
+      expect(takeNotices().map((notice) => notice.message)).toEqual([
+        "A sub-agent session of this turn also belongs to an earlier turn, so the turn cannot be rolled back.",
+      ]);
+    });
+    expect(document.querySelector("button.mod-warning")).toBeNull();
+    await reopened.leaf.detach();
+  });
+
+  it("drops a rollback preview that arrives after another chat is opened and previews a grown chat again", async () => {
+    const createdAt = summary.updatedAt;
+    const chat: SavedChat = {
+      ...savedChat,
+      messages: [
+        { role: "user", content: "One", createdAt },
+        { role: "assistant", content: "First", createdAt },
+        { role: "user", content: "Two", createdAt },
+        { role: "assistant", content: "Second", createdAt },
+      ],
+    };
+    const { manager: sessions, repository } = createTestSessionManager();
+    await repository.saveChat(chat);
+    const { view, leaf } = await openView({
+      sessions,
+      loadSavedChat: (id) => repository.loadChat(id),
+    });
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    const rollback = () =>
+      view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__message-rollback");
+    await eventually(() => expect(rollback()).not.toBeNull());
+    const sessionId = view.displayedSession!.sessionId;
+    const confirm = () => document.querySelector<HTMLButtonElement>("button.mod-warning");
+    takeNotices();
+
+    rollback()?.click();
+    view.contentEl.querySelector<HTMLButtonElement>('[aria-label="New chat"]')?.click();
+    await settle();
+    expect(confirm()).toBeNull();
+
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    await eventually(() => expect(rollback()).not.toBeNull());
+    rollback()?.click();
+    await eventually(() => expect(confirm()).not.toBeNull());
+    sessions.update(sessionId, {
+      messages: [...chat.messages, { role: "user", content: "Three", createdAt }],
+    });
+    await sessions.save(sessionId);
+    const stale = confirm()!;
+    stale.click();
+    await eventually(() => expect(confirm()).not.toBeNull());
+    expect(confirm()).not.toBe(stale);
+    expect((await repository.loadChat(savedChat.id))?.messages).toHaveLength(5);
+    expect(takeNotices()).toEqual([]);
+    document
+      .querySelector(".attest-confirm-modal__actions button")
+      ?.dispatchEvent(new MouseEvent("click"));
     await leaf.detach();
   });
 
@@ -951,6 +1319,76 @@ describe("saved chats from the chat view", () => {
   });
 });
 
+describe("chat MCP server set", () => {
+  async function openSavedChat(fileSystem: MemoryFileSystem, mcpServers = profiles()) {
+    const repository = new FileChatRepository({ fileSystem, folder: "chats" });
+    const { manager } = createTestSessionManager({ repository });
+    const opened = await openView({
+      sessions: manager,
+      getMcpServers: () => mcpServers,
+      getChatModelProfiles: () => [
+        { id: "model", name: "Model" },
+        { id: "other", name: "Other" },
+      ],
+      loadSavedChat: (id) => repository.loadChat(id),
+    });
+    opened.view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    await eventually(() =>
+      expect(opened.view.contentEl.querySelector(".attest-chat__message-text")?.textContent).toBe(
+        "Find sources",
+      ),
+    );
+    const stored = async () => (await repository.loadChat(savedChat.id))?.chatSettings;
+    return { ...opened, stored };
+  }
+
+  function profiles() {
+    return [mcpServerProfile("docs", false), mcpServerProfile("tracker", true)];
+  }
+
+  async function seed(): Promise<MemoryFileSystem> {
+    const fileSystem = new MemoryFileSystem();
+    await new FileChatRepository({ fileSystem, folder: "chats" }).saveChat(savedChat);
+    return fileSystem;
+  }
+
+  it("saves a per-chat override without touching settings and restores it on reopen", async () => {
+    const fileSystem = await seed();
+    const mcpServers = profiles();
+    const first = await openSavedChat(fileSystem, mcpServers);
+
+    await first.view.setMcpServerEnabled("docs", true);
+
+    expect((await first.stored())?.mcpServerOverrides).toEqual({ docs: true });
+    expect(mcpServers).toEqual(profiles());
+    await first.leaf.detach();
+
+    const second = await openSavedChat(fileSystem);
+    await second.view.setMcpServerEnabled("tracker", false);
+    expect((await second.stored())?.mcpServerOverrides).toEqual({ docs: true, tracker: false });
+    await second.leaf.detach();
+  });
+
+  it("keeps the override through a model change and removes the field on reset", async () => {
+    const fileSystem = await seed();
+    const { view, leaf, stored } = await openSavedChat(fileSystem);
+    await view.setMcpServerEnabled("docs", true);
+
+    view.contentEl.querySelector<HTMLButtonElement>("button.attest-chat__dropdown--model")?.click();
+    Array.from(document.querySelectorAll<HTMLElement>(".menu-item"))
+      .find((item) => item.textContent === "Other")
+      ?.click();
+    await eventually(async () => expect((await stored())?.chatModelProfileId).toBe("other"));
+    expect((await stored())?.mcpServerOverrides).toEqual({ docs: true });
+
+    await view.resetMcpServers();
+    expect(await fileSystem.readText(`chats/${savedChat.id}.json`)).not.toContain(
+      "mcpServerOverrides",
+    );
+    await leaf.detach();
+  });
+});
+
 describe("chat view research composition", () => {
   it("composes the research turn for the active search mode", async () => {
     const createResearchService = vi.fn(() => ({
@@ -972,6 +1410,125 @@ describe("chat view research composition", () => {
     await eventually(() => {
       expect(createResearchService).toHaveBeenCalledWith("model", "index", "webOnly");
     });
+    await leaf.detach();
+  });
+});
+
+describe("chat view with MCP tools and no index", () => {
+  it("sends and compacts while the chat offers an MCP tool and refuses again once the server is off", async () => {
+    const servers = [mcpProfileWithTools("tracker", "Tracker", ["search"])];
+    const model = { id: "model", name: "Model", supportsAgentMode: true, toolsEnabled: true };
+    const noIndex = createTranslator("en").t("chat.status.noIndex");
+    const turns: { searchMode: string | undefined; indexOptional: boolean }[] = [];
+    const summarize = vi.fn(async () => {
+      throw new Error("The summary is not under test.");
+    });
+    const sessions = createChatSessionManager({
+      repository: new FileChatRepository({ fileSystem: new MemoryFileSystem(), folder: "chats" }),
+      createResearchService: (_model, _index, searchMode, _chatId, _stop, _depth, options) => {
+        turns.push({ searchMode, ...options });
+        return {
+          answer: async function* answer() {
+            return;
+          },
+        } as unknown as ResearchService;
+      },
+      mcp: { profiles: () => servers, desktop: true },
+      persistDiagnostics: () => false,
+      isDebugCapture: () => false,
+      logError: () => {},
+    });
+    const createResearchService = vi.fn(
+      () => ({ summarizeChatHistoryForCompaction: summarize }) as unknown as ResearchService,
+    );
+    const { view, leaf } = await openView({
+      sessions,
+      createResearchService,
+      getMcpServers: () => servers,
+      getIndexProfiles: () => [],
+      getDefaultIndexProfileId: () => "",
+      getDefaultResearchMode: () => "thinking",
+      getChatModelProfiles: () => [model],
+    });
+    const ask = (question: string) => {
+      const input = view.contentEl.querySelector<HTMLTextAreaElement>(
+        "textarea.attest-chat__input",
+      )!;
+      input.value = question;
+      input.dispatchEvent(new Event("input"));
+      view.contentEl.querySelector<HTMLButtonElement>("button.attest-chat__submit")!.click();
+    };
+    const submit = () =>
+      view.contentEl.querySelector<HTMLButtonElement>("button.attest-chat__submit")!;
+
+    ask("Which issues are open?");
+    await eventually(() => {
+      expect(turns).toEqual([{ searchMode: "indexOnly", indexOptional: true }]);
+      expect(submit().dataset.mode).toBe("ask");
+    });
+
+    const sessionId = view.displayedSession!.sessionId;
+    sessions.update(sessionId, {
+      messages: Array.from({ length: 12 }, (_, index) => ({
+        role: index % 2 === 0 ? ("user" as const) : ("assistant" as const),
+        content: `Message ${index}`,
+        createdAt: "2026-01-01T00:00:00.000Z",
+      })),
+    });
+    ask("/compact");
+    await eventually(() => {
+      expect(summarize).toHaveBeenCalledTimes(1);
+    });
+    expect(createResearchService).toHaveBeenCalledWith("model", "", "none");
+
+    await view.setMcpServerEnabled("tracker", false);
+    expect(submit().disabled).toBe(true);
+    expect(submit().getAttribute("aria-label")).toBe(noIndex);
+    ask("And now?");
+    await view.runCommand({ contextPaths: [], question: "And now?", submit: true });
+    expect(turns).toHaveLength(1);
+
+    await sessions.start(sessionId, {
+      question: "Without servers?",
+      chatHistory: [],
+      appendQuestion: true,
+      contextPaths: [],
+      activeFilePath: undefined,
+      includeActiveFile: false,
+      includeContextDiagnostics: false,
+      modelLabel: "Model",
+    });
+    await eventually(() => {
+      expect(turns[1]).toEqual({ searchMode: "indexOnly", indexOptional: false });
+      expect(submit().dataset.mode).toBe("ask");
+    });
+
+    await view.setMcpServerEnabled("tracker", true);
+    expect(submit().disabled).toBe(false);
+    model.toolsEnabled = false;
+    await view.setMcpServerEnabled("tracker", true);
+    expect(submit().getAttribute("aria-label")).toBe(noIndex);
+
+    model.toolsEnabled = true;
+    sessions.update(sessionId, {
+      chatSettings: { ...view.displayedSession!.chatSettings, researchMode: "instant" },
+    });
+    await view.setMcpServerEnabled("tracker", true);
+    expect(submit().disabled).toBe(false);
+    await sessions.start(sessionId, {
+      question: "In Instant?",
+      chatHistory: [],
+      appendQuestion: true,
+      contextPaths: [],
+      activeFilePath: undefined,
+      includeActiveFile: false,
+      includeContextDiagnostics: false,
+      modelLabel: "Model",
+    });
+    await eventually(() => {
+      expect(turns[2]).toEqual({ searchMode: "indexOnly", indexOptional: true });
+    });
+    takeNotices();
     await leaf.detach();
   });
 });
@@ -1013,6 +1570,44 @@ describe("chat view report export", () => {
         undefined,
       ),
     );
+  });
+});
+
+describe("chat view report fixes", () => {
+  it("names the sources a branch searches only in a chat that has the index or web search", async () => {
+    const state = proposingResearch();
+    const reference = {
+      researchId: state.researchId,
+      artifact: "plan" as const,
+      revision: state.revision,
+    };
+    const review = async (
+      chatSettings: SavedChat["chatSettings"],
+      services: Partial<AttestChatViewServices> = {},
+    ): Promise<string> => {
+      const chat: SavedChat = {
+        ...savedChat,
+        chatSettings,
+        messages: [
+          ...savedChat.messages,
+          { role: "assistant", content: "", createdAt: summary.updatedAt, research: reference },
+        ],
+        deepResearch: { status: "ready", section: nextResearchSection(null, state) },
+      };
+      const { view, leaf } = await openView({ loadSavedChat: async () => chat, ...services });
+      view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")!.click();
+      const card = () => view.contentEl.querySelector(".attest-research-review");
+      await eventually(() => expect(card()).not.toBeNull());
+      const text = card()!.textContent!;
+      await leaf.detach();
+      return text;
+    };
+
+    expect(await review(savedChat.chatSettings)).toContain("Searches your notes");
+    const unbuilt = { hasUsableIndex: () => false, isWebSearchEnabled: () => false };
+    expect(
+      await review({ ...savedChat.chatSettings, searchMode: "indexAndWeb" }, unbuilt),
+    ).not.toContain("Searches");
   });
 });
 
@@ -1562,7 +2157,7 @@ describe("chat view plan regeneration", () => {
 });
 
 describe("chat view research plan mode", () => {
-  it("keeps the chosen mode with its chat, through an open plan editor, a running turn and a reload", async () => {
+  function researchPlanChat() {
     const pending = pendingResearch(
       researchPlan([researchBranch(1), researchBranch(2, { priority: "optional" })]),
     );
@@ -1582,31 +2177,37 @@ describe("chat view research plan mode", () => {
       ],
       deepResearch: { status: "ready", section: nextResearchSection(null, pending) },
     };
+    return { chat, pending, reference, researchId };
+  }
+
+  async function openPlanChat(overrides: Partial<AttestChatViewServices>) {
+    const opened = await openView(overrides);
+    const root = opened.view.contentEl;
+    root.querySelector<HTMLButtonElement>(".attest-chat__saved-open")!.click();
+    const dropdown = () =>
+      root.querySelector<HTMLButtonElement>(".attest-research-mode__dropdown")!;
+    await eventually(() => expect(dropdown()).not.toBeNull());
+    const button = (label: string) =>
+      [...root.querySelectorAll("button")].find((entry) => entry.textContent === label)!;
+    const choose = (label: string) => {
+      dropdown().click();
+      [...document.querySelectorAll<HTMLElement>(".menu .menu-item")]
+        .find((item) => item.textContent?.startsWith(label))!
+        .click();
+      document.querySelector(".menu")!.remove();
+    };
+    return { ...opened, root, dropdown, button, choose };
+  }
+
+  it("keeps the chosen mode through the plan editor and a running turn", async () => {
+    const { chat, pending, reference, researchId } = researchPlanChat();
     const runs = gatedResearch();
     const { manager, repository } = createTestSessionManager({
       createResearchService: runs.service,
     });
     await repository.saveChat(chat);
     const stored = async () => (await repository.loadChat(chat.id))!.chatSettings.researchPlanMode;
-    const open = async (overrides: Partial<AttestChatViewServices>) => {
-      const opened = await openView(overrides);
-      const root = opened.view.contentEl;
-      root.querySelector<HTMLButtonElement>(".attest-chat__saved-open")!.click();
-      const dropdown = () =>
-        root.querySelector<HTMLButtonElement>(".attest-research-mode__dropdown")!;
-      await eventually(() => expect(dropdown()).not.toBeNull());
-      const button = (label: string) =>
-        [...root.querySelectorAll("button")].find((entry) => entry.textContent === label)!;
-      const choose = (label: string) => {
-        dropdown().click();
-        [...document.querySelectorAll<HTMLElement>(".menu .menu-item")]
-          .find((item) => item.textContent?.startsWith(label))!
-          .click();
-        document.querySelector(".menu")!.remove();
-      };
-      return { ...opened, root, dropdown, button, choose };
-    };
-    const first = await open({ sessions: manager, loadSavedChat: async () => chat });
+    const first = await openPlanChat({ sessions: manager, loadSavedChat: async () => chat });
 
     first.choose("Propose steps");
     await eventually(async () => expect(await stored()).toEqual({ researchId, mode: "propose" }));
@@ -1671,8 +2272,17 @@ describe("chat view research plan mode", () => {
     first.choose("Propose steps");
     await eventually(async () => expect(await stored()).toEqual({ researchId, mode: "propose" }));
     await first.leaf.detach();
+  });
 
-    const reloaded = await open({
+  it("restores the saved plan mode and applies a stale menu to its owning chat", async () => {
+    const { chat, pending, researchId } = researchPlanChat();
+    const { repository } = createTestSessionManager();
+    await repository.saveChat({
+      ...chat,
+      researchSection: nextResearchSection(null, pending),
+      chatSettings: { ...chat.chatSettings, researchPlanMode: { researchId, mode: "propose" } },
+    });
+    const reloaded = await openPlanChat({
       sessions: createTestSessionManager({ repository }).manager,
       loadSavedChat: async () => (await repository.loadChat(chat.id))!,
     });
@@ -1916,21 +2526,21 @@ it("keeps the open sources view on the chat's status through mode, depth and set
   await eventually(() => expect(view.displayedSession?.chatId).toBe(savedChat.id));
 
   root.querySelector<HTMLButtonElement>('button[aria-label="Conversation sources"]')!.click();
-  expect(status()).toBe("Web index: on · first-model instant default");
+  expect(status()).toBe("External sources index: on · first-model instant default");
   await eventually(() => {
     expect(document.body.textContent).toContain("No web sources yet.");
     expect(document.body.textContent).toContain("No vault files used yet.");
   });
 
   pick(".attest-chat__dropdown--research-mode", "Thinking");
-  expect(status()).toBe("Web index: on · first-model thinking default");
+  expect(status()).toBe("External sources index: on · first-model thinking default");
 
   pick(".attest-chat__dropdown--thinking-level", "Economy");
-  expect(status()).toBe("Web index: on · first-model thinking conservative");
+  expect(status()).toBe("External sources index: on · first-model thinking conservative");
 
   embedding = "second-model";
   view.redisplay();
-  expect(status()).toBe("Web index: on · second-model thinking conservative");
+  expect(status()).toBe("External sources index: on · second-model thinking conservative");
   await leaf.detach();
 });
 

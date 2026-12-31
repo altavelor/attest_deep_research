@@ -1,6 +1,7 @@
 import { ChatImagePart, ChatMessage } from "@core/agent/protocol";
 import { RetrievedChunk } from "@core/model/source";
 import { sourceLabel } from "@core/retrieval/citations";
+import { frameMcpText, isMcpSource, mcpProvenance } from "@core/retrieval/mcpSource";
 import { answerBlockRule, BLOCK_FORMAT_RULE } from "./answerBlockRules";
 import { ANSWER_VOICE_RULES } from "./answerVoice";
 import { type AttachedImageListing, userImagesNote } from "./userImages";
@@ -9,6 +10,8 @@ import { labelResearchEvidence, LabeledChunk } from "./citationLabels";
 import type { ConversationRegistryPromptView } from "@core/chat/sourceRegistry";
 import { joinPromptParts } from "@core/diagnosticsPrompt";
 import type { PromptPart } from "@core/diagnosticsPromptTypes";
+import type { McpTurnSource } from "@core/mcp";
+import { buildMcpSourcesSection } from "./thinking-prompt/promptMcp";
 
 const PART_SEPARATOR = "\n\n";
 
@@ -35,9 +38,12 @@ const INSTANT_BLOCK_POLICY = [
 ].join("\n");
 
 export interface ResearchSystemPromptOptions {
+  systemPromptAdditions?: string;
   indexDescription?: string;
 
   noteToolNames?: readonly string[];
+
+  mcpSources?: readonly McpTurnSource[];
 
   now?: Date;
 }
@@ -101,6 +107,10 @@ export function buildResearchSystemPromptParts(
     if (vaultTools) parts.push({ id: "vault-tools", text: vaultTools });
   }
 
+  if (options.mcpSources) {
+    parts.push({ id: "mcp-sources", text: buildMcpSourcesSection(options.mcpSources, true) });
+  }
+
   if (options.indexDescription) {
     parts.push({
       id: "index-description",
@@ -113,6 +123,9 @@ export function buildResearchSystemPromptParts(
       ].join("\n"),
     });
   }
+
+  const additions = options.systemPromptAdditions?.trim();
+  if (additions) parts.push({ id: "system-prompt-additions", text: additions });
 
   return parts;
 }
@@ -376,7 +389,8 @@ export function extractFollowUpQuestions(answer: string): string[] {
 
 function formatEvidenceItem({ label, chunk }: LabeledChunk): string {
   const header = `[${label}] ${sourceLabel(chunk.source)}${webSourceHint(chunk)}`;
-  return [header, truncateEvidenceText(chunk.text)].join("\n");
+  const item = [header, truncateEvidenceText(chunk.text)].join("\n");
+  return isMcpSource(chunk.source) ? frameMcpText(item) : item;
 }
 
 /**
@@ -388,8 +402,10 @@ function webSourceHint(chunk: RetrievedChunk): string {
   if (chunk.source.kind !== "web") {
     return "";
   }
-  const reliability = chunk.source.wasContentFetched ? "fetched page" : "search snippet";
   const date = chunk.source.retrievedAt.slice(0, 10);
+  const provenance = mcpProvenance(chunk.source);
+  if (provenance) return ` — ${provenance}, retrieved ${date}`;
+  const reliability = chunk.source.wasContentFetched ? "fetched page" : "search snippet";
   return ` — ${chunk.source.url} (${reliability}, retrieved ${date})`;
 }
 

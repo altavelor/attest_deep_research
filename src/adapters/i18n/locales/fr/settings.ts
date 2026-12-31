@@ -16,6 +16,12 @@ export const settings: EnSettingsMessages = {
   "settings.tab.setup.rerunAction": "Relancer la configuration",
   "settings.tab.setup.action": "Lancer la configuration",
 
+  "settings.advanced.systemPromptAdditions.name": "Instructions supplémentaires du prompt système",
+  "settings.advanced.systemPromptAdditions.desc":
+    "Ces instructions accompagnent le prompt système standard dans les chats Instant et Thinking. Laissez le champ vide pour utiliser uniquement le prompt standard.",
+  "settings.advanced.systemPromptAdditions.saveError":
+    "Impossible d’enregistrer les instructions supplémentaires.",
+
   "settings.advanced.debugMode.name": "Mode débogage",
   "settings.advanced.debugMode.desc":
     "Journaliser le détail des requêtes et des réponses du plugin. Les clés API sont masquées.",
@@ -64,11 +70,12 @@ export const settings: EnSettingsMessages = {
     "Utiliser le web pour les questions d’actualité",
   "settings.retrieval.useWebWhenFreshnessNeeded.desc":
     "Donner plus de budget aux preuves web pour les questions d’actualité ou de dernière heure.",
-  "settings.retrieval.webIndex.enabled.name": "Utiliser l’index web",
+  "settings.retrieval.webIndex.enabled.name": "Utiliser l’index des sources externes",
   "settings.retrieval.webIndex.enabled.desc":
-    "Garder les pages lues par une conversation dans un index par conversation et les chercher par sens.",
-  "settings.retrieval.webIndex.model.name": "Modèle de l’index web",
-  "settings.retrieval.webIndex.model.desc": "Modèle d’embeddings pour les pages web.",
+    "Conserver les pages web lues dans une conversation dans un index propre à celle-ci et les rechercher par le sens. Si l’option est désactivée, les pages sont lues directement, dans tous les modes et à toutes les profondeurs.",
+  "settings.retrieval.webIndex.model.name": "Modèle de l’index des sources externes",
+  "settings.retrieval.webIndex.model.desc":
+    "Modèle d’embeddings utilisé pour les pages web. Les tailles de fragment et de lot viennent du profil d’index actif.",
   "settings.retrieval.webIndex.model.fromIndexProfile": "Selon le profil d’index actif",
   "settings.retrieval.webIndex.model.deletedOption": "Profil supprimé",
   "settings.retrieval.webIndex.model.issue.missing":

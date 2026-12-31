@@ -43,6 +43,7 @@ export class FileAttachedFileStore implements AttachedFileStore {
       quotaBytes: this.quotaBytes,
       fileName: FILE_NAME,
       countsToQuota: (name) => name.endsWith(".bin"),
+      maxCopyFileBytes: (name) => (name.endsWith(".bin") ? this.maxFileBytes : MAX_SIDECAR_BYTES),
       invalidOwner: "Invalid attached file owner.",
       ...(options.onWarning ? { onWarning: options.onWarning } : {}),
     });
@@ -115,6 +116,10 @@ export class FileAttachedFileStore implements AttachedFileStore {
 
   adopt(sessionId: string, chatId: string): Promise<void> {
     return this.folders.adopt(sessionId, chatId);
+  }
+
+  copy(owner: ChatImageOwner, chatId: string): Promise<() => Promise<void>> {
+    return this.folders.copy(owner, chatId);
   }
 
   delete(owner: ChatImageOwner): Promise<void> {

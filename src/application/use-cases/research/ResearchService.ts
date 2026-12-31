@@ -2,7 +2,7 @@ import type { PageExtractor } from "@application/ports/pageExtractor";
 import { TokenUsageMeter } from "./TokenUsageMeter";
 import { withRunDiagnostics } from "./runDiagnostics";
 import { summarizeCompactionWithModel } from "@application/use-cases/chat/ChatCompaction";
-import { SearchProvider } from "@application/ports/web";
+import { SearchProvider, type WebPageReader } from "@application/ports/web";
 import { VaultWriter } from "@application/ports/vault";
 import { ApiFormat, ChatModelProvider, ChatRequest, ModelRoundProvider } from "@core/agent";
 import { PageToolSet, ToolCallingCapabilities } from "@core/agent";
@@ -16,6 +16,7 @@ import type {
   PageRenderer,
   PdfPageServices,
   PictureServices,
+  McpTurnToolset,
 } from "@application/ports";
 import {
   ContextIndexDiagnostics,
@@ -73,8 +74,10 @@ export interface ResearchServiceOptions {
   retriever?: ResearchRetriever;
   chatModel: ChatModelProvider;
   chatModelName: string;
+  systemPromptAdditions?: string;
   chatOptions?: Pick<ChatRequest, "temperature" | "maxTokens">;
   searchProvider?: SearchProvider;
+  webPageReader?: WebPageReader;
   webPages?: ChatWebPages;
   imageSearch?: ImageSearchRegistry;
   documentImages?: DocumentImageLookup;
@@ -150,7 +153,7 @@ export class ResearchService implements ConversationEngine {
   private readonly subAgentRunnerDeps: SubAgentRunnerDeps;
   private readonly subAgentSources: Pick<
     ResearchServiceOptions,
-    "noteTools" | "retriever" | "searchProvider" | "urlStatusChecker" | "webPages"
+    "noteTools" | "retriever" | "searchProvider" | "webPageReader" | "urlStatusChecker" | "webPages"
   >;
   private readonly now: () => Date;
   private readonly chatImages: ResearchServiceOptions["chatImages"];
@@ -213,6 +216,7 @@ export class ResearchService implements ConversationEngine {
       reasoning: options.reasoning,
       reasoningDiagnostics: options.reasoningDiagnostics,
       chatModelName: options.chatModelName,
+      systemPromptAdditions: options.systemPromptAdditions,
       chatOptions,
       contextLimitTokens: options.contextLimitTokens,
       now,
@@ -226,7 +230,8 @@ export class ResearchService implements ConversationEngine {
     this.subAgentRunnerDeps = {
       toolsetFactory,
       ...(options.searchProvider ? { searchProvider: options.searchProvider } : {}),
-      modelRound: options.modelRound ?? options.modelRoundFactory(options.chatModel),
+      modelRound: unmetered.modelRound ?? unmetered.modelRoundFactory(unmetered.chatModel),
+      scopeModelRound: (provider, id) => this.usage.agentRoundProvider(provider, id),
       model: options.chatModelName,
       temperature: chatOptions.temperature,
       maxTokens: chatOptions.maxTokens,
@@ -238,12 +243,14 @@ export class ResearchService implements ConversationEngine {
       webPages: options.webPages,
       retriever: options.retriever,
       searchProvider: options.searchProvider,
+      webPageReader: options.webPageReader,
       urlStatusChecker: options.urlStatusChecker,
     };
 
     const deps: ResearchStrategyDeps = {
       chatModel: options.chatModel,
       chatModelName: options.chatModelName,
+      systemPromptAdditions: options.systemPromptAdditions,
       chatOptions,
       apiFormat: options.apiFormat,
       modelRound: options.modelRound,
@@ -262,6 +269,7 @@ export class ResearchService implements ConversationEngine {
       retriever: options.retriever,
       urlStatusChecker: options.urlStatusChecker,
       searchProvider: options.searchProvider,
+      webPageReader: options.webPageReader,
       ...(options.imageSearch ? { imageSearch: options.imageSearch } : {}),
       ...(options.documentImages ? { documentImages: options.documentImages } : {}),
       ...(options.picturesAvailable && options.pictureServices
@@ -280,6 +288,7 @@ export class ResearchService implements ConversationEngine {
       toolsetFactory,
       webPages: options.webPages,
       toolsEnabled: options.toolsEnabled === true && options.noteTools !== undefined,
+      modelToolsEnabled: options.toolsEnabled === true,
       toolCapabilities,
       toolCapabilityProvenance: options.toolCapabilityProvenance,
       toolCapabilityProbeAudit: options.toolCapabilityProbeAudit,
@@ -303,7 +312,7 @@ export class ResearchService implements ConversationEngine {
       now,
       createBranchEngine: () => new SubAgentRunner(this.subAgentRunnerDeps),
       branchSources: this.subAgentSources,
-      branchExecution: (web, pageToolSet) => this.subAgentExecution(web, pageToolSet),
+      branchExecution: (web, pageToolSet, mcp) => this.subAgentExecution(web, pageToolSet, mcp),
       ...(options.researchTimer ? { setTimer: options.researchTimer } : {}),
       researchLabels: options.researchLabels ?? { labelsFor: () => ENGLISH_RESEARCH_LABELS },
       onStage: (stage) => this.usage.enter(stage),
@@ -436,10 +445,11 @@ export class ResearchService implements ConversationEngine {
   private subAgentExecution(
     web: ResearchModeWebParameters,
     pageToolSet: PageToolSet,
+    mcp?: McpTurnToolset,
   ): SubAgentExecutionPort {
     return createSubAgentExecution({
       runner: this.subAgentRunnerDeps,
-      sources: { ...this.subAgentSources, pageToolSet },
+      sources: { ...this.subAgentSources, pageToolSet, ...(mcp ? { mcp } : {}) },
       web,
       apiFormat: this.apiFormat,
       now: this.now,

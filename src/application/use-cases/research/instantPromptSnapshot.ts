@@ -1,4 +1,5 @@
 import { joinPromptParts, snapshotRunPrompt } from "@core/diagnosticsPrompt";
+import { withholdMcpText } from "@core/retrieval";
 import type { PromptPart, RunPromptSnapshot } from "@core/diagnosticsPromptTypes";
 import {
   buildResearchPromptParts,
@@ -28,8 +29,10 @@ export function snapshotInstantPrompt(
 ): RunPromptSnapshot {
   const historyMessages = options.chatHistory?.length ?? 0;
   const system = joinPromptParts(systemParts, "\n\n");
-  const withoutHistory = joinPromptParts(
-    buildResearchPromptParts({ ...options, chatHistory: [] }),
+  const inputParts = buildResearchPromptParts({ ...options, chatHistory: [] });
+  const withoutHistory = joinPromptParts(inputParts, "\n\n");
+  const shown = joinPromptParts(
+    inputParts.map((part) => ({ ...part, text: withholdMcpText(part.text) })),
     "\n\n",
   );
   return snapshotRunPrompt({
@@ -40,6 +43,6 @@ export function snapshotInstantPrompt(
           history: { messages: historyMessages, chars: prompt.length - withoutHistory.text.length },
         }
       : {}),
-    input: [{ role: "user", content: withoutHistory.text, sections: withoutHistory.sections }],
+    input: [{ role: "user", content: shown.text, sections: shown.sections }],
   });
 }

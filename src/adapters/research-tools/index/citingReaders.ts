@@ -3,6 +3,8 @@ import { PAGE_UNAVAILABLE, sectionCursor } from "@adapters/chat-web";
 import type { FindInIndexMatch, IndexChunkReadResult } from "@application/ports";
 import type { EvidenceRegistry } from "@application/sources";
 import { toolFailure, type Tool, type ToolContext } from "@core/agent";
+import type { WebSourceReference } from "@core/model";
+import { frameMcpTextIf, isMcpSource } from "@core/retrieval";
 import {
   citePagePassages,
   type PageSearchDeps,
@@ -29,6 +31,11 @@ type PageMatch = FindInIndexMatch &
 
 function isPageMatch(match: FindInIndexMatch): match is PageMatch {
   return match.passage !== undefined && match.source.kind === "web";
+}
+
+/** Names a page source for the model, without the internal address of text an MCP server supplied. */
+function shownPageSource(source: WebSourceReference, url: string) {
+  return { kind: "web", title: source.title, ...(isMcpSource(source) ? {} : { url }) };
 }
 
 /** Returns how much of the text around a match has to be recorded for the match to be citable. */
@@ -114,9 +121,9 @@ async function citeChunks(
       lastChunkIndex: passage.preferred ? position.ordinal : held.at(-1)?.ordinal,
       evidenceId: passage.evidenceId,
       resultId: passage.resultId,
-      text: passage.text,
+      text: frameMcpTextIf(isMcpSource(source), passage.text),
       truncated: chunk.truncated || cut,
-      source: { kind: "web", title: source.title, url: source.url },
+      source: shownPageSource(source, source.url),
     });
   }
   return cited;
@@ -233,12 +240,14 @@ export function citingFinder(tool: Tool, pages: PageSearchDeps): Tool {
           length: passage.text.length,
         });
         const { passage: _read, source, ...match } = item;
+        const fromMcp = isMcpSource(source);
         items.push({
           ...match,
-          context: passage.text.replace(/\s+/g, " ").trim(),
+          match: frameMcpTextIf(fromMcp, match.match),
+          context: frameMcpTextIf(fromMcp, passage.text.replace(/\s+/g, " ").trim()),
           evidenceId: passage.evidenceId,
           resultId: passage.resultId,
-          source: { kind: "web", title: source.title, url: passage.url },
+          source: shownPageSource(source, passage.url),
         });
       }
       return {

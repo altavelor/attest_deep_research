@@ -25,10 +25,11 @@ export interface TestSessionManagerOptions {
   createResearchService?: ChatSessionEnvironment["createResearchService"];
   repository?: ChatRepository;
   now?: () => Date;
-  persistDiagnostics?: boolean;
+  persistDiagnostics?: boolean | (() => boolean);
   logError?(error: unknown): void;
   createSubAgentSessionManager?: SubAgentSessionManagerFactory;
   webPages?: ChatSessionEnvironment["webPages"];
+  createMcpTurnToolset?: ChatSessionEnvironment["createMcpTurnToolset"];
   chatImages?: ChatSessionEnvironment["chatImages"];
   chatFiles?: ChatSessionEnvironment["chatFiles"];
 }
@@ -44,7 +45,10 @@ export function createTestSessionManager(options: TestSessionManagerOptions = {}
   let sequence = 0;
   const manager = new ChatSessionManager({
     repository,
-    persistDiagnostics: () => options.persistDiagnostics === true,
+    persistDiagnostics: () =>
+      typeof options.persistDiagnostics === "function"
+        ? options.persistDiagnostics()
+        : options.persistDiagnostics === true,
     environment: {
       createResearchService:
         options.createResearchService ??
@@ -60,6 +64,9 @@ export function createTestSessionManager(options: TestSessionManagerOptions = {}
         selectConversationRegistryPromptView(registry, question),
       ...(options.logError ? { logError: options.logError } : {}),
       ...(options.webPages ? { webPages: options.webPages } : {}),
+      ...(options.createMcpTurnToolset
+        ? { createMcpTurnToolset: options.createMcpTurnToolset }
+        : {}),
       ...(options.chatImages ? { chatImages: options.chatImages } : {}),
       ...(options.chatFiles ? { chatFiles: options.chatFiles } : {}),
       ...(options.createSubAgentSessionManager

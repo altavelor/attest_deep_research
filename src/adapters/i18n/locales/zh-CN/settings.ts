@@ -14,6 +14,11 @@ export const settings: EnSettingsMessages = {
   "settings.tab.setup.rerunAction": "重新运行设置",
   "settings.tab.setup.action": "运行设置",
 
+  "settings.advanced.systemPromptAdditions.name": "系统提示词补充",
+  "settings.advanced.systemPromptAdditions.desc":
+    "在 Instant 和 Thinking 对话中，这些指令会随标准系统提示词一起发送。留空时仅使用标准提示词。",
+  "settings.advanced.systemPromptAdditions.saveError": "无法保存系统提示词补充。",
+
   "settings.advanced.debugMode.name": "调试模式",
   "settings.advanced.debugMode.desc": "记录插件请求与响应详情。API 密钥会被隐去。",
   "settings.advanced.deleteChats.name": "删除所有聊天",
@@ -55,11 +60,12 @@ export const settings: EnSettingsMessages = {
   "settings.retrieval.useWebWhenFreshnessNeeded.name": "时效性问题使用网络",
   "settings.retrieval.useWebWhenFreshnessNeeded.desc":
     "对涉及当前或最新信息的问题，给网络证据更多预算。",
-  "settings.retrieval.webIndex.enabled.name": "使用网页索引",
+  "settings.retrieval.webIndex.enabled.name": "使用外部来源索引",
   "settings.retrieval.webIndex.enabled.desc":
-    "把对话读取的网页保存在每个对话的索引中，并按语义搜索。",
-  "settings.retrieval.webIndex.model.name": "网页索引模型",
-  "settings.retrieval.webIndex.model.desc": "用于网页的嵌入模型。",
+    "将对话读取过的网页保存在该对话专属的索引中，并按语义搜索。关闭后，所有模式和任何深度都直接读取网页。",
+  "settings.retrieval.webIndex.model.name": "外部来源索引模型",
+  "settings.retrieval.webIndex.model.desc":
+    "用于网页的嵌入模型。分块大小和批量大小取自当前使用的索引配置。",
   "settings.retrieval.webIndex.model.fromIndexProfile": "沿用当前索引配置",
   "settings.retrieval.webIndex.model.deletedOption": "已删除的配置",
   "settings.retrieval.webIndex.model.issue.missing": "所选嵌入模型配置已被删除。将直接读取网页。",

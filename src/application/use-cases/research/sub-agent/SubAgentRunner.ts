@@ -48,6 +48,7 @@ export interface SubAgentRunnerDeps {
   searchProvider?: SearchProvider;
 
   modelRound: ModelRoundProvider;
+  scopeModelRound?: (provider: ModelRoundProvider, sessionId?: string) => ModelRoundProvider;
   model: string;
   temperature?: number;
   maxTokens?: number;
@@ -142,6 +143,13 @@ export class SubAgentRunner implements SubAgentPort {
         parallelToolCalls: SUB_AGENT_POLICY.parallelToolCalls,
         pageScope: created.tools.pageScope(INDEX_SEARCH_TOOL),
         pageToolSet: created.tools.pageToolSet(),
+        ...(created.tools.pageContent() ? { pageContent: created.tools.pageContent() } : {}),
+        ...(toolsetOptions.mcp
+          ? {
+              mcpSources: toolsetOptions.mcp.sources(),
+              ...(toolsetOptions.mcpEvidence === true ? { mcpEvidence: true } : {}),
+            }
+          : {}),
       },
     });
     messages.splice(1, 0, {
@@ -149,12 +157,15 @@ export class SubAgentRunner implements SubAgentPort {
       content: buildSubAgentFraming({
         maxSearches,
         ...(input.resources ? { resources: input.resources } : {}),
+        ...(toolsetOptions.mcp && !created.tools.has("search_web") ? { webSearchTool: false } : {}),
       }),
     });
 
+    const modelRound =
+      this.deps.scopeModelRound?.(this.deps.modelRound, input.sessionId) ?? this.deps.modelRound;
     let draftSnapshot: ResearchEvidenceSnapshot | undefined;
     const result = await new ThinkingResearchRunner({
-      modelRound: this.deps.modelRound,
+      modelRound,
       model: this.deps.model,
       messages,
       tools: created.tools,
@@ -220,6 +231,7 @@ export class SubAgentRunner implements SubAgentPort {
         input,
         snapshot,
         created.tools.pageToolSet(),
+        modelRound,
         log,
       );
     }
@@ -278,6 +290,7 @@ export class SubAgentRunner implements SubAgentPort {
     input: SubAgentRunInput,
     snapshot: ResearchEvidenceSnapshot,
     pageToolSet: PageToolSet | undefined,
+    modelRound: ModelRoundProvider,
     log: (event: SubAgentLogEvent) => void,
   ): Promise<string> {
     const logStart = (excerpts: string[]): string[] => {
@@ -297,7 +310,7 @@ export class SubAgentRunner implements SubAgentPort {
     const answer = await synthesizeBoundedAnswer((evidenceChars) => {
       const excerpts = logStart(forcedAnswerExcerpts(snapshot, evidenceChars, pageToolSet));
       return {
-        modelRound: this.deps.modelRound,
+        modelRound,
         model: this.deps.model,
         messages: [
           {

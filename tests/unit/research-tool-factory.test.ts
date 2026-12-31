@@ -2,6 +2,8 @@ import { createResearchToolRegistry } from "@adapters/research-tools";
 import { ResearchRetriever } from "@application/contracts";
 import type { ImageCandidate } from "@core/media";
 import { ChatWebPages, SearchProvider, VaultWriter } from "@application/ports";
+import { fakeChatWebPages } from "../support/chatWebPagesFake";
+import { mcpSourceToolset } from "../support/mcpSourceToolset";
 import { fakeParentRun, recordingDelegator } from "../support/subAgentSessions";
 import { mapSourcesContext } from "../support/mapSourcesFakes";
 import { ImageDeliveryQueue } from "@application/research";
@@ -174,6 +176,112 @@ describe("createResearchToolRegistry", () => {
             : "vault-and-pages";
       expect(created.tools.pageScope("search_index")).toBe(scope);
       expect(created.tools.pageToolSet()).toBe(scope && (pageToolSet ?? "basic"));
+    },
+  );
+
+  it.each([
+    [
+      "the chat index, whose pages are the saved MCP results",
+      false,
+      ["search_index", "list_index_sources", "read_index_chunk", "add_to_index"],
+      ["find_in_pages", "read_page_range"],
+    ],
+    [
+      "the memory of the run, with the text kept until the answer ends",
+      true,
+      ["find_in_pages", "read_page_range", "add_to_index"],
+      ["search_index", "list_index_sources", "read_index_chunk"],
+    ],
+  ])("offers a run with an MCP source and no web search %s", (_name, direct, offered, absent) => {
+    const webPages = direct ? { ...fakeChatWebPages(), direct: true } : fakeChatWebPages();
+    const created = createResearchToolRegistry({
+      availability: {
+        searchMode: "indexOnly",
+        noteAccess: false,
+        activeFileAccess: false,
+        noteMutationAccess: false,
+        retrieverAvailable: false,
+        webProviderAvailable: true,
+      },
+      searchProvider: { search: vi.fn(), fetchPage: vi.fn() },
+      webPages,
+      mcp: mcpSourceToolset("Text."),
+      mcpEvidence: true,
+    });
+    const names = created.tools.definitions().map((definition) => definition.function.name);
+
+    expect(names).toEqual(expect.arrayContaining(offered));
+    for (const name of [...absent, "search_web", "fetch_web_page", "load_web_pages"]) {
+      expect(names).not.toContain(name);
+    }
+    expect(created.tools.pageContent()).toBe("mcp");
+    const [add] = created.tools.definitions(["add_to_index"]);
+    expect(add!.function.description.includes("for the rest of this answer")).toBe(direct);
+  });
+
+  it("registers the page tools once for a run that keeps its pages in memory, searches the web and has an MCP source", () => {
+    const created = createResearchToolRegistry({
+      availability: {
+        searchMode: "webOnly",
+        noteAccess: false,
+        activeFileAccess: false,
+        noteMutationAccess: false,
+        retrieverAvailable: false,
+        webProviderAvailable: true,
+      },
+      searchProvider: { search: vi.fn(), fetchPage: vi.fn() },
+      webPages: { ...fakeChatWebPages(), direct: true },
+      mcp: mcpSourceToolset("Text."),
+      mcpEvidence: true,
+    });
+    const names = created.tools.definitions().map((definition) => definition.function.name);
+
+    expect(names).not.toContain("add_to_index");
+    expect(names.filter((name) => name === "find_in_pages")).toHaveLength(1);
+    expect(names.filter((name) => name === "read_page_range")).toHaveLength(1);
+    expect(created.tools.pageContent()).toBeUndefined();
+  });
+
+  it.each([
+    ["webOnly", true],
+    ["indexAndWeb", true],
+    ["indexOnly", false],
+    ["none", false],
+  ] as const)(
+    "exposes MCP link reading in %s only when web is enabled",
+    async (searchMode, readable) => {
+      const url = "https://example.com/article";
+      const fetchPage = vi.fn().mockResolvedValue({
+        ok: true,
+        finalUrl: url,
+        content: "Article text.",
+        contentType: "text/html",
+        truncated: false,
+      });
+      const created = createResearchToolRegistry({
+        availability: {
+          searchMode,
+          noteAccess: false,
+          activeFileAccess: false,
+          noteMutationAccess: false,
+          retrieverAvailable: false,
+          webProviderAvailable: false,
+        },
+        webPageReader: { fetchPage },
+        mcp: mcpSourceToolset(url),
+        mcpEvidence: true,
+      });
+      expect(created.tools.has("search_web")).toBe(false);
+      expect(created.tools.has("fetch_url")).toBe(readable);
+      if (readable) {
+        const result = await created.tools.execute({
+          id: "read",
+          name: "fetch_url",
+          arguments: { url },
+        });
+        expect(result).toMatchObject({ ok: true, value: { content: "Article text." } });
+        expect(fetchPage).toHaveBeenCalledWith(url, expect.anything());
+      }
     },
   );
 

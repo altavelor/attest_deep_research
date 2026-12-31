@@ -4,6 +4,7 @@ import {
   isWebSourceActivation,
   WebSourceActivation,
 } from "@core/web";
+import { readMcpServerProfiles } from "@core/mcp";
 import { DEFAULT_RESEARCH_EXPORT_FOLDER, checkExportFolder } from "@core/research/deepResearch";
 import type { IndexProfile } from "@adapters/indexing";
 import {
@@ -29,6 +30,8 @@ export function normalizeSettingsState(settings: AttestSettings): void {
       ? normalizeVaultFolder(settings.downloadFolder)
       : DEFAULT_DOWNLOAD_FOLDER;
   settings.researchExportFolder = researchExportFolder(settings.researchExportFolder);
+  settings.systemPromptAdditions =
+    typeof settings.systemPromptAdditions === "string" ? settings.systemPromptAdditions : "";
   settings.expandSearchQuery =
     typeof settings.expandSearchQuery === "boolean" ? settings.expandSearchQuery : true;
   settings.scriptCalculations =
@@ -40,6 +43,7 @@ export function normalizeSettingsState(settings: AttestSettings): void {
   const reader = readPageReaderModel(settings.pageReaderModelProfileId);
   delete settings.pageReaderModelProfileId;
   Object.assign(settings, reader);
+  settings.mcpServers = readMcpServerProfiles(settings.mcpServers);
 }
 
 /** Keeps a stored export folder that passes the export path rules and falls back to the default. */

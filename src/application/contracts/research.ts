@@ -1,3 +1,4 @@
+import type { McpTurnToolset } from "@application/ports/mcp";
 import type { ChatAttachment } from "@core/chat/chatAttachment";
 import { RetrievalResult } from "./retrieval";
 import { RetrievalOptions, RetrievalQueryVariant } from "@core/retrieval";
@@ -143,6 +144,8 @@ export interface RunMetrics {
   outputTokens: number;
   cachedInputTokens: number;
   requests: number;
+  streamedOutputChars?: number;
+  streamedOutputCharsBySession?: Readonly<Record<string, number>>;
 }
 
 export interface ResearchRequest {
@@ -179,6 +182,7 @@ export interface ResearchRequest {
     bind(researchId: string, preset: ResearchPreset): void;
   };
   researchPlanModeOf?: (researchId: string) => ResearchPlanMode;
+  mcp?: McpTurnToolset;
 }
 
 export interface RoundEvent {

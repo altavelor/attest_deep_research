@@ -18,7 +18,7 @@ export interface RequestImagesContext {
 interface SessionImages {
   views: Set<RequestImagesContext>;
   controllers: Map<string, ChatAttachmentController>;
-  held: Set<ReadonlySet<string>>;
+  held: Set<{ sessionId: string; images: ReadonlySet<string> }>;
 }
 
 const imagesByManager = new WeakMap<ChatSessionManager, SessionImages>();
@@ -59,6 +59,11 @@ export class RequestImages {
     controller.dispose();
   }
 
+  restore(sessionId: string, attachments: readonly ChatAttachment[]): void {
+    if (!this.context.sessions.getSession(sessionId)) return;
+    this.controller(sessionId).restore(attachments);
+  }
+
   async remove(sessionId: string, id: string): Promise<void> {
     await this.shared.controllers.get(sessionId)?.remove(id);
   }
@@ -68,14 +73,15 @@ export class RequestImages {
    * removed meanwhile is deleted only if the send did not take place.
    */
   hold(sessionId: string, taken: readonly ChatAttachment[]): () => void {
-    const held = new Set(taken.map(({ chatImage }) => chatImage));
+    const images = new Set(taken.map(({ chatImage }) => chatImage));
+    const held = { sessionId, images };
     this.shared.held.add(held);
     return () => {
       this.shared.held.delete(held);
       const controller = this.shared.controllers.get(sessionId);
       if (!controller) return;
       const listed = new Set(controller.list().map(({ chatImage }) => chatImage));
-      for (const chatImage of held) {
+      for (const chatImage of images) {
         if (!listed.has(chatImage)) void controller.discard(chatImage);
       }
     };
@@ -107,7 +113,9 @@ export class RequestImages {
       supportsImages: () => this.context.getRefusal(sessionId) === null,
       getRefusal: () => this.context.getRefusal(sessionId),
       isSent: (chatImage) =>
-        [...this.shared.held].some((held) => held.has(chatImage)) ||
+        [...this.shared.held].some(
+          (held) => held.sessionId === sessionId && held.images.has(chatImage),
+        ) ||
         sessions.isRunStarting(sessionId) ||
         (sessions
           .getSession(sessionId)

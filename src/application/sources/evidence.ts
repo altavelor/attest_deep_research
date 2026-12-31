@@ -1,14 +1,21 @@
 import { Citation } from "@core/model";
-import { RetrievedChunk, SourceReference, WebSourceReference } from "@core/model";
+import type {
+  McpSourceOrigin,
+  RetrievedChunk,
+  SourceReference,
+  WebSourceReference,
+} from "@core/model";
+import { isMcpSource, mcpSourceUrl } from "@core/retrieval";
 import type { ScriptJsonValue } from "@application/ports";
 import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
 import { sha256Hex } from "@shared/sha256";
 import type { PageExtract, PageExtractCandidate } from "@core/web";
+import { validatePublicWebUrl } from "./WebUrlPolicy";
 
 export interface EvidenceCallProvenance {
   callId: string;
   query?: string;
-  tool: "search_index" | "search_web" | "fetch_web_page" | "read_note" | "get_active_note";
+  tool: "search_index" | "search_web" | "fetch_web_page" | "read_note" | "get_active_note" | "mcp";
 }
 
 export interface EvidenceProvenance {
@@ -26,6 +33,18 @@ export interface ResearchEvidenceSnapshot {
 /** Returns the shared identifier for a validated canonical page URL. */
 export function webEvidenceId(canonicalUrl: string): string {
   return `web:${sha256Hex(canonicalUrl)}`;
+}
+
+/** Returns the identifier of the stored page a cited web source keeps, or undefined when no public address names one. */
+export function citedWebEvidenceId(source: WebSourceReference): string | undefined {
+  if (isMcpSource(source)) return webEvidenceId(source.url);
+  const url = validatePublicWebUrl(source.url);
+  return url.ok ? webEvidenceId(url.url) : undefined;
+}
+
+/** Returns the identifier of the source an MCP server's full result text makes. */
+export function mcpEvidenceId(serverId: string, fullText: string): string {
+  return webEvidenceId(mcpSourceUrl(serverId, sha256Hex(fullText)));
 }
 
 export interface RegisteredWebResult {
@@ -72,6 +91,14 @@ export interface EvidenceRegistry {
     input: { evidenceId: string; source: SourceReference; content: string },
     provenance: { callId: string; tool: "read_note" | "get_active_note" },
   ): string;
+  registerMcpResult(
+    input: { origin: McpSourceOrigin; title: string; text: string; fullText: string },
+    provenance: { callId: string },
+  ): string;
+  registerMcpPage(
+    page: { url: string; title: string; snippet: string; origin: McpSourceOrigin },
+    provenance: { callId: string },
+  ): RegisteredWebResult;
   registerWebResult(
     result: { url: string; title: string; snippet: string; rank: number; providerText?: string },
     provenance: { callId: string; query: string; fetch?: boolean },

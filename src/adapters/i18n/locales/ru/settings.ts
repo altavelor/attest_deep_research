@@ -16,6 +16,12 @@ export const settings: EnSettingsMessages = {
   "settings.tab.setup.rerunAction": "Пройти настройку заново",
   "settings.tab.setup.action": "Запустить настройку",
 
+  "settings.advanced.systemPromptAdditions.name": "Дополнение к системному промпту",
+  "settings.advanced.systemPromptAdditions.desc":
+    "В режимах Instant и Thinking эти инструкции отправляются вместе со стандартным системным промптом. Оставьте поле пустым, чтобы использовать только стандартный промпт.",
+  "settings.advanced.systemPromptAdditions.saveError":
+    "Не удалось сохранить дополнение к системному промпту.",
+
   "settings.advanced.debugMode.name": "Режим отладки",
   "settings.advanced.debugMode.desc":
     "Записывать в журнал детали запросов и ответов плагина. Ключи API скрываются.",
@@ -63,11 +69,12 @@ export const settings: EnSettingsMessages = {
     "Использовать веб для вопросов об актуальном",
   "settings.retrieval.useWebWhenFreshnessNeeded.desc":
     "Давать веб-свидетельствам больше бюджета для вопросов о текущем и последнем.",
-  "settings.retrieval.webIndex.enabled.name": "Использовать веб-индекс",
+  "settings.retrieval.webIndex.enabled.name": "Использовать индекс внешних источников",
   "settings.retrieval.webIndex.enabled.desc":
-    "Хранить страницы, прочитанные чатом, в индексе чата и искать по смыслу.",
-  "settings.retrieval.webIndex.model.name": "Модель веб-индекса",
-  "settings.retrieval.webIndex.model.desc": "Модель эмбеддингов для веб-страниц.",
+    "Хранить прочитанные в чате веб-страницы в индексе этого чата и искать по ним по смыслу. Если выключить, страницы читаются напрямую — во всех режимах и на любой глубине.",
+  "settings.retrieval.webIndex.model.name": "Модель индекса внешних источников",
+  "settings.retrieval.webIndex.model.desc":
+    "Модель эмбеддингов для веб-страниц. Размеры фрагментов и пакетов берутся из активного профиля индекса.",
   "settings.retrieval.webIndex.model.fromIndexProfile": "Из активного профиля индекса",
   "settings.retrieval.webIndex.model.deletedOption": "Удалённый профиль",
   "settings.retrieval.webIndex.model.issue.missing":

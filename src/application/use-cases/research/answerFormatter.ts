@@ -9,7 +9,7 @@ import {
   type AnswerImage,
 } from "@core/media";
 import { Citation, SourceReference } from "@core/model";
-import { formatCitation } from "@core/retrieval";
+import { formatCitation, mcpSourceCaption, mcpSourceDisplay } from "@core/retrieval";
 import {
   normalizeCitationDensity,
   replaceCitationTokens,
@@ -175,6 +175,15 @@ function citationsMarkdown(
  * escaped and a destination that could terminate the link degrades to plain text.
  */
 function citationLink(source: SourceReference): string {
+  const mcp = mcpSourceDisplay(source);
+  if (mcp) {
+    const destination = markdownLinkDestination(mcp.href ?? "");
+    return destination
+      ? `[${escapeLinkText(mcp.label)}](${destination}) (MCP: ${literalMarkdown(mcp.serverName)})`
+      : literalMarkdown(mcp.label);
+  }
+  const caption = mcpSourceCaption(source);
+  if (caption !== undefined) return literalMarkdown(caption);
   if (source.kind !== "web" && isAttachedFilePath(source.path)) {
     return literalMarkdown(formatCitation(attachedDisplaySource(source)).label);
   }

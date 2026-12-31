@@ -1,4 +1,5 @@
 import {
+  citationTarget,
   formatResearchAnswerAppendBlock,
   formatResearchAnswerNote,
   researchAnswerNotePath,
@@ -6,6 +7,7 @@ import {
 import { ResearchAnswer } from "@core/answer";
 import { SourceReference } from "@core/model";
 import { separateFollowUpSection } from "@core/research";
+import { mcpOrphanSource, mcpWebSource } from "../support/factories";
 
 describe("answer formatter", () => {
   it("formats the final answer with timestamp, question, answer, citations, and follow-ups", () => {
@@ -162,6 +164,39 @@ Use local models with citations [1].
     const note = formatResearchAnswerNote(hostile);
     expect(note).not.toMatch(/[^\\]\]\(https:\/\/evil/u);
     expect(note).toContain("](https://example.com/report)");
+  });
+
+  it("names an MCP source by its claimed address or by server and tool, never by its internal address", () => {
+    const claimed = mcpWebSource({
+      serverName: "C*RM",
+      claimedUrl: "https://example.com/p)[go](https://evil.example/ x",
+    });
+    const unclaimed = mcpWebSource({
+      serverId: "mcp-9",
+      serverName: "[x](https://evil.example)",
+      tool: "lookup",
+    });
+    const note = formatResearchAnswerNote({
+      ...answer(),
+      citations: [
+        { id: "mcp-1", label: "ignored", source: claimed },
+        { id: "mcp-2", label: "ignored", source: unclaimed },
+        { id: "mcp-3", label: "ignored", source: mcpOrphanSource({ serverId: "mcp-3" }) },
+      ],
+    });
+
+    expect(note).not.toContain("mcp://");
+    expect([
+      citationTarget(claimed),
+      citationTarget(unclaimed),
+      citationTarget(mcpOrphanSource({ serverId: "mcp-3" })),
+    ]).toEqual(["https://example.com/p)[go](https://evil.example/%20x", "", ""]);
+    expect(note).toMatch(/\n3\. MCP server\n/u);
+    expect(note).toContain(
+      "](https://example.com/p%29[go]%28https://evil.example/%20x) (MCP: C&#42;RM)",
+    );
+    expect(note).toMatch(/\n2\. [^\n[]*› lookup\n/u);
+    expect(note).not.toMatch(/[^\\]\]\(https:\/\/evil/u);
   });
 });
 

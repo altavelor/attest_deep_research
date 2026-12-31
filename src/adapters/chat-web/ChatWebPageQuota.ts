@@ -2,7 +2,7 @@ import type { ChatWebPageCitations } from "./ChatWebPageCitations";
 import type { ChatWebPageFiles } from "./ChatWebPageFiles";
 import type { ChatWebPageVectors } from "./ChatWebPageVectors";
 
-/** Keeps one chat index within its byte quota by evicting the least valuable uncited pages. */
+/** Keeps one chat index within its byte quota by evicting the least valuable uncited pages, text an MCP server supplied first. */
 export class ChatWebPageQuota {
   private eviction?: { ids: Set<string>; abort: () => void };
 
@@ -23,6 +23,10 @@ export class ChatWebPageQuota {
 
   interrupt(citedIds: readonly string[]): void {
     if (citedIds.some((id) => this.eviction?.ids.has(id))) this.eviction?.abort();
+  }
+
+  guardRemoval(id: string): void {
+    this.eviction?.ids.add(id);
   }
 
   async size(): Promise<number> {
@@ -55,11 +59,13 @@ export class ChatWebPageQuota {
       .filter((page) => !this.citations.record(page).cited && page.evidenceId !== keep)
       .sort(
         (left, right) =>
-          left.status.localeCompare(right.status) || left.usedAt.localeCompare(right.usedAt),
+          Number(right.mcp !== undefined) - Number(left.mcp !== undefined) ||
+          left.status.localeCompare(right.status) ||
+          left.usedAt.localeCompare(right.usedAt),
       );
     for (const page of candidates) {
       if (this.citations.record(page).cited) continue;
-      this.eviction?.ids.add(page.evidenceId);
+      this.guardRemoval(page.evidenceId);
       if (page.state === "indexed") await this.vectors.remove(page);
       await this.files.remove(page.evidenceId);
       removed.add(page.evidenceId);
