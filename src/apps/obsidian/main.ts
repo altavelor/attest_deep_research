@@ -19,6 +19,7 @@ import {
   resolveChatModelProfile,
   resolveEmbeddingModelProfile,
   resolveServerProfile,
+  resolveToolCapabilities,
 } from "@adapters/settings";
 import { AttestSettings } from "@adapters/settings";
 import { toUserMessage } from "@core/errors";
@@ -51,7 +52,6 @@ import {
   createVectorIndexStoreForProfile,
 } from "./composition/factories";
 import { chatSourcesStatus } from "./composition/chatSourcesStatus";
-import { pageAccessForTurn } from "./composition/pageAccess";
 import { citedPagesOfSavedChat, openChatWebSources } from "./composition/webSearchFactory";
 import { createDocumentImageResolver } from "./composition/mediaFactory";
 import {
@@ -64,6 +64,7 @@ import type { SourceDocumentMetadata, SourceDocumentSummaries } from "@applicati
 import type { IndexDescriptionSource, IndexProfile } from "@adapters/indexing";
 import type { IndexRunPlan } from "./ui/settings/IndexRunModal";
 import {
+  findOptionalIndexProfile,
   indexSearchEmbedderWarning,
   requireIndexProfile,
   resolveIndexProfileForUse,
@@ -76,14 +77,22 @@ import type { AppliedOnboarding, OnboardingResult } from "@adapters/settings";
 import { fetchAvailableModels, verifyEmbeddingCapability } from "@adapters/settings";
 import { resolveProviderFetch } from "./modelProviderRuntime";
 import { createChatSessionManager } from "./composition/chatSessionFactory";
+import { createChatTurnService } from "./composition/chatTurnService";
 import { resolveChatWebEmbedding } from "./composition/indexingFactory";
 import { chatWebPageLimits } from "./composition/chatWebLimits";
+import { createMcpRuntime, mcpTurnToolsetFactory } from "./composition/mcpFactory";
+import { chatMcpChecks, checkStoredMcpServer } from "./composition/mcpStoredCheck";
 import type { ChatSessionManager } from "@application/use-cases/chat";
 
 export default class AttestPlugin extends Plugin {
   readonly defaultSettings = DEFAULT_SETTINGS;
   settings: AttestSettings = DEFAULT_SETTINGS;
   readonly logger = new PluginDebugLogger({ getSettings: () => this.settings });
+  readonly mcp = createMcpRuntime({
+    isMobile: Platform.isMobile,
+    logger: this.logger,
+    app: this.app,
+  });
   private readonly pdfTextCache = new PdfTextCache();
   private translator: UiTranslator = createTranslator(DEFAULT_LOCALE);
   private onboardingModal?: OnboardingModal;
@@ -163,14 +172,23 @@ export default class AttestPlugin extends Plugin {
   private mobileIndexingLifecycle?: MobileIndexingLifecycle;
   private ribbonIcon?: HTMLElement;
   private chatActivation?: Promise<AttestChatView>;
+  private requestedSettingsSection?: "mcp";
 
-  /** Opens the plugin's settings tab; used by in-chat notices that link to it. */
-  openSettingsTab(): void {
+  /** Opens the plugin's settings tab, remembering the section the next display scrolls to. */
+  openSettingsTab(section?: "mcp"): void {
     const setting = (
       this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }
     ).setting;
+    this.requestedSettingsSection = setting ? section : undefined;
     setting?.open();
     setting?.openTabById(this.manifest.id);
+  }
+
+  /** Returns the section the last settings request asked for and forgets it. */
+  takeRequestedSettingsSection(): "mcp" | undefined {
+    const section = this.requestedSettingsSection;
+    this.requestedSettingsSection = undefined;
+    return section;
   }
 
   /** Collaborators the composition factories need from this plugin host. */
@@ -200,30 +218,21 @@ export default class AttestPlugin extends Plugin {
   get chatSessions(): ChatSessionManager {
     this.chatSessionManager ??= createChatSessionManager({
       repository: this.createChatStore(),
-      createResearchService: async (
-        chatModelProfileId,
-        indexProfileId,
-        searchMode,
-        chatId,
-        stop,
-        depth,
-      ) =>
-        createResearchService(
-          this.composition,
-          chatModelProfileId,
-          indexProfileId,
-          searchMode,
-          chatId,
-          await pageAccessForTurn(
-            this.composition,
-            { ...depth, chatModelProfileId, searchMode, chatId },
-            stop,
-          ),
-        ),
+      createResearchService: (...turn) => createChatTurnService(this.composition, ...turn),
+      mcp: {
+        profiles: () => this.settings.mcpServers,
+        desktop: !Platform.isMobile,
+        launchAllowed: this.mcp.launchAllowed,
+      },
       persistDiagnostics: () => this.settings.debugMode,
       isDebugCapture: () => this.settings.debugMode,
       logError: (error) => this.logger.logError(error, { url: "chat:session" }),
       webPages: this.webPages,
+      createMcpTurnToolset: mcpTurnToolsetFactory(
+        this.mcp,
+        () => this.settings.mcpServers,
+        !Platform.isMobile,
+      ),
       chatImages: this.chatFiles?.images,
       chatFiles: this.chatFiles?.lifecycle,
     });
@@ -239,6 +248,8 @@ export default class AttestPlugin extends Plugin {
       retainedChatCaches: Platform.isMobile ? 1 : 2,
       loadCitations: (id) => citedPagesOfSavedChat(this.createChatStore(), id),
       embedding: () => resolveChatWebEmbedding(this.composition),
+      mcpEmbedAllowed: (serverId) =>
+        this.settings.mcpServers.some((server) => server.id === serverId && server.embedResults),
       limits: chatWebPageLimits(() => this.settings, Platform.isMobile),
       now: () => new Date(),
       onWarning: (error) => this.logger.logError(error, { url: "chat:web-pages" }),
@@ -290,12 +301,27 @@ export default class AttestPlugin extends Plugin {
               isSuspended: profile.isSuspended === true,
               supportsAgentMode:
                 reasoningVerified(profile.reasoningCapabilities) && toolsVerified(profile),
+              toolsEnabled: resolveToolCapabilities(profile.capabilities?.toolCalling).capabilities
+                .calls,
               supportsImages: resolveEffectiveImages(profile),
             })),
           getDefaultChatModelProfileId: () => this.settings.newChatDefaults.chatModelProfileId,
           getDefaultIndexProfileId: () => this.settings.newChatDefaults.indexProfileId,
           getDefaultSearchMode: () => this.settings.newChatDefaults.searchMode,
           getDefaultResearchMode: () => this.settings.newChatDefaults.researchMode,
+          getMcpServers: () => this.settings.mcpServers,
+          mcpChecks: chatMcpChecks(this.mcp.catalog, this.mcp.changes),
+          mcpApprovals: this.mcp.approvals,
+          checkMcpServer: (serverId) =>
+            checkStoredMcpServer(
+              { getSettings: () => this.settings, saveSettings: () => this.saveSettings() },
+              this.mcp.catalog,
+              this.mcp.changes,
+              serverId,
+              this.mcp.approvals,
+            ),
+          mcpLaunchAllowed: this.mcp.launchAllowed,
+          openMcpSettings: () => this.openSettingsTab("mcp"),
           exportResearchReport: (report, context, folder) =>
             createResearchExportService(this.composition, context).export(report, folder),
           getResearchExportFolder: () => this.settings.researchExportFolder,
@@ -307,6 +333,8 @@ export default class AttestPlugin extends Plugin {
               isIndexed: Boolean(profile.lastIndexedAt),
               ...(profile.indexVersion !== undefined ? { indexVersion: profile.indexVersion } : {}),
             })),
+          hasUsableIndex: (indexProfileId) =>
+            findOptionalIndexProfile(this.settings, indexProfileId) !== undefined,
           getIndexSearchEmbedderWarning: (indexProfileId) =>
             indexSearchEmbedderWarning(this.settings, this.translate, indexProfileId),
           openIndexSettings: () => this.openSettingsTab(),
@@ -440,6 +468,10 @@ export default class AttestPlugin extends Plugin {
     this.chatSessionManager = undefined;
     void this.webPages?.dispose();
     this.webPages = undefined;
+    this.mcp.approvals.dispose();
+    this.mcp.catalog.dispose();
+    this.mcp.changes.clear();
+    void this.mcp.client.dispose();
     this.chatFiles = undefined;
     this.mobileIndexingLifecycle?.dispose();
     this.mobileIndexingLifecycle = undefined;

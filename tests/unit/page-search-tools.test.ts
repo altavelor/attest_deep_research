@@ -442,6 +442,39 @@ describe("page search tools", () => {
     expect(page.evidence.snapshot().evidence[0]!.text).toContain(DEEP);
   });
 
+  it("shows a stored MCP result framed and without its internal address, in a find and in a read", async () => {
+    const store = fakeChatWebPages();
+    const url = "mcp://docs/abc";
+    await store.save({
+      evidenceId: webEvidenceId(url),
+      url,
+      finalUrl: url,
+      title: "Docs › read",
+      snippet: "",
+      contentType: "text/plain",
+      version: "v",
+      truncated: false,
+      status: "read",
+      mcp: { serverId: "docs", serverName: "Docs", tool: "read", embed: false },
+      text: `Intro. ${DEEP} Outro.`,
+    });
+    const page = session(store, "s");
+
+    const found = (await page.find({ query: "documentation duties", mode: "literal" })) as {
+      value: { matches: { resultId: string; offset: number }[]; pages: object[] };
+    };
+    const [match] = found.value.matches;
+    const read = (await page.read({ resultId: match!.resultId, offset: 0, length: 200 })) as {
+      value: object;
+    };
+
+    expect(JSON.stringify([found.value, read.value])).not.toContain("mcp://");
+    expect(found.value.matches[0]).toMatchObject({
+      text: expect.stringMatching(/^<mcp-source-text>/),
+    });
+    expect(read.value).toMatchObject({ text: expect.stringMatching(/^<mcp-source-text>/) });
+  });
+
   it("keeps a passage read earlier citable, cuts a later read to the evidence room and then refuses", async () => {
     const text = `${"a ".repeat(1_000)}FIRSTMARK ${"b ".repeat(4_000)}${"c ".repeat(4_000)}SECONDMARK ${"d ".repeat(4_000)}`;
     const page = await fetched(text);
@@ -573,6 +606,36 @@ describe("page search tools", () => {
     });
     expect(new Set(messages).size).toBe(1);
     expect(messages[0]).toContain("fetch_web_page");
+    const saved = {
+      evidence: new ResearchEvidenceRegistry(),
+      webPages: store,
+      pagesFrom: "mcp" as const,
+    };
+    const noneSaved = await executeTool(
+      new FindInPagesTool({ ...saved, webPages: fakeChatWebPages() }),
+      {
+        id: "call",
+        name: "find_in_pages",
+        arguments: { query: "lorem" },
+      },
+    );
+    const unsaved = await executeTool(new ReadPageRangeTool(saved), {
+      id: "call",
+      name: "read_page_range",
+      arguments: { resultId: "missing" },
+    });
+    expect(noneSaved).toMatchObject({
+      error: {
+        code: "no-pages-fetched",
+        message: "This chat holds no saved result yet. Call add_to_index first.",
+      },
+    });
+    expect(unsaved).toMatchObject({
+      error: {
+        code: "page-not-in-session",
+        message: "This result is not available in this chat. Save it again with add_to_index.",
+      },
+    });
     await other.call(other.fetchTool("own lorem page"), "fetch_web_page", {
       resultIds: [foreign.resultId],
     });

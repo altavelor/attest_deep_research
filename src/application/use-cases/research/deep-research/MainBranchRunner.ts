@@ -8,10 +8,10 @@ import {
   type BranchFinding,
   type BranchUsage,
   type ResearchBranch,
-  type ResearchSourceScope,
   type ResearchWork,
 } from "@core/research/deepResearch";
 import type { ResearchStreamEvent } from "@application/contracts/research";
+import type { McpTurnToolset } from "@application/ports";
 import type { SubAgentPort } from "@application/research/subAgentPort";
 import {
   citationIdsFromText,
@@ -32,14 +32,16 @@ import {
   countCitedUnreadWebPages,
   unreadCitedWebPageTokens,
 } from "./branchRunner";
+import type { ResearchRunScope } from "./deepResearchTurns";
 import { subAgentToolContext, type SubAgentToolSources } from "../sub-agent/subAgentToolContext";
 
 export interface MainBranchRunnerDeps {
   engine: SubAgentPort;
   sources: SubAgentToolSources;
   web: ResearchModeWebParameters;
-  chatScope: ResearchSourceScope | null;
+  chatScope: ResearchRunScope | null;
   branches: readonly ResearchBranch[];
+  mcp?: McpTurnToolset;
   registerAnswer?(answer: ResearchAnswer): ResearchAnswer;
   onEvent?: (event: ResearchStreamEvent) => void;
   now(): Date;
@@ -49,8 +51,8 @@ export interface MainBranchRunnerDeps {
  * Runs a branch in the parent run with the Thinking engine: the branch task is the question of a
  * fresh model context, tools follow the branch scope intersected with the chat's scope without
  * sub-agents or note mutation, and the allocation bounds rounds and searches. Pages are shared
- * with other runs of the chat. Evidence enters the conversation
- * registry through the answer registration of the chat turn.
+ * with other runs of the chat. A branch the chat's built-in scope does not cover runs on the offered MCP tools alone. Evidence enters the conversation registry through the answer
+ * registration of the chat turn; results of the turn's MCP tools become evidence like opened pages.
  */
 export class MainBranchRunner implements BranchRunner {
   readonly path = "main" as const;
@@ -65,17 +67,21 @@ export class MainBranchRunner implements BranchRunner {
   ): Promise<BranchFinding> {
     const branch = this.deps.branches.find((entry) => entry.branchId === work.branchId);
     const chatScope = this.deps.chatScope;
-    const scope = branch && chatScope ? intersectScope(branch.sourceScope, chatScope) : null;
+    const builtIn =
+      branch && chatScope && chatScope !== "mcpOnly"
+        ? intersectScope(branch.sourceScope, chatScope)
+        : null;
+    const scope = builtIn ?? (branch && chatScope && this.deps.mcp ? "none" : null);
     if (!scope)
       throw new BranchUnavailableError("The branch has no source available in this chat.");
     this.usages.delete(work.workId);
     const emit = this.deps.onEvent;
     const toolContext = subAgentToolContext(
-      this.deps.sources,
+      { ...this.deps.sources, ...(this.deps.mcp ? { mcp: this.deps.mcp } : {}) },
       {
         searchMode: scope,
         contextPaths: [],
-        indexScope: scope === "webOnly" ? "none" : "all-allowed",
+        indexScope: scope === "webOnly" || scope === "none" ? "none" : "all-allowed",
         allowActiveFile: false,
         allowNoteMutation: false,
       },
@@ -92,7 +98,12 @@ export class MainBranchRunner implements BranchRunner {
       reviewCitations: true,
       signal,
       onToolCall: (call) =>
-        emit?.({ type: "tool-call-start", ...call, id: `${work.workId}:${call.id}` }),
+        emit?.({
+          type: "tool-call-start",
+          ...call,
+          id: `${work.workId}:${call.id}`,
+          label: this.deps.mcp?.labelOf(call.name, call.args) ?? call.label,
+        }),
       onToolResult: (outcome) =>
         emit?.({ type: "tool-call-end", ...outcome, id: `${work.workId}:${outcome.id}` }),
     });

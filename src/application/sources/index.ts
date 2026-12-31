@@ -1,4 +1,8 @@
 export { AttachmentSource } from "./AttachmentSource";
+export { McpSource } from "./McpSource";
+export { McpResultHandles } from "./McpResultHandles";
+export type { McpResultHandle } from "./McpResultHandles";
+export type { McpAutoIndex } from "./mcpAutoIndex";
 export type { AttachmentSourceOptions } from "./AttachmentSource";
 
 export { SourceManager } from "./DataSource";
@@ -14,7 +18,13 @@ export type {
   ResearchEvidenceSnapshot,
   WebHandleEntry,
 } from "./evidence";
-export { WebResultCapacityError, isWebResultCapacityError, webEvidenceId } from "./evidence";
+export {
+  WebResultCapacityError,
+  citedWebEvidenceId,
+  isWebResultCapacityError,
+  mcpEvidenceId,
+  webEvidenceId,
+} from "./evidence";
 export { MAX_EXPORTED_WEB, selectRunEvidence } from "./runEvidence";
 export { resolveArtifactCitations } from "./artifactCitations";
 

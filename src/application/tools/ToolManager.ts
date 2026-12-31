@@ -2,6 +2,7 @@ import {
   ChatToolCall,
   ChatToolDefinition,
   DIRECT_PAGE_READING,
+  FIND_IN_PAGES_TOOL,
   INDEX_SEARCH_TOOL,
   INDEXED_PAGE_READING,
   PageReadingTools,
@@ -13,6 +14,9 @@ import {
   ToolExecution,
   ToolPermissions,
   UnavailableToolReason,
+  WEB_SEARCH_TOOL,
+  WEB_FETCH_URL_TOOL,
+  WEB_LOAD_TOOL,
   describeUnavailableTool,
   executeTool,
   toolFailure,
@@ -57,6 +61,15 @@ export class ToolManager {
   pageToolSet(): PageToolSet | undefined {
     if (!this.pageScope(INDEX_SEARCH_TOOL)) return undefined;
     return this.pageScope(READ_INDEX_SECTION_TOOL) ? "full" : "basic";
+  }
+
+  /** Names what the stored pages hold when the run can read stored pages from MCP but cannot open web URLs: results of MCP servers. */
+  pageContent(): "mcp" | undefined {
+    const readsPages =
+      this.pageScope(INDEX_SEARCH_TOOL) !== undefined || this.has(FIND_IN_PAGES_TOOL);
+    const readsWeb =
+      this.has(WEB_SEARCH_TOOL) || this.has(WEB_FETCH_URL_TOOL) || this.has(WEB_LOAD_TOOL);
+    return readsPages && !readsWeb ? "mcp" : undefined;
   }
 
   /** Permitted tool definitions, optionally narrowed to an allow-list of names. */

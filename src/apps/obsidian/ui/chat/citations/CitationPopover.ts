@@ -5,7 +5,9 @@ import { RetrievedChunk } from "@core/model";
 import type { Translate } from "@adapters/i18n";
 import { copyToClipboard } from "@apps/obsidian/ui/shared/clipboard";
 import { formatIndexSearchCitation } from "@apps/obsidian/ui/index/IndexSearchPanel";
+import { mcpSourceDisplay } from "@core/retrieval";
 import { isLinkOnlyChunk } from "./citationEvidence";
+import { mcpOriginNote } from "./citationFormatting";
 
 export interface ChatCitationRef {
   number: number;
@@ -233,6 +235,13 @@ function renderCitationCard(block: HTMLElement, ref: ChatCitationRef, t: Transla
     cls: "attest-chat__citation-block-source",
     text: formatIndexSearchCitation(ref.chunk, t),
   });
+  const mcp = mcpSourceDisplay(ref.chunk.source);
+  if (mcp) {
+    block.createDiv({
+      cls: "attest-chat__citation-block-origin",
+      text: mcpOriginNote(mcp, t),
+    });
+  }
   if (isLinkOnlyChunk(ref.chunk)) return;
 
   const copyButton = header.createEl("button", {

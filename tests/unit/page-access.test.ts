@@ -87,6 +87,33 @@ describe("choosing how a run reads pages", () => {
     webIndex.enabled = true;
   });
 
+  it("keeps the pages of a run with an MCP source in the index whatever its mode and depth, with no probe of the embedding model", async () => {
+    const embed = vi.fn(async () => ({ model: "m", embeddings: [[1, 0]] }));
+    embeddingAnswering(embed);
+    const runs: Partial<PageAccessTurn>[] = [
+      { searchMode: "webOnly" },
+      { searchMode: "indexAndWeb", thinkingLevel: "conservative" },
+      { mode: "instant", searchMode: "none" },
+      { mode: "deep-research", chatModelProfileId: "no-tools" },
+    ];
+
+    const chosen = [];
+    for (const run of runs) {
+      chosen.push(
+        await pageAccessForTurn(
+          context,
+          turn({ ...run, mcpSources: { embed: run.mode === "instant" } }),
+        ),
+      );
+    }
+    webIndex.enabled = false;
+    chosen.push(await pageAccessForTurn(context, turn({ mcpSources: { embed: true } })));
+    webIndex.enabled = true;
+
+    expect(chosen).toEqual(["indexed", "indexed", "indexed", "indexed", "direct"]);
+    expect(embed).not.toHaveBeenCalled();
+  });
+
   it("chooses the index by run mode and Thinking level, probing only for runs that use it", async () => {
     const embed = vi.fn(async () => ({ model: "m", embeddings: [[1, 0]] }));
     embeddingAnswering(embed);

@@ -33,7 +33,18 @@ import type { ChatSessionStatus } from "@core/chat/chatSession";
 import type { ResearchSearchMode } from "@application/use-cases/research";
 import { ResearchAnswer } from "@core/answer";
 import { Citation } from "@core/model";
+import { mcpSourceDisplay } from "@core/retrieval";
 import { toUserMessage } from "@core/errors";
+import {
+  chatOffersMcpTools,
+  mcpTransportAvailable,
+  resolveChatMcpServers,
+  setChatMcpServerEnabled,
+  type ChatMcpServer,
+  type McpLaunchCheck,
+  type McpServerProfile,
+} from "@core/mcp";
+import type { McpCatalogService } from "@application/use-cases/mcp";
 import { RetrievedChunk } from "@core/model";
 import { AnswerNoteWriter } from "./research/AnswerNoteWriter";
 import { ToolOutputViewer } from "./toolOutputViewer";
@@ -87,7 +98,11 @@ import { RequestImages } from "./attachments/RequestImages";
 import { imageRefusal } from "./attachments/imageRefusal";
 import { isAttachedFilePath } from "@core/chat/attachedFile";
 import type { Translate, UiTranslator } from "@adapters/i18n";
-import { legacyIndexImageNotice, searchUnavailableMessage } from "./chatViewStatus";
+import {
+  hasBuiltInSources,
+  legacyIndexImageNotice,
+  searchUnavailableMessage,
+} from "./chatViewStatus";
 import { contextWindowUsage } from "./contextWindowUsage";
 import { ChatDisplayMessage, latestResearchRevisions } from "@core/conversation";
 import { citationTarget } from "./conversationFormatting";
@@ -97,6 +112,12 @@ import { SavedChatSessionController } from "./history/SavedChatSessionController
 import { SavedChatsPopoverController } from "./history/SavedChatsPopoverController";
 import { ChatComposerController } from "./ChatComposerController";
 import { SubAgentSessionsHost } from "./sub-agents/index";
+import {
+  McpApprovalsHost,
+  type McpApprovalsSource,
+  McpServersHost,
+  mcpButtonState,
+} from "./mcp/index";
 import { ChatSourcesModal } from "./sources/ChatSourcesModal";
 import type { ChatSourcesStatus } from "./sources/chatSourcesStatus";
 import type { ChatPageReader } from "./sources/ChatPageReader";
@@ -127,7 +148,14 @@ export interface AttestChatViewServices {
   getDefaultIndexProfileId(): string;
   getDefaultSearchMode(): ResearchSearchMode;
   getDefaultResearchMode(): ResearchMode;
+  getMcpServers(): McpServerProfile[];
+  mcpChecks?: Pick<McpCatalogService, "subscribe" | "isChecking">;
+  mcpApprovals?: McpApprovalsSource & { declineChat(chatSessionId: string): void };
+  checkMcpServer(serverId: string): Promise<void>;
+  mcpLaunchAllowed?: McpLaunchCheck;
+  openMcpSettings(): void;
   getIndexProfiles(): IndexProfileSelectOption[];
+  hasUsableIndex(indexProfileId?: string): boolean;
   getIndexSearchEmbedderWarning(indexProfileId: string): string | undefined;
 
   openIndexSettings(): void;
@@ -218,6 +246,9 @@ export class AttestChatView extends ItemView {
   private readonly workflowUiStore = new WorkflowUiStore();
   private readonly savedChatsPopover: SavedChatsPopoverController;
   private readonly subAgents: SubAgentSessionsHost;
+  private readonly mcpServers: McpServersHost;
+  private readonly mcpApprovals: McpApprovalsHost | null;
+  private unsubscribeMcpChecks: (() => void) | null = null;
   private activeMessageRenderFrame: number | null = null;
   private workflowStale = false;
   private finalizingRenderFrame: number | null = null;
@@ -343,6 +374,36 @@ export class AttestChatView extends ItemView {
         if (!this.composer.focusSubAgentsButton()) this.composer.focusQuestionInput();
       },
     });
+    this.mcpApprovals = services.mcpApprovals
+      ? new McpApprovalsHost({
+          t: this.t,
+          approvals: services.mcpApprovals,
+          getSessionId: () => this.session.sessionId,
+        })
+      : null;
+    this.mcpServers = new McpServersHost({
+      app: this.app,
+      t: this.t,
+      desktop: Platform.isDesktop,
+      ...(services.mcpLaunchAllowed ? { launchAllowed: services.mcpLaunchAllowed } : {}),
+      checks: services.mcpChecks ?? { subscribe: () => () => undefined, isChecking: () => false },
+      getDirection: () => this.services.getTranslator().direction,
+      getServers: () => this.chatMcpServers(),
+      isRunning: () => this.isRunning,
+      getToollessModelName: () => this.toollessModelName(),
+      setServerEnabled: (serverId, enabled) => this.setMcpServerEnabled(serverId, enabled),
+      setServersEnabled: (enabled) => this.setMcpServersEnabled(enabled),
+      checkServer: (serverId) => this.services.checkMcpServer(serverId),
+      resetServers: () => this.resetMcpServers(),
+      openSettings: () => this.services.openMcpSettings(),
+      onServersChanged: () => {
+        this.composer.updateMcpButton();
+        this.composer.updateSubmitAvailability();
+      },
+      restoreFocus: () => {
+        if (!this.composer.focusMcpButton()) this.composer.focusQuestionInput();
+      },
+    });
     this.runStatus = new RunStatusController({
       session: () => this.session,
       t: this.t,
@@ -410,6 +471,14 @@ export class AttestChatView extends ItemView {
       getActiveSubAgentCount: () => this.subAgents.activeCount,
       hasSubAgentRuns: () => this.subAgents.hasAgentRuns,
       onOpenSubAgents: (sessionId) => this.subAgents.open(sessionId),
+      getMcpButtonState: () =>
+        mcpButtonState({
+          servers: this.chatMcpServers(),
+          desktop: Platform.isDesktop,
+          modelToolless: this.toollessModelName() !== null,
+          ...(services.mcpLaunchAllowed ? { launchAllowed: services.mcpLaunchAllowed } : {}),
+        }),
+      onOpenMcp: () => this.mcpServers.open(),
     });
     this.researchExports = services.exportResearchReport
       ? new ResearchExportController({
@@ -456,9 +525,11 @@ export class AttestChatView extends ItemView {
         return this.services.createResearchService(
           chatSettings.chatModelProfileId,
           chatSettings.indexProfileId,
-          this.isSessionDisplayed(sessionId)
-            ? this.getSearchMode()
-            : (chatSettings.searchMode ?? this.getSearchMode()),
+          this.mcpToolsOffered(chatSettings)
+            ? "none"
+            : this.isSessionDisplayed(sessionId)
+              ? this.getSearchMode()
+              : (chatSettings.searchMode ?? this.getSearchMode()),
         );
       },
       startRun: (sessionId, request) => this.startRun(sessionId, request),
@@ -539,6 +610,7 @@ export class AttestChatView extends ItemView {
     this.selectedSessionId = sessionId;
     if (previous && previous !== sessionId) this.clearIdleResearchTurnMarks(previous);
     this.subAgents.select(sessionId);
+    this.mcpServers.select(sessionId);
     this.sessions.noteDisplayed(sessionId);
   }
 
@@ -622,6 +694,12 @@ export class AttestChatView extends ItemView {
     this.selectedSessionId = this.sessions.resumableSessionId;
     this.detachSessionView = this.sessions.attachView(() => this.selectedSessionId);
     this.unsubscribeSessions = this.sessions.subscribe((change) => this.onSessionChange(change));
+    this.unsubscribeMcpChecks =
+      this.services.mcpChecks?.subscribe(() => {
+        this.composer.updateMcpButton();
+        this.composer.updateSubmitAvailability();
+      }) ?? null;
+    this.mcpApprovals?.attach();
     await this.savedChatSession.refresh();
     this.render();
     void this.sessions.markViewed(this.session.sessionId);
@@ -635,6 +713,8 @@ export class AttestChatView extends ItemView {
     this.researchSubmissions.views.delete(this);
     this.unsubscribeSessions?.();
     this.unsubscribeSessions = null;
+    this.unsubscribeMcpChecks?.();
+    this.unsubscribeMcpChecks = null;
     this.detachSessionView?.();
     this.detachSessionView = null;
     this.syncStageClock(false);
@@ -662,6 +742,8 @@ export class AttestChatView extends ItemView {
     this.researchPlanViews.clear();
     this.savedChatsPopover.close();
     this.subAgents.dispose();
+    this.mcpServers.dispose();
+    this.mcpApprovals?.dispose();
     if (this.transcriptEl) {
       disposeChatTranscript(this.transcriptEl);
       this.transcriptEl = null;
@@ -682,6 +764,7 @@ export class AttestChatView extends ItemView {
   redisplay(): void {
     this.render();
     this.sourcesModal?.refreshStatus();
+    this.mcpServers.refresh();
   }
 
   /** The leaf reports its size only once it is laid out; the question field is sized from that. */
@@ -762,10 +845,13 @@ export class AttestChatView extends ItemView {
       attr: { role: "log", "aria-live": "polite" },
     });
 
+    this.mcpApprovals?.mount(chatPanel);
+
     const results = chatPanel.createDiv({ cls: "attest-chat__results" });
     this.followUpsEl = results.createDiv({ cls: "attest-chat__followups" });
 
     this.subAgents.select(this.session.sessionId);
+    this.mcpServers.select(this.session.sessionId);
     this.subAgents.setDebugMode(this.services.isDebugMode());
     this.composer.render(chatPanel, this.session.sessionId);
     this.subAgents.composerRendered();
@@ -1034,6 +1120,11 @@ export class AttestChatView extends ItemView {
         reviewExclusions: this.researchReviewExclusions,
         planViews,
         expandedBranches: this.expandedResearchBranches,
+        showBranchScope: hasBuiltInSources({
+          hasUsableIndex: this.services.hasUsableIndex(this.settingsOf(sessionId).indexProfileId),
+          searchMode: this.settingsOf(sessionId).searchMode ?? this.getSearchMode(),
+          isWebSearchEnabled: this.services.isWebSearchEnabled(),
+        }),
         latestRevisions: latestResearchRevisions(this.session.messages),
         get running() {
           return researchTurnInProgress();
@@ -1177,7 +1268,11 @@ export class AttestChatView extends ItemView {
       return;
     }
 
-    if (deletedSessionId !== undefined) this.subAgents.closeForChat(deletedSessionId);
+    if (deletedSessionId !== undefined) {
+      this.subAgents.closeForChat(deletedSessionId);
+      this.mcpServers.closeForChat(deletedSessionId);
+      this.services.mcpApprovals?.declineChat(deletedSessionId);
+    }
     await this.savedChatSession.refresh();
     this.refreshSavedChatsDisplay();
     new Notice(this.t("chat.notice.chatDeleted"));
@@ -1374,6 +1469,7 @@ export class AttestChatView extends ItemView {
     }
     this.composer.setFormRunning(this.isRunning);
     this.syncStageClock(this.session.researchActivity !== null);
+    this.mcpServers.refresh();
     void this.refreshChatActivity();
   }
 
@@ -1434,6 +1530,7 @@ export class AttestChatView extends ItemView {
     if (displayed && this.composer.getModel() !== normalizedModel) {
       this.composer.setModel(normalizedModel);
     }
+    if (displayed) this.syncMcpServers();
     await this.saveCurrentChat(sessionId);
     if (!displayed) return;
     this.renderMessages();
@@ -1520,6 +1617,8 @@ export class AttestChatView extends ItemView {
   private async updateResearchMode(mode: ResearchMode): Promise<void> {
     const researchMode = availableResearchMode(mode);
     this.currentChatSettings = { ...this.currentChatSettings, researchMode };
+    this.composer.updateMcpButton();
+    this.composer.updateSubmitAvailability();
     await this.saveCurrentChat();
   }
 
@@ -1541,6 +1640,83 @@ export class AttestChatView extends ItemView {
     await this.saveCurrentChat(sessionId);
   }
 
+  /** Turns one MCP server on or off for the current chat only and saves the chat. */
+  async setMcpServerEnabled(serverId: string, enabled: boolean): Promise<void> {
+    const { mcpServerOverrides: _previous, ...rest } = this.currentChatSettings;
+    const mcpServerOverrides = setChatMcpServerEnabled(
+      this.services.getMcpServers(),
+      this.currentChatSettings.mcpServerOverrides,
+      serverId,
+      enabled,
+    );
+    this.currentChatSettings = mcpServerOverrides ? { ...rest, mcpServerOverrides } : rest;
+    this.syncMcpServers();
+    await this.saveCurrentChat();
+  }
+
+  /** Turns every MCP server whose transport runs on this platform on or off for the current chat in one saved change. */
+  async setMcpServersEnabled(enabled: boolean): Promise<void> {
+    const profiles = this.services.getMcpServers();
+    const { mcpServerOverrides: _previous, ...rest } = this.currentChatSettings;
+    let mcpServerOverrides = this.currentChatSettings.mcpServerOverrides;
+    for (const profile of profiles) {
+      if (!mcpTransportAvailable(profile.transport.kind, Platform.isDesktop)) continue;
+      mcpServerOverrides = setChatMcpServerEnabled(
+        profiles,
+        mcpServerOverrides,
+        profile.id,
+        enabled,
+      );
+    }
+    this.currentChatSettings = mcpServerOverrides ? { ...rest, mcpServerOverrides } : rest;
+    this.syncMcpServers();
+    await this.saveCurrentChat();
+  }
+
+  /** Returns the current chat to the MCP servers enabled by default in settings and saves it. */
+  async resetMcpServers(): Promise<void> {
+    const { mcpServerOverrides: _previous, ...rest } = this.currentChatSettings;
+    this.currentChatSettings = rest;
+    this.syncMcpServers();
+    await this.saveCurrentChat();
+  }
+
+  private chatMcpServers(): ChatMcpServer[] {
+    return resolveChatMcpServers(
+      this.services.getMcpServers(),
+      this.currentChatSettings.mcpServerOverrides,
+    );
+  }
+
+  /** Names the chat's model when it cannot call tools, so MCP servers are not given to it. */
+  private toollessModelName(settings: SavedChatSettings = this.currentChatSettings): string | null {
+    const modelId = settings.chatModelProfileId;
+    const model = this.services
+      .getChatModelProfiles()
+      .find((candidate) => candidate.id === modelId);
+    return !model || model.toolsEnabled === true ? null : model.name;
+  }
+
+  private syncMcpServers(): void {
+    this.composer.updateMcpButton();
+    this.composer.updateSubmitAvailability();
+    this.mcpServers.refresh();
+  }
+
+  /** Tells whether a turn of the chat gives its model at least one MCP tool. */
+  private mcpToolsOffered(settings: SavedChatSettings): boolean {
+    const { mcpLaunchAllowed } = this.services;
+    return (
+      chatOffersMcpTools(
+        resolveChatMcpServers(this.services.getMcpServers(), settings.mcpServerOverrides),
+        {
+          desktop: Platform.isDesktop,
+          ...(mcpLaunchAllowed ? { launchAllowed: mcpLaunchAllowed } : {}),
+        },
+      ) && this.toollessModelName(settings) === null
+    );
+  }
+
   private getSearchMode(): ResearchSearchMode {
     return this.composer.getSearchMode();
   }
@@ -1555,6 +1731,7 @@ export class AttestChatView extends ItemView {
         indexProfileId: this.currentChatSettings.indexProfileId,
         searchMode: this.getSearchMode(),
         isWebSearchEnabled: this.services.isWebSearchEnabled(),
+        mcpToolsOffered: this.mcpToolsOffered(this.currentChatSettings),
       },
       this.t,
     );
@@ -1601,6 +1778,13 @@ export class AttestChatView extends ItemView {
   }
 
   private async openCitation(citation: Citation): Promise<void> {
+    const mcp = mcpSourceDisplay(citation.source);
+    if (mcp && !mcp.href) {
+      this.openSourcesModal(
+        /^source-\d+:revision-\d+$/u.test(citation.id) ? citation.id : undefined,
+      );
+      return;
+    }
     const target = citationTarget(citation);
     if (isAttachedFilePath(target.target)) return;
 

@@ -3,6 +3,7 @@ import type { ChatWebHit, ChatWebPages } from "@application/ports";
 import { validatePublicWebUrl } from "@application/sources";
 import type { ChatSourceRow } from "@core/chat/chatSourceRows";
 import { prefixWithinLimit } from "@core/web";
+import { mcpOriginNote } from "../citations/citationFormatting";
 import {
   boundedDisplayText,
   renderSourceIdentity,
@@ -35,11 +36,14 @@ export function renderIndexedSourceDetails(
   if (row.kind === "web") {
     const address = parent.createDiv({ cls: "attest-chat-sources-modal__identity" });
     const safe = validatePublicWebUrl(row.address);
-    const text = boundedDisplayText(row.address, 240);
+    const text = boundedDisplayText(row.mcp?.label ?? row.address, 240);
     if (safe.ok) {
       address.createEl("a", { text, href: safe.url, title: row.address, attr: externalLinkAttrs });
     } else {
       address.setText(text);
+    }
+    if (row.mcp) {
+      parent.createDiv({ cls: "attest-chat-index__status", text: mcpOriginNote(row.mcp, t) });
     }
 
     if (page) {
@@ -60,7 +64,7 @@ export function renderIndexedSourceDetails(
         parent.createEl("p", { text: page.error, cls: "attest-chat-index__error" });
       }
       if (page.chars > 0) renderTextPreview(parent, pages, page.evidenceId, t);
-    } else {
+    } else if (!row.mcp) {
       parent.createEl("p", {
         text: t("chat.sources.missingText"),
         cls: "attest-chat-index__status",
@@ -74,7 +78,7 @@ export function renderIndexedSourceDetails(
         href: safe.url,
         attr: externalLinkAttrs,
       });
-      if (canRead) {
+      if (canRead && !row.mcp) {
         const label = t(loadLabelKey(row.tags.storage.includes("web-index")));
         buttons.push(sourceButton(bar, label, () => actions.read(row)));
       }
@@ -85,7 +89,7 @@ export function renderIndexedSourceDetails(
       buttons.push(remove);
     }
   } else if (source) {
-    renderSourceIdentity(parent, source, source.revisions[0]?.chunks[0], actions.onOpenChunk);
+    renderSourceIdentity(parent, source, source.revisions[0]?.chunks[0], actions.onOpenChunk, t);
   }
   if (source?.revisions.length) renderRevisions(parent, source, t, actions);
   return buttons;

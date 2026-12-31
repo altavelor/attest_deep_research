@@ -18,6 +18,7 @@ import type {
 import type { ResearchToolsetOptions } from "@application/research/toolPorts";
 import { isAttestError } from "@core/errors";
 import { accessMarksOf, type RetrievedChunk } from "@core/model";
+import { frameMcpText, isMcpSource } from "@core/retrieval";
 import {
   EARLIER_RUN_HEADINGS,
   citedSubAgentLabels,
@@ -229,9 +230,10 @@ function requestUsage(result: ModelRoundResult): NormalizedUsage {
 
 function taskWithContext(request: SubAgentExecutionRequest): string {
   const { summary, previousResult, partialSummary, priorEvidenceItems } = request.priorContext;
-  const excerpts = priorEvidenceItems.map(
-    (item) => `[${item.id}] ${item.source.title}\n${item.text}`,
-  );
+  const excerpts = priorEvidenceItems.map((item) => {
+    const excerpt = `[${item.id}] ${item.source.title}\n${item.text}`;
+    return isMcpSource(item.source) ? frameMcpText(excerpt) : excerpt;
+  });
   const sections = [
     request.task,
     ...(summary ? [`${EARLIER_RUN_HEADINGS.summary}\n${summary}`] : []),

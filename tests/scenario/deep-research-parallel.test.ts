@@ -1,6 +1,9 @@
 import type { ResearchRequest } from "@application/contracts/research";
 import type { ResearchServiceOptions } from "@application/use-cases/research";
-import type { SubAgentSessionManagerContext } from "@application/ports/subAgent";
+import type {
+  SubAgentExecutionPort,
+  SubAgentSessionManagerContext,
+} from "@application/ports/subAgent";
 import { ResearchScopeRouter } from "@application/use-cases/research/deep-research";
 import type { SavedChatSettings } from "@core/chat/savedChat";
 import {
@@ -25,11 +28,16 @@ import { markdownSource, retrieved } from "../support/factories";
 import { MemoryFileSystem } from "../support/memoryFileSystem";
 import { FakeRetriever } from "../support/researchFakes";
 import {
+  MCP_INDEXED_SOURCE_READING_INSTRUCTION,
   DEEP_RESEARCH_SCHEMA,
   splitBranchTask,
   validateResearchSection,
   type ResearchState,
 } from "@core/research/deepResearch";
+import { harness as mcpHarness, TOOL } from "../support/mcpThinkingHarness";
+import { fakeParentRun } from "../support/subAgentSessions";
+import { setupChatWebPages } from "../support/chatWebPages";
+import type { ModelRoundProvider } from "@core/agent";
 
 const PARALLEL = { calls: true, choiceRequired: true, choiceSpecific: true, parallelCalls: true };
 
@@ -194,6 +202,273 @@ describe("deep research branches as child sessions", () => {
     ]);
     expect(final.report!.markdown).toContain(`Fact [${upstream}].`);
     expect(final.report!.stats!.removedCitations).toBe(0);
+  });
+
+  it("offers the chat's MCP tools to branches routed to child sessions and lets their calls reach the server", async () => {
+    const tracker = mcpHarness();
+    const chat = realSubAgentChat(new MemoryFileSystem());
+    const session = chat.manager.createSession(SETTINGS);
+    const state = gatheringResearch(researchPlan([researchBranch(1)], "balanced"));
+    const { request } = await startResearchTurn(chat, session.sessionId, state.researchId);
+    const rounds = new BranchModelRounds();
+    rounds.tool = TOOL;
+    const offered: string[] = [];
+    const runRound = rounds.runRound.bind(rounds);
+    rounds.runRound = (round) => {
+      offered.push(...(round.tools ?? []).map((tool) => tool.function.name));
+      return runRound(round);
+    };
+    const run = researchRun({ ...request, mcp: tracker.mcp }, state, rounds);
+    await run.events;
+    const final = run.port.commits.at(-1)!;
+    expect(final.executions.map((entry) => entry.path)).toEqual(["sub-agent"]);
+    expect(offered.filter((name) => name.startsWith("mcp_"))).toContain(TOOL);
+    expect(tracker.calls()).toHaveLength(1);
+  });
+
+  it("cites the result of a search server from a child branch in the report as that server's source, read and not withheld", async () => {
+    const tracker = mcpHarness({ role: "web-search", toolText: "Tides follow the moon." });
+    const chat = realSubAgentChat(new MemoryFileSystem());
+    const session = chat.manager.createSession(SETTINGS);
+    const state = gatheringResearch(researchPlan([researchBranch(1)], "balanced"));
+    const { request } = await startResearchTurn(chat, session.sessionId, state.researchId);
+    const rounds = new BranchModelRounds();
+    rounds.tool = TOOL;
+    const run = researchRun({ ...request, mcp: tracker.mcp }, state, rounds);
+    await run.events;
+
+    const final = run.port.commits.at(-1)!;
+    const finding = final.executions[0]!.finding!;
+    const [token] = finding.citationTokens;
+    const [source] = request.resolveEvidence!([token!]);
+    expect(final.executions.map((entry) => entry.path)).toEqual(["sub-agent"]);
+    expect(source!.source).toMatchObject({
+      kind: "web",
+      mcp: { serverName: "Трекер задач (tracker)" },
+    });
+    expect(finding.unreadCitedTokens ?? []).not.toContain(token);
+    expect(finding.text).not.toContain("[source unavailable]");
+    expect(final.report!.markdown).toContain(`[${token}]`);
+    expect(final.report!.markdown).not.toContain("[source unavailable]");
+    expect(tracker.mcp.fullResult("call-1")).toBeUndefined();
+  });
+
+  it("lets a child branch of an Index chat save a search server's result with add_to_index, read it with search_index and cite it as that server's source", async () => {
+    const tracker = mcpHarness({
+      role: "web-search",
+      toolText: "Tides follow the moon, says the almanac.",
+    });
+    const chat = realSubAgentChat(new MemoryFileSystem());
+    const session = chat.manager.createSession(SETTINGS);
+    const state = gatheringResearch(researchPlan([researchBranch(1)], "balanced"));
+    const { request } = await startResearchTurn(chat, session.sessionId, state.researchId);
+    const pages = setupChatWebPages();
+    pages.settings.embedding = null;
+    const offered = new Set<string>();
+    const prompts = new Set<string>();
+    const tasks = new Set<string>();
+    const rounds: ModelRoundProvider = {
+      listModels: async () => ["model"],
+      runRound: async (round) => {
+        prompts.add(String(round.messages[0]?.content));
+        for (const message of round.messages) {
+          if (message.role === "user") tasks.add(String(message.content));
+        }
+        for (const tool of round.tools ?? []) offered.add(tool.function.name);
+        const results = round.messages.filter((message) => message.role === "tool");
+        const last = String(results.at(-1)?.content);
+        const pick = (field: string, value = '[^"]+') =>
+          new RegExp(`"${field}":"(${value})"`, "u").exec(last)?.[1] ?? "missing";
+        const call = [
+          { name: TOOL, arguments: { query: "tides" } },
+          { name: "add_to_index", arguments: { resultId: pick("resultId") } },
+          { name: "search_index", arguments: { query: "almanac" } },
+        ][results.length];
+        return call
+          ? {
+              items: [{ type: "toolCall", call: { id: `call-${results.length}`, ...call } }],
+              stopReason: "tool_calls",
+            }
+          : {
+              items: [
+                {
+                  type: "text",
+                  text: `The almanac ties tides to the moon [${pick("evidenceId", 'web:[^"]+')}].`,
+                },
+              ],
+              stopReason: "complete",
+            };
+      },
+    };
+    const run = researchRun(
+      { ...request, mcp: tracker.mcp },
+      state,
+      rounds as BranchModelRounds,
+      undefined,
+      {
+        webPages: pages.pages,
+      },
+    );
+    await run.events;
+
+    const final = run.port.commits.at(-1)!;
+    const finding = final.executions[0]!.finding!;
+    const [token] = finding.citationTokens;
+    const [source] = request.resolveEvidence!([token!]);
+    expect(final.executions.map((entry) => entry.path)).toEqual(["sub-agent"]);
+    expect([...offered]).toEqual(expect.arrayContaining(["add_to_index", "search_index"]));
+    expect(offered.has("search_web")).toBe(false);
+    expect([...tasks].join("")).toContain(MCP_INDEXED_SOURCE_READING_INSTRUCTION);
+    expect([...tasks].join("")).not.toContain("fetch_web_page");
+    expect([...prompts].join("")).toContain("A long result is saved there on its own");
+    expect(source!.source).toMatchObject({
+      kind: "web",
+      mcp: { serverName: "Трекер задач (tracker)" },
+    });
+    expect(source!.text).toContain("almanac");
+    expect(finding.unreadCitedTokens ?? []).not.toContain(token);
+    expect(finding.text).not.toContain("[source unavailable]");
+    expect(final.report!.markdown).toContain(`[${token}]`);
+    expect(final.report!.markdown).not.toContain("[source unavailable]");
+    expect(await pages.pages.list()).toHaveLength(1);
+  });
+
+  it.each(["none", "indexAndWeb"] as const)(
+    "runs the branches of a saved %s chat with nothing built on child sessions that offer only the MCP server, and keeps mcpOnly out of the stored research",
+    async (searchMode) => {
+      const tracker = mcpHarness();
+      const chat = realSubAgentChat(new MemoryFileSystem());
+      const session = chat.manager.createSession({ ...SETTINGS, searchMode });
+      const state = gatheringResearch(researchPlan([researchBranch(1)], "balanced"));
+      const { request } = await startResearchTurn(chat, session.sessionId, state.researchId);
+      const rounds = new BranchModelRounds();
+      rounds.tool = TOOL;
+      const prompts: string[] = [];
+      const offered: string[] = [];
+      const runRound = rounds.runRound.bind(rounds);
+      rounds.runRound = (round) => {
+        prompts.push(String(round.messages[0]?.content));
+        offered.push(...(round.tools ?? []).map((tool) => tool.function.name));
+        return runRound(round);
+      };
+      const run = researchRun(
+        { ...request, searchMode, mcp: tracker.mcp },
+        state,
+        rounds,
+        undefined,
+        {
+          retriever: undefined,
+        },
+      );
+      await run.events;
+
+      const final = run.port.commits.at(-1)!;
+      expect(final.phase).toBe("completed");
+      expect(final.executions.map((entry) => entry.path)).toEqual(["sub-agent"]);
+      expect(tracker.calls()).toHaveLength(1);
+      expect(JSON.stringify(run.port.commits)).not.toContain("mcpOnly");
+      expect(offered.every((name) => name.startsWith("mcp_"))).toBe(true);
+      expect(prompts[0]).toContain("Web is OFF");
+      expect(prompts[0]).toContain("Local index is OFF");
+    },
+  );
+
+  it("sends the second MCP call of two parallel child branches only after the first is answered", async () => {
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const tracker = mcpHarness({
+      script: {
+        respond: async (request) => {
+          if (request.body?.method === "tools/call") await gate;
+          return undefined;
+        },
+      },
+    });
+    const chat = realSubAgentChat(new MemoryFileSystem());
+    const session = chat.manager.createSession(SETTINGS);
+    const state = gatheringResearch(
+      researchPlan([researchBranch(1), researchBranch(2)], "balanced"),
+    );
+    const { request } = await startResearchTurn(chat, session.sessionId, state.researchId);
+    const rounds = new BranchModelRounds();
+    rounds.tool = TOOL;
+    const run = researchRun({ ...request, mcp: tracker.mcp }, state, rounds, undefined, {
+      toolCapabilities: PARALLEL,
+    });
+
+    await eventually(() => expect(rounds.startedRounds).toBe(2));
+    await settle();
+    expect(tracker.calls()).toHaveLength(1);
+    release();
+    await run.events;
+
+    expect(tracker.calls()).toHaveLength(2);
+  });
+
+  it("holds the MCP call of a child run behind the call of a main-path branch of the same turn", async () => {
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const tracker = mcpHarness({
+      script: {
+        respond: async (request) => {
+          if (request.body?.method === "tools/call") await gate;
+          return undefined;
+        },
+      },
+    });
+    let delegated: SubAgentExecutionPort | undefined;
+    const state = gatheringResearch(researchPlan([researchBranch(1)], "balanced"));
+    const rounds = new BranchModelRounds();
+    rounds.tool = TOOL;
+    const run = researchRun(
+      {
+        question: "Tides?",
+        searchMode: "indexOnly",
+        research: { type: "continue", researchId: state.researchId },
+        subAgentParent: {
+          ...fakeParentRun().parent,
+          bindExecution: (execution) => (delegated = execution),
+        },
+        mcp: tracker.mcp,
+      },
+      state,
+      rounds,
+    );
+    await eventually(() => expect(tracker.calls()).toHaveLength(1));
+
+    const child = delegated!.run({
+      sessionId: "child",
+      runId: "run",
+      attempt: 1,
+      task: "Look it up",
+      sourcePolicy: {
+        searchMode: "indexOnly",
+        contextPaths: [],
+        indexScope: "all-allowed",
+        allowActiveFile: false,
+        allowNoteMutation: false,
+      },
+      resources: [],
+      limits: { maxRounds: 2, maxResultChars: 30_000, maxSearches: 2 },
+      priorContext: {
+        summary: null,
+        previousResult: null,
+        partialSummary: null,
+        continuesPartial: false,
+        priorEvidence: [],
+        priorEvidenceItems: [],
+      },
+      signal: new AbortController().signal,
+      observe: () => undefined,
+      onObservation: () => undefined,
+    });
+    await eventually(() => expect(rounds.startedRounds).toBeGreaterThan(1));
+    await settle();
+    expect(tracker.calls()).toHaveLength(1);
+    release();
+    await Promise.all([run.events, child]);
+
+    expect(tracker.calls().length).toBeGreaterThan(1);
   });
 
   it("sends the follow-up of a continued research to the branch session of the earlier turn", async () => {

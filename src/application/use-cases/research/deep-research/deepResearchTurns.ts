@@ -21,7 +21,10 @@ export interface ResearchSources {
   toolCalls: boolean;
   index: boolean;
   web: boolean;
+  mcp: boolean;
 }
+
+export type ResearchRunScope = ResearchSourceScope | "mcpOnly";
 
 /** Reads the active research or rejects a turn that cannot use the saved section. */
 export function readActiveResearch(view: ResearchSectionView): ResearchState | null {
@@ -121,11 +124,14 @@ export function abandonsPlanning(
   return active?.phase === "planning" && (input === undefined || input.type === "start");
 }
 
-/** Checks tool calling and a readable source before any model contact and returns the scope. */
+/**
+ * Checks tool calling and a readable source before any model contact and returns the scope. A
+ * chat with no built-in source but an offered MCP tool runs in the in-memory scope mcpOnly.
+ */
 export function preflightScope(
   searchMode: ResearchSearchMode,
   sources: ResearchSources,
-): ResearchSourceScope {
+): ResearchRunScope {
   if (!sources.toolCalls) {
     throw deepResearchRejected(
       "research-preflight",
@@ -134,10 +140,16 @@ export function preflightScope(
   }
   const scope = readableScope(searchMode, sources);
   if (scope) return scope;
+  if (sources.mcp) return "mcpOnly";
   throw deepResearchRejected(
     "research-preflight",
     "Deep Research needs a readable source for this chat's search mode.",
   );
+}
+
+/** Gives the planner the scope of a run, which sees mcpOnly as the widest built-in scope. */
+export function plannerScope(scope: ResearchRunScope): ResearchSourceScope {
+  return scope === "mcpOnly" ? "indexAndWeb" : scope;
 }
 
 /** Returns the scope the preflight would grant, or null where it would refuse the turn. */

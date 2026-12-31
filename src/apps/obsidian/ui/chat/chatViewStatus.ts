@@ -8,11 +8,15 @@ export function searchUnavailableMessage(
     indexProfileId?: string;
     searchMode: ResearchSearchMode;
     isWebSearchEnabled: boolean;
+    mcpToolsOffered: boolean;
   },
   t: Translate,
 ): string | null {
   if (!input.chatModelProfileId) {
     return t("chat.status.noChatModel");
+  }
+  if (input.mcpToolsOffered) {
+    return null;
   }
   if (input.searchMode !== "webOnly" && input.searchMode !== "none" && !input.indexProfileId) {
     return t("chat.status.noIndex");
@@ -25,6 +29,20 @@ export function searchUnavailableMessage(
     return t("chat.status.webSearchDisabled");
   }
   return null;
+}
+
+/** Tells whether a chat can read the index or the web with its search mode and what is usable. */
+export function hasBuiltInSources(input: {
+  hasUsableIndex: boolean;
+  searchMode: ResearchSearchMode;
+  isWebSearchEnabled: boolean;
+}): boolean {
+  const { searchMode } = input;
+  const index =
+    (searchMode === "indexOnly" || searchMode === "indexAndWeb") && input.hasUsableIndex;
+  const web =
+    (searchMode === "webOnly" || searchMode === "indexAndWeb") && input.isWebSearchEnabled;
+  return index || web;
 }
 
 /**

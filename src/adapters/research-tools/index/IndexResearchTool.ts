@@ -1,4 +1,5 @@
 import { RetrievedChunk } from "@core/model";
+import { frameMcpTextIf, isMcpSource, mcpSourceOrigin } from "@core/retrieval";
 import type { ImageMention } from "@core/media";
 import { EvidenceRegistry } from "@application/sources";
 import { BoundedSearchInput, parseBoundedSearchInput } from "@application/research";
@@ -225,7 +226,7 @@ export const IndexResearchTool = defineTool<
           chunkId: chunk.id,
           path: "path" in chunk.source ? chunk.source.path : pagePath(chunk),
           title: chunk.source.title,
-          snippet,
+          snippet: frameMcpTextIf(isMcpSource(chunk.source), snippet),
           score: chunk.score,
           source: summarizeSource(chunk),
         },
@@ -266,7 +267,9 @@ export const IndexResearchTool = defineTool<
 });
 
 function pagePath(chunk: RetrievedChunk): string {
-  return chunk.page && chunk.source.kind === "web" ? chunk.source.url : chunk.source.title;
+  return chunk.page && chunk.source.kind === "web" && !mcpSourceOrigin(chunk.source)
+    ? chunk.source.url
+    : chunk.source.title;
 }
 
 function summarizeSource(chunk: RetrievedChunk): Record<string, unknown> {
@@ -274,7 +277,11 @@ function summarizeSource(chunk: RetrievedChunk): Record<string, unknown> {
   return {
     kind: source.kind,
     title: source.title,
-    ...(source.kind === "web" ? { url: source.url } : { path: source.path }),
+    ...(source.kind === "web"
+      ? mcpSourceOrigin(source)
+        ? {}
+        : { url: source.url }
+      : { path: source.path }),
     ...(source.kind === "markdown" ? { headingPath: source.headingPath } : {}),
     ...(source.kind === "pdf" ? { pageNumber: source.pageNumber } : {}),
     ...(source.kind === "document" ? { format: source.format } : {}),

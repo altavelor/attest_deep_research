@@ -60,11 +60,12 @@ export const settings = {
   "settings.retrieval.useWebWhenFreshnessNeeded.name": "Use web for freshness questions",
   "settings.retrieval.useWebWhenFreshnessNeeded.desc":
     "Give web evidence more budget for current or latest questions.",
-  "settings.retrieval.webIndex.enabled.name": "Use the web index",
+  "settings.retrieval.webIndex.enabled.name": "Use the external sources index",
   "settings.retrieval.webIndex.enabled.desc":
-    "Keep pages a chat read in a per-chat index and search them by meaning.",
-  "settings.retrieval.webIndex.model.name": "Web index model",
-  "settings.retrieval.webIndex.model.desc": "Embedding model for web pages.",
+    "Keep the web pages a chat reads in a per-chat index and search them by meaning. Turn off to read pages directly, in every mode and at every depth.",
+  "settings.retrieval.webIndex.model.name": "External sources index model",
+  "settings.retrieval.webIndex.model.desc":
+    "Embedding model used for web pages. Chunk and batch sizes come from the active index profile.",
   "settings.retrieval.webIndex.model.fromIndexProfile": "From the active index profile",
   "settings.retrieval.webIndex.model.deletedOption": "Deleted profile",
   "settings.retrieval.webIndex.model.issue.missing":

@@ -3,6 +3,7 @@ import type {
   ChatWebJobPage,
   ChatWebPages,
   SearchProvider,
+  WebPageReader,
   WebPageFetchFailure,
   WebPageFetchOptions,
   WebPageFetchSuccess,
@@ -28,7 +29,7 @@ type LoadedPage = Pick<
 > & { version: string; storedAt?: string; providerOrigin?: ProviderOrigin };
 
 export interface RegisteredPageDeps {
-  provider: SearchProvider;
+  provider: SearchProvider | WebPageReader;
   evidence: EvidenceRegistry;
   webPages?: ChatWebPages;
   pageHosts?: readonly string[];

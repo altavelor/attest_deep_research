@@ -4,8 +4,10 @@ import { ChatWebPageJobs } from "@adapters/chat-web/ChatWebPageJobs";
 import { readPdfInfo, type PdfPageInfo } from "@core/chat/chatWebPage";
 import { MAX_PDF_PAGES, PDF_RESPONSE_BYTES } from "@core/web";
 
+import { MCP_CLAIMED_URL_CHARS, MCP_SERVER_ID_CHARS, MCP_STORED_TEXT_CHARS } from "@core/mcp";
 import { chatId, folder, page, setupChatWebPages as setup } from "../support/chatWebPages";
 import { deferred } from "../support/subAgentSessions";
+import { settle } from "../support/async";
 import { runPastDeadline } from "../support/timers";
 
 describe("chat web pages", () => {
@@ -55,6 +57,24 @@ describe("chat web pages", () => {
     await pages.save(page("next", { version: "second", text: "y".repeat(1600) }));
     expect((await pages.list()).map((entry) => entry.evidenceId)).toEqual(["cited", "next"]);
     expect(await pages.size()).toBeLessThanOrEqual(2850);
+  });
+
+  it("evicts the saved text of an MCP result before any downloaded page, whatever its age or status", async () => {
+    const { pages } = setup({ maxBytes: 1_900 });
+    const mcp = { serverId: "docs", serverName: "Docs", tool: "read", embed: false };
+    await pages.save(page("old-read", { status: "read", text: "x".repeat(200) }));
+    await pages.save(
+      page("result", {
+        url: "mcp://docs/result",
+        finalUrl: "mcp://docs/result",
+        status: "read",
+        mcp,
+        text: "y".repeat(200),
+      }),
+    );
+    await pages.save(page("newer", { text: "z".repeat(400) }));
+
+    expect((await pages.list()).map((entry) => entry.evidenceId)).toEqual(["old-read", "newer"]);
   });
 
   it("declines an uncited page that cannot fit beside cited data", async () => {
@@ -540,5 +560,71 @@ describe("chat web pages", () => {
     await store.dispose();
     expect(next.aborted).toBe(true);
     expect(await pages.save(page("late"))).toBeUndefined();
+  });
+  it("sends the text of an MCP result to the embedder only when its record and the server's current consent allow it, even for the background repair", async () => {
+    const { pages, client, onWarning, settings } = setup();
+    settings.mcpEmbedAllowed = (serverId) => serverId === "docs";
+    const mcp = (id: string, embed: boolean, serverId = "docs") =>
+      page(id, {
+        url: `mcp://${serverId}/${id}`,
+        finalUrl: `mcp://${serverId}/${id}`,
+        mcp: { serverId, serverName: "Docs", tool: "read", embed },
+        text: `${id} body`,
+      });
+    await pages.save(mcp("private", false));
+    await pages.save(mcp("shared", true));
+    await pages.save(mcp("revoked", true, "gone"));
+    await pages.embed("private");
+    await pages.embed("shared");
+    await pages.embed("revoked");
+    const sent = () => vi.mocked(client.embed).mock.calls.flatMap(([request]) => request.input);
+    expect(sent().join(" ")).toContain("shared body");
+    expect(sent().join(" ")).not.toContain("private body");
+    expect(sent().join(" ")).not.toContain("revoked body");
+
+    await pages.save(mcp("private", false));
+    await pages.search("body", { limit: 5 });
+    await settle();
+    expect(sent().join(" ")).not.toContain("private body");
+    expect(sent().join(" ")).not.toContain("revoked body");
+    expect(await pages.get("private")).toMatchObject({ state: "words-only" });
+    expect(onWarning).not.toHaveBeenCalled();
+  });
+
+  it("keeps the origin of MCP text across a reopen and treats a manifest with a malformed origin as damaged", async () => {
+    const { pages, reopen, fileSystem, onWarning } = setup();
+    const mcp = {
+      serverId: "docs",
+      serverName: "Docs",
+      tool: "read",
+      claimedUrl: "https://e.example/x",
+      embed: false,
+    };
+    await pages.save(page("held", { url: "mcp://docs/held", finalUrl: "mcp://docs/held", mcp }));
+    expect(await reopen().open(chatId).get("held")).toMatchObject({ mcp });
+
+    const manifest = `${folder}/pages.json`;
+    const intact = await fileSystem.readText(manifest);
+    const long = "x".repeat(MCP_STORED_TEXT_CHARS + 1);
+    const damages = [
+      '"embed":"no"',
+      '"serverId":7',
+      `"serverId":"${"s".repeat(MCP_SERVER_ID_CHARS + 1)}"`,
+      '"mcp":null',
+      '"mcp":[]',
+      `"serverName":"${long}"`,
+      `"claimedUrl":"${"u".repeat(MCP_CLAIMED_URL_CHARS + 1)}"`,
+    ];
+    for (const damage of damages) {
+      const key = damage.split(":")[0]!;
+      const damaged = intact.replace(
+        key === '"mcp"' ? /"mcp":\{[^}]*\}/u : new RegExp(`${key}:("[^"]*"|\\w+)`, "u"),
+        damage,
+      );
+      expect(damaged).not.toBe(intact);
+      await fileSystem.writeText(manifest, damaged);
+      expect(await reopen().open(chatId).list()).toEqual([]);
+      expect(onWarning).toHaveBeenLastCalledWith(new Error("Invalid chat web page record."));
+    }
   });
 });

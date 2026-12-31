@@ -10,12 +10,17 @@ import {
   type ChatWebPageInput,
   type ChatWebPageRecord,
 } from "@core/chat/chatWebPage";
+import { MCP_HANDLE_TEXT_CHARS } from "@core/mcp";
 import { findInText, hostAllowed } from "@core/web";
 import { ChatWebPageJobs } from "./ChatWebPageJobs";
 
 const HIT_CONTEXT_CHARS = 250;
 
-/** Holds the pages of one run in memory, for reading without an embedding model. */
+/**
+ * Holds the pages of one run in memory, for reading without an embedding model. The text of MCP
+ * results is kept up to `MCP_HANDLE_TEXT_CHARS` characters in all, however many toolsets of the
+ * run save it; a save past that is refused.
+ */
 export class RunChatWebPages implements ChatWebPages {
   readonly direct = true;
   private readonly pages = new Map<string, { record: ChatWebPageRecord; text: string }>();
@@ -38,6 +43,9 @@ export class RunChatWebPages implements ChatWebPages {
     if (signal?.aborted) return undefined;
     const { text: fullText, ...fields } = input;
     const text = fullText.slice(0, this.maxPageChars);
+    if (fields.mcp && this.mcpChars(input.evidenceId) + text.length > MCP_HANDLE_TEXT_CHARS) {
+      return undefined;
+    }
     const at = this.now().toISOString();
     const record: ChatWebPageRecord = {
       ...fields,
@@ -52,6 +60,14 @@ export class RunChatWebPages implements ChatWebPages {
     };
     this.pages.set(input.evidenceId, { record, text });
     return { ...record };
+  }
+
+  private mcpChars(except: string): number {
+    let total = 0;
+    for (const { record, text } of this.pages.values()) {
+      if (record.mcp && record.evidenceId !== except) total += text.length;
+    }
+    return total;
   }
 
   async embed(): Promise<void> {}

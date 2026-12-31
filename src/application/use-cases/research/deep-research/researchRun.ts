@@ -14,6 +14,7 @@ import {
   type ResearchReport,
   type ResearchLabels,
   type ResearchState,
+  type BranchPageReading,
 } from "@core/research/deepResearch";
 import type { ResearchStatePort } from "@application/ports/researchState";
 import { redactSensitiveText } from "@shared";
@@ -41,7 +42,7 @@ export interface ResearchRunDeps {
   runner: BranchRunner;
   subAgents?: ResearchRunSubAgents;
   parallelRequests?: boolean;
-  pageIndex?: boolean;
+  pageReading?: BranchPageReading;
   synthesis: ReportSynthesisService;
   createReportReview?(options: ResearchModelCallOptions): ReportReviewService;
   observeReview?: (call: ReviewCallDiagnostic) => void;

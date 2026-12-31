@@ -3,6 +3,7 @@ import { literalMarkdown } from "./literalMarkdown";
 import { artifactCitationIds } from "@core/chat/artifactCitations";
 import { expandArtifactMarkers, type AnswerArtifact } from "@core/media";
 import type { SourceReference } from "@core/model";
+import { mcpSourceDisplay } from "@core/retrieval";
 import { CITATION_TOKEN_SOURCE, isMarkdownCodeIndex, markdownCodeRanges } from "../citationTokens";
 import { neutralizeExportMarkdown } from "./exportMarkdown";
 import type { ResearchReport } from "./types";
@@ -130,15 +131,18 @@ function citationMarkup(source: SourceReference): string {
     const alias = inlineText(title.replace(/[[\]|]/gu, " "));
     return alias === "" ? `[[${target}]]` : `[[${target}|${alias}]]`;
   }
-  const url = httpUrl(source.url);
-  const text = (title || source.url)
+  const mcp = mcpSourceDisplay(source);
+  if (mcp && !mcp.href) return literalMarkdown(mcp.label);
+  const url = httpUrl(mcp?.href ?? source.url);
+  const text = (mcp?.label ?? (title || source.url))
     .replace(/[\\[\]]/gu, (char) => `\\${char}`)
     .replace(/[`%]/gu, (char) => `&#${char.charCodeAt(0)};`);
   if (!url) return inlineText(text);
   const target = url
     .replace(/%(?![0-9a-f]{2})/giu, "%25")
     .replace(/[()<> `]/gu, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
-  return `[${inlineText(text)}](${target})`;
+  const link = `[${inlineText(text)}](${target})`;
+  return mcp ? `${link} (MCP: ${literalMarkdown(mcp.serverName)})` : link;
 }
 
 function httpUrl(value: string): string | null {

@@ -58,11 +58,12 @@ export const settings: EnSettingsMessages = {
   "settings.retrieval.useWebWhenFreshnessNeeded.name": "استخدام الويب لأسئلة الحداثة",
   "settings.retrieval.useWebWhenFreshnessNeeded.desc":
     "امنح أدلة الويب ميزانية أكبر للأسئلة عن الجديد أو الأحدث.",
-  "settings.retrieval.webIndex.enabled.name": "استخدام فهرس الويب",
+  "settings.retrieval.webIndex.enabled.name": "استخدام فهرس المصادر الخارجية",
   "settings.retrieval.webIndex.enabled.desc":
-    "احتفظ بالصفحات التي قرأتها الدردشة في فهرس لكل دردشة وابحث فيها بالمعنى.",
-  "settings.retrieval.webIndex.model.name": "نموذج فهرس الويب",
-  "settings.retrieval.webIndex.model.desc": "نموذج التضمين لصفحات الويب.",
+    "حفظ صفحات الويب التي تقرؤها الدردشة في فهرس خاص بها والبحث فيها حسب المعنى. عند إيقافه تُقرأ الصفحات مباشرةً في كل الأوضاع وبجميع مستويات العمق.",
+  "settings.retrieval.webIndex.model.name": "نموذج فهرس المصادر الخارجية",
+  "settings.retrieval.webIndex.model.desc":
+    "نموذج التضمين المستخدم لصفحات الويب. تُؤخذ أحجام المقاطع والدفعات من ملف الفهرس النشط.",
   "settings.retrieval.webIndex.model.fromIndexProfile": "من ملف الفهرس النشط",
   "settings.retrieval.webIndex.model.deletedOption": "ملف محذوف",
   "settings.retrieval.webIndex.model.issue.missing":

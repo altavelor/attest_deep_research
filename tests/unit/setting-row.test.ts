@@ -81,7 +81,9 @@ describe("settings rows", () => {
     });
 
     const action = header.querySelector("button")!;
-    expect(action.textContent).toBe("Add server");
+    expect(action.textContent).toBe("");
+    expect(action.getAttribute("aria-label")).toBe("Add server");
+    expect(action.getAttribute("data-icon")).toBe("plus");
     expect(action.disabled).toBe(true);
     action.click();
     expect(onClick).not.toHaveBeenCalled();

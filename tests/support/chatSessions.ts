@@ -29,6 +29,7 @@ export interface TestSessionManagerOptions {
   logError?(error: unknown): void;
   createSubAgentSessionManager?: SubAgentSessionManagerFactory;
   webPages?: ChatSessionEnvironment["webPages"];
+  createMcpTurnToolset?: ChatSessionEnvironment["createMcpTurnToolset"];
   chatImages?: ChatSessionEnvironment["chatImages"];
   chatFiles?: ChatSessionEnvironment["chatFiles"];
 }
@@ -63,6 +64,9 @@ export function createTestSessionManager(options: TestSessionManagerOptions = {}
         selectConversationRegistryPromptView(registry, question),
       ...(options.logError ? { logError: options.logError } : {}),
       ...(options.webPages ? { webPages: options.webPages } : {}),
+      ...(options.createMcpTurnToolset
+        ? { createMcpTurnToolset: options.createMcpTurnToolset }
+        : {}),
       ...(options.chatImages ? { chatImages: options.chatImages } : {}),
       ...(options.chatFiles ? { chatFiles: options.chatFiles } : {}),
       ...(options.createSubAgentSessionManager

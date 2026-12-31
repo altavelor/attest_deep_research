@@ -1,6 +1,7 @@
-import { CATALOGUE_TOOL_NAMES, ChatModelProvider } from "@core/agent";
+import { CATALOGUE_TOOL_NAMES, ChatModelProvider, INDEX_ADD_TOOL } from "@core/agent";
 import { expandArtifactMarkers } from "@core/media";
-import { sourceLabel } from "@core/retrieval";
+import { isMcpToolName } from "@core/mcp";
+import { mcpSourceCaption, sourceLabel } from "@core/retrieval";
 import {
   clarificationHistoryText,
   estimateResearchRequestTokens,
@@ -392,12 +393,17 @@ function chainItemTraceLines(item: ChainItem, depth = 0): string[] {
   }
 
   const prefix = depth > 0 ? "Child tool" : "Tool";
-  const details = [
-    `${prefix} ${item.name} [${item.status}] ${item.label}`,
-    item.args ? `args: ${stableJson(item.args)}` : undefined,
-    item.resultSummary ? `summary: ${item.resultSummary}` : undefined,
-    item.resultJson ? `result: ${item.resultJson}` : undefined,
-  ].filter((part): part is string => part !== undefined);
+  const payload =
+    isMcpToolName(item.name) || item.name === INDEX_ADD_TOOL
+      ? []
+      : [
+          item.args ? `args: ${stableJson(item.args)}` : undefined,
+          item.resultSummary ? `summary: ${item.resultSummary}` : undefined,
+          item.resultJson ? `result: ${item.resultJson}` : undefined,
+        ];
+  const details = [`${prefix} ${item.name} [${item.status}] ${item.label}`, ...payload].filter(
+    (part): part is string => part !== undefined,
+  );
   const lines = [`${details.join("; ")}`];
 
   for (const child of item.children ?? []) {
@@ -449,7 +455,9 @@ function referencesFromMessages(messages: ChatDisplayMessage[]): string[] {
 
   for (const message of messages) {
     for (const chunk of message.evidence ?? []) {
-      references.push(`${chunk.id}: ${sourceLabel(chunk.source)}`);
+      references.push(
+        `${chunk.id}: ${mcpSourceCaption(chunk.source) ?? sourceLabel(chunk.source)}`,
+      );
     }
   }
 

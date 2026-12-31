@@ -46,7 +46,7 @@ export function renderReportFixes(
   for (const fix of proposal!) {
     const itemEl = renderChoice(listEl, fix.branch.branchId, fix.branch.title, excluded);
     const remark = remarks.find((entry) => entry.remarkId === fix.remarkId)!;
-    renderFix(itemEl, state, fix, remark, t);
+    renderFix(itemEl, state, fix, remark, context);
   }
   renderTextRemarks(
     reviewEl,
@@ -98,7 +98,7 @@ function renderFix(
   state: ResearchState,
   { branch, needsApproval }: ProposedFix,
   remark: ReportRemark,
-  t: Translate,
+  { t, showBranchScope }: ResearchCardContext,
 ): void {
   const plan = state.plan!;
   if (needsApproval || fixNeedsApproval(plan, state.executions, branch)) {
@@ -116,7 +116,9 @@ function renderFix(
     itemEl,
     t("chat.deepResearch.fixes.agent", { branch: branchTitles(plan, branch.dependsOn) }),
   );
-  renderNote(itemEl, t(`chat.deepResearch.review.scope.${branch.sourceScope}`));
+  if (showBranchScope !== false) {
+    renderNote(itemEl, t(`chat.deepResearch.review.scope.${branch.sourceScope}`));
+  }
 }
 
 function renderTextRemarks(

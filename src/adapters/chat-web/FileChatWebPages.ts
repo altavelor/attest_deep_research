@@ -35,6 +35,7 @@ import { ChatWebPageWriter, type ChatWebWriteRun } from "./ChatWebPageWriter";
 export interface FileChatWebPageOptions {
   fileSystem: FileSystemPort;
   embedding: () => ChatWebEmbedding | null;
+  mcpEmbedAllowed: (serverId: string) => boolean;
   limits: { maxPageChars: number; maxBytes: number };
   now: () => Date;
   onWarning: (error: unknown) => void;
@@ -110,6 +111,7 @@ export class FileChatWebPages implements ChatWebPages {
       background: () => this.background,
       generation: () => this.vectorGeneration,
       isCurrentModel: (model) => this.currentEmbeddingModel(model),
+      mcpEmbedAllowed: (serverId) => options.mcpEmbedAllowed(serverId),
       write: (run, signal) => this.write(run, signal),
       enforceQuota: async (page, write) => {
         const fits = await this.quota.evict(page.evidenceId, write.removed);
