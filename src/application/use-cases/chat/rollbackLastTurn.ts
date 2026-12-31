@@ -17,7 +17,7 @@ import {
 } from "@core/chat/chatRollback";
 import { isNonTerminalChatSessionStatus, type SavedChatRunState } from "@core/chat/chatSession";
 import type { ChatWebPageRecord } from "@core/chat/chatWebPage";
-import type { RollbackRefusal } from "@core/chat/lastTurn";
+import { lastActionMessageIndex, type RollbackRefusal } from "@core/chat/lastTurn";
 import type { SavedChatDeepResearch } from "@core/chat/savedChat";
 import type { SubAgentStateSnapshot } from "@core/research/subAgent";
 import { runIdOfAnswerMessage } from "@core/conversation";
@@ -181,7 +181,6 @@ function rollbackChange(
   turn: RolledBackChat,
   previousSubAgents: SubAgentStateSnapshot | null,
 ): ChatDocumentChange {
-  const lastRun = completedRun(turn, chat.lastRun);
   const { diagnosticJournal: _journal, ...input } = saveInputOfChat(chat);
   return {
     chatId: chat.id,
@@ -196,7 +195,7 @@ function rollbackChange(
       subAgentNotices: turn.subAgentNotices,
       attachedContextPaths: [...new Set([...chat.attachedContextPaths, ...turn.contextPaths])],
       unreadCompletion: false,
-      ...(lastRun ? { lastRun } : {}),
+      lastRun: completedRun(turn, chat.lastRun) ?? null,
     },
     ...(turn.subAgents && turn.subAgents !== previousSubAgents
       ? { subAgents: turn.subAgents }
@@ -208,7 +207,7 @@ function completedRun(
   turn: RolledBackChat,
   previous: SavedChatRunState | undefined,
 ): SavedChatRunState | undefined {
-  const at = turn.messages.at(-1)?.createdAt;
+  const at = turn.messages[lastActionMessageIndex(turn.messages)]?.createdAt;
   const runId =
     turn.messages
       .map((message) => runIdOfAnswerMessage(message.id))

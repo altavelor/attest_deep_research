@@ -218,8 +218,6 @@ export const chat = {
   "chat.rollback.confirm": "Roll back",
   "chat.notice.rolledBack": "Last turn rolled back",
   "chat.notice.rollbackFailed": "The turn could not be rolled back: {reason}",
-  "chat.rollback.refusal.first-turn":
-    "This is the first turn of the chat; there is nothing to roll back to.",
   "chat.rollback.refusal.research-turn":
     "A Deep Research turn cannot be rolled back. Fork the chat instead.",
   "chat.rollback.refusal.compacted-turn":

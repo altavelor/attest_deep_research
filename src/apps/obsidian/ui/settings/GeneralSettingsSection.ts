@@ -17,6 +17,8 @@ export interface GeneralSettingsSectionOptions {
   language?: LanguageSettingsSectionOptions;
   setup?: { onRun: () => void };
   deleteAllChats(): void;
+  getSystemPromptAdditions(): string;
+  setSystemPromptAdditions(value: string): void;
   isDebugMode(): boolean;
   setDebugMode(value: boolean): void;
   getResearchExportFolder(): string;
@@ -27,10 +29,7 @@ export interface GeneralSettingsSectionOptions {
 }
 
 /**
- * Renders the General block: interface language and the setup wizard entry as plain rows, and a
- * collapsed Advanced group holding the research export folder, debug mode and the delete-all-chats
- * button. Changing Debug mode
- * persists the setting and redisplays open chat views so debug-only cells appear or disappear.
+ * Renders the General block with interface language, setup and a collapsible Advanced group.
  */
 export class GeneralSettingsSection {
   constructor(private readonly options: GeneralSettingsSectionOptions) {}
@@ -49,9 +48,42 @@ export class GeneralSettingsSection {
       open: groupState?.isOpen("advanced", false) ?? false,
       onToggle: (open) => groupState?.setOpen("advanced", open),
     });
+    this.renderSystemPromptAdditions(advanced.contentEl);
     this.renderExportFolder(advanced.contentEl);
     this.renderDebugMode(advanced.contentEl, () => advanced.refreshSummary());
     this.renderDeleteChats(advanced.contentEl);
+  }
+
+  private renderSystemPromptAdditions(containerEl: HTMLElement): void {
+    const { t } = this.options;
+    const label = t("settings.advanced.systemPromptAdditions.name");
+    const setting = new Setting(containerEl)
+      .setClass("attest-settings__system-prompt")
+      .setName(label)
+      .setDesc(t("settings.advanced.systemPromptAdditions.desc"));
+    const input = setting.controlEl.createEl("textarea", {
+      attr: { "aria-label": label, rows: "4", dir: "auto" },
+    });
+    input.value = this.options.getSystemPromptAdditions();
+    const status = setting.descEl.createDiv({
+      cls: "attest-settings-error",
+      attr: { role: "status" },
+    });
+    input.addEventListener("change", () => {
+      const previous = this.options.getSystemPromptAdditions();
+      this.options.setSystemPromptAdditions(input.value);
+      status.setText("");
+      input.disabled = true;
+      void this.options
+        .saveSettings()
+        .catch(() => {
+          this.options.setSystemPromptAdditions(previous);
+          status.setText(t("settings.advanced.systemPromptAdditions.saveError"));
+        })
+        .finally(() => {
+          input.disabled = false;
+        });
+    });
   }
 
   private renderDeleteChats(containerEl: HTMLElement): void {

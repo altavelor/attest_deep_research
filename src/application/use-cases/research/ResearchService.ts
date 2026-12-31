@@ -74,6 +74,7 @@ export interface ResearchServiceOptions {
   retriever?: ResearchRetriever;
   chatModel: ChatModelProvider;
   chatModelName: string;
+  systemPromptAdditions?: string;
   chatOptions?: Pick<ChatRequest, "temperature" | "maxTokens">;
   searchProvider?: SearchProvider;
   webPageReader?: WebPageReader;
@@ -215,6 +216,7 @@ export class ResearchService implements ConversationEngine {
       reasoning: options.reasoning,
       reasoningDiagnostics: options.reasoningDiagnostics,
       chatModelName: options.chatModelName,
+      systemPromptAdditions: options.systemPromptAdditions,
       chatOptions,
       contextLimitTokens: options.contextLimitTokens,
       now,
@@ -228,7 +230,8 @@ export class ResearchService implements ConversationEngine {
     this.subAgentRunnerDeps = {
       toolsetFactory,
       ...(options.searchProvider ? { searchProvider: options.searchProvider } : {}),
-      modelRound: options.modelRound ?? options.modelRoundFactory(options.chatModel),
+      modelRound: unmetered.modelRound ?? unmetered.modelRoundFactory(unmetered.chatModel),
+      scopeModelRound: (provider, id) => this.usage.agentRoundProvider(provider, id),
       model: options.chatModelName,
       temperature: chatOptions.temperature,
       maxTokens: chatOptions.maxTokens,
@@ -247,6 +250,7 @@ export class ResearchService implements ConversationEngine {
     const deps: ResearchStrategyDeps = {
       chatModel: options.chatModel,
       chatModelName: options.chatModelName,
+      systemPromptAdditions: options.systemPromptAdditions,
       chatOptions,
       apiFormat: options.apiFormat,
       modelRound: options.modelRound,

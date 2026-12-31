@@ -120,7 +120,7 @@ export interface SaveChatInput {
   chatSettings: SavedChatSettings;
   sourceRegistry?: ConversationSourceRegistry;
   unreadCompletion?: boolean;
-  lastRun?: SavedChatRunState;
+  lastRun?: SavedChatRunState | null;
   updatedAt?: string;
   subAgentDispatches?: SubAgentDispatchEntry[];
   subAgentNotices?: SubAgentNoticeEntry[];

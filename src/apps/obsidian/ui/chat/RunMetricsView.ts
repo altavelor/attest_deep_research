@@ -1,6 +1,7 @@
 import type { Translate } from "@adapters/i18n";
 import type { RunMetrics } from "@application/contracts/research";
 import {
+  averageTokensPerSecond,
   cacheHitPercent,
   liveOutputTokens,
   type MetricLevel,
@@ -8,9 +9,9 @@ import {
   type RateSample,
   STEPS_CRIT,
   STEPS_WARN,
-  tokensPerSecond,
 } from "@core/chat/runMetricsMath";
 import type { RunRound } from "@core/chat/runRound";
+import { estimateTextTokensFromLength } from "@core/research/prompts";
 import { createMetricCounter, type MetricCounter } from "./metricCounter";
 import { METRIC_ICON_SHAPES, type MetricKey } from "./runMetricIcons";
 import { createSvgIcon } from "./workflow/index";
@@ -18,9 +19,8 @@ import { createSvgIcon } from "./workflow/index";
 export interface RunMetricsInput {
   running: boolean;
   metrics: RunMetrics | null;
-  round: RunRound | null;
+  steps: Pick<RunRound, "round" | "limit"> | null;
   finalUsage: { inputTokens: number; outputTokens: number } | undefined;
-  metricsRevision: number;
 }
 
 export interface RunMetricsViewOptions {
@@ -44,22 +44,22 @@ const COMPACT_ABOVE = 999_999;
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
 /**
- * Renders the icon metrics after the context item of the run status line. Input and output
- * tokens are always shown, starting at zero; cache follows once a run reports totals; speed and
- * model rounds appear only while a run is active. Numbers ease toward their targets in one
- * animation frame loop that runs only while a run is active or a counter moves. The first update
- * after the view opens or the chat changes writes the numbers at once instead of counting up.
+ * Renders the run totals, live generation speed and step budget in the status line.
+ * Numbers ease toward their targets in one animation frame loop while output streams
+ * or a counter moves. The first update after opening or switching chats writes them at once.
  */
 export class RunMetricsView {
   private readonly items: Record<MetricKey, MetricItem>;
   private readonly inCounter: MetricCounter;
   private readonly outCounter: MetricCounter;
   private readonly speedCounter: MetricCounter;
-  private readonly samples: RateSample[] = [];
+  private readonly samples = new Map<string, RateSample[]>();
   private lastRate = 0;
   private activeUntil = 0;
   private readonly instant: boolean;
-  private revision = Number.NaN;
+  private reportedOut = 0;
+  private streamedTokens = 0;
+  private sessionChars: Readonly<Record<string, number>> = { main: 0 };
   private baselineChars = 0;
   private shownOut = 0;
   private running = false;
@@ -91,11 +91,12 @@ export class RunMetricsView {
 
   update(input: RunMetricsInput): void {
     if (this.disposed) return;
-    const { running, metrics, round, finalUsage, metricsRevision } = input;
+    const { running, metrics, steps, finalUsage } = input;
     const chars = this.options.getChars();
     if (running && !this.running) this.startRun(chars);
-    if (metricsRevision !== this.revision) {
-      this.revision = metricsRevision;
+    const reportedOut = metrics?.outputTokens ?? 0;
+    if (reportedOut !== this.reportedOut) {
+      this.reportedOut = reportedOut;
       this.baselineChars = chars;
     }
     this.running = running;
@@ -110,9 +111,15 @@ export class RunMetricsView {
     this.setCounter(this.outCounter, outTarget);
     this.snapNext = false;
 
-    this.renderSteps(round);
+    this.renderSteps(steps);
     this.renderCache(metrics);
     const now = performance.now();
+    const streamedTokens = estimateTextTokensFromLength(metrics?.streamedOutputChars ?? 0);
+    if (running && streamedTokens > this.streamedTokens) this.activeUntil = now + RATE_SETTLE_MS;
+    this.streamedTokens = streamedTokens;
+    this.sessionChars = metrics?.streamedOutputCharsBySession ?? {
+      main: metrics?.streamedOutputChars ?? 0,
+    };
     this.recordSample(now);
     this.renderSpeed(now);
     if (this.animating(now)) this.schedule();
@@ -128,7 +135,6 @@ export class RunMetricsView {
   reset(): void {
     this.cancelFrame();
     this.running = false;
-    this.revision = Number.NaN;
     this.snapNext = true;
     this.startRun(0);
   }
@@ -163,7 +169,9 @@ export class RunMetricsView {
 
   private startRun(chars: number): void {
     this.shownOut = 0;
-    this.samples.length = 0;
+    this.streamedTokens = 0;
+    this.sessionChars = { main: 0 };
+    this.samples.clear();
     this.lastRate = 0;
     this.activeUntil = 0;
     this.lastSampleAt = Number.NEGATIVE_INFINITY;
@@ -179,13 +187,12 @@ export class RunMetricsView {
       chars,
       baselineChars: this.baselineChars,
     });
-    if (live > this.shownOut) this.activeUntil = performance.now() + RATE_SETTLE_MS;
     this.shownOut = Math.max(this.shownOut, live);
     return this.shownOut;
   }
 
-  private renderSteps(round: RunRound | null): void {
-    const visible = this.running && round !== null && round.limit > 0;
+  private renderSteps(round: RunMetricsInput["steps"]): void {
+    const visible = round !== null && round.limit > 0;
     this.setVisible("steps", visible);
     if (!visible || !round) return;
     const level = metricLevel(round.round / round.limit, STEPS_WARN, STEPS_CRIT);
@@ -212,19 +219,28 @@ export class RunMetricsView {
 
   private recordSample(now: number): void {
     if (!this.running || now - this.lastSampleAt < SAMPLE_INTERVAL_MS) return;
-    this.lastSampleAt = now;
-    this.samples.push({ at: now, tokens: this.shownOut });
-    let oldest = this.samples[0];
-    while (oldest && now - oldest.at > SAMPLE_KEEP_MS) {
-      this.samples.shift();
-      oldest = this.samples[0];
+    for (const [session, chars] of Object.entries(this.sessionChars)) {
+      let history = this.samples.get(session);
+      if (!history) {
+        history = [];
+        if (Number.isFinite(this.lastSampleAt)) {
+          history.push({ at: Math.max(this.lastSampleAt, now - SAMPLE_INTERVAL_MS), tokens: 0 });
+        }
+        this.samples.set(session, history);
+      }
+      history.push({ at: now, tokens: estimateTextTokensFromLength(chars) });
+      while (history[0] && now - history[0].at > SAMPLE_KEEP_MS) history.shift();
     }
+    this.lastSampleAt = now;
   }
 
   private renderSpeed(now: number): void {
     this.setVisible("speed", this.running);
-    if (this.running) this.lastRate = tokensPerSecond(this.samples, now) ?? this.lastRate;
-    this.setCounter(this.speedCounter, this.running ? this.lastRate : 0);
+    this.lastRate =
+      this.running && now < this.activeUntil
+        ? (averageTokensPerSecond(this.samples.values(), now) ?? this.lastRate)
+        : 0;
+    this.setCounter(this.speedCounter, this.lastRate);
   }
 
   private animating(now: number): boolean {

@@ -58,8 +58,9 @@ export type ModelStreamEvent =
     }
   | { type: "complete"; stopReason: "complete" | "tool_calls" | "length" | "error" };
 
-export type ModelRoundDelta =
-  { type: "text"; text: string } | { type: "reasoningSummary"; text: string; segmentId?: string };
+export type ModelRoundDelta = (
+  { type: "text"; text: string } | { type: "reasoningSummary"; text: string; segmentId?: string }
+) & { terminal?: true };
 
 export interface ModelRoundRequest extends ChatRequest {
   continuation?: ProviderContinuationState;

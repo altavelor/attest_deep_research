@@ -290,6 +290,8 @@ describe("debug-mode toggle in general settings", () => {
     new GeneralSettingsSection({
       t,
       deleteAllChats: () => {},
+      getSystemPromptAdditions: () => "",
+      setSystemPromptAdditions: () => {},
       isDebugMode: () => state.debugMode,
       setDebugMode: (value) => {
         state.debugMode = value;
@@ -354,6 +356,7 @@ describe("debug-mode toggle in general settings", () => {
     expect(groupToggle().getAttribute("aria-expanded")).toBe("false");
     expect(content.hidden).toBe(true);
     expect([...content.querySelectorAll(".setting-item-name")].map((n) => n.textContent)).toEqual([
+      "System prompt additions",
       "Research export folder",
       "Debug mode",
       "Delete all chats",

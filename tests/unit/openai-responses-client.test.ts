@@ -156,7 +156,8 @@ describe("OpenAiResponsesClient", () => {
         { role: "user", content: "Hi" },
       ],
       maxTokens: 100,
-      onDelta: (delta) => deltas.push(`${delta.type}:${delta.text}`),
+      onDelta: (delta) =>
+        deltas.push(`${delta.type}:${delta.text}${delta.terminal ? ":terminal" : ""}`),
       onEvent: (event) => normalizedEvents.push(event.type),
     });
 
@@ -232,12 +233,11 @@ describe("OpenAiResponsesClient", () => {
       fetch: fetchMock,
     });
 
-    await expect(client.runRound({ model: "openai/o4-mini", messages: [] })).resolves.toMatchObject(
-      {
-        stopReason: "complete",
-        items: [{ type: "text", text: "ok" }],
-      },
-    );
+    const onDelta = vi.fn();
+    await expect(
+      client.runRound({ model: "openai/o4-mini", messages: [], onDelta }),
+    ).resolves.toMatchObject({ stopReason: "complete", items: [{ type: "text", text: "ok" }] });
+    expect(onDelta).toHaveBeenCalledExactlyOnceWith({ type: "text", text: "ok", terminal: true });
   });
 
   it("surfaces bounded structured provider errors for failed probes", async () => {

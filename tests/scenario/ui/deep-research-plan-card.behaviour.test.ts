@@ -2630,7 +2630,7 @@ describe("deep research plan card", () => {
       ["1:41", "—"],
       ["Writing the report · 40 words"],
       [],
-      ["Rounds 7 of 280 · attempts 2 of 18 · 5 min"],
+      ["Attempts 2 of 18 · 5 min"],
       true,
     ]);
     tickStageClocks(host, 200_000);

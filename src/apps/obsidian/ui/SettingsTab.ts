@@ -285,6 +285,10 @@ export class AttestSettingTab extends PluginSettingTab {
           ? undefined
           : { onRun: () => this.plugin.openOnboarding(() => this.redisplay()) },
       deleteAllChats: () => this.chatDeletion.request(),
+      getSystemPromptAdditions: () => this.plugin.settings.systemPromptAdditions,
+      setSystemPromptAdditions: (value) => {
+        this.plugin.settings.systemPromptAdditions = value;
+      },
       isDebugMode: () => this.plugin.settings.debugMode,
       setDebugMode: (value) => {
         this.plugin.settings.debugMode = value;

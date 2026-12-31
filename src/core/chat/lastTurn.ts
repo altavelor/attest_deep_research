@@ -13,12 +13,7 @@ export interface LastTurn {
 }
 
 export type RollbackRefusal =
-  | "no-turn"
-  | "first-turn"
-  | "research-turn"
-  | "compacted-turn"
-  | "sub-agent-continued"
-  | "run-active";
+  "no-turn" | "research-turn" | "compacted-turn" | "sub-agent-continued" | "run-active";
 
 export function lastTurnOf(messages: readonly ChatDisplayMessage[]): LastTurn | null {
   let startIndex = messages.length - 1;
@@ -59,7 +54,6 @@ export function lastTurnRefusal(
 ): RollbackRefusal | null {
   const turn = lastTurnOf(messages);
   if (turn === null) return "no-turn";
-  if (!messages.slice(0, turn.startIndex).some(isConversationMessage)) return "first-turn";
   if (
     turn.touchesResearch ||
     (researchUpdatedAt !== null && Date.parse(researchUpdatedAt) >= Date.parse(turn.startedAt))

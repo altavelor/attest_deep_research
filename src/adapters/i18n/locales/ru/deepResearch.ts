@@ -263,8 +263,7 @@ export const deepResearch: EnDeepResearchMessages = {
   "chat.deepResearch.progress.expand": "Показать подробности: {title}",
   "chat.deepResearch.progress.task": "Задача",
   "chat.deepResearch.progress.details": "Открыть детали агента",
-  "chat.deepResearch.progress.budget":
-    "Раунды {rounds} из {maxRounds} · попытки {attempts} из {maxAttempts} · {minutes} мин",
+  "chat.deepResearch.progress.budget": "Попытки {attempts} из {maxAttempts} · {minutes} мин",
   "chat.deepResearch.paused":
     "Приостановлено. Продолжите с последнего завершённого шага или отмените исследование.",
   "chat.deepResearch.unwritten": "Отчёт не написан: {reason}",
