@@ -1,7 +1,7 @@
 import type { Translate } from "@adapters/i18n";
-import type { RunMetrics } from "@application/contracts/research";
 import type { ChatSessionState } from "@application/use-cases/chat";
 import { isNonTerminalChatSessionStatus } from "@core/chat/chatSession";
+import { lastTurnOf } from "@core/chat/lastTurn";
 import {
   CONTEXT_CRIT,
   CONTEXT_WARN,
@@ -10,6 +10,8 @@ import {
   streamedChars,
 } from "@core/chat/runMetricsMath";
 import { chainRunSignals, runStateOf, type RunDetail, type RunState } from "@core/chat/runStatus";
+import type { ChatDisplayMessage } from "@core/conversation";
+import { budgetLimits } from "@core/research/deepResearch";
 import { contextWindowStatus } from "./chatViewStatus";
 import type { ContextWindowUsage } from "./contextWindowUsage";
 import { researchStepText } from "./deep-research/researchActivityText";
@@ -37,8 +39,6 @@ export class RunStatusController {
   private interval: number | null = null;
   private metricsView: RunMetricsView | null = null;
   private metricsHost: HTMLElement | null = null;
-  private metricsRevision = 0;
-  private lastRunMetrics: RunMetrics | null = null;
 
   constructor(private readonly options: RunStatusControllerOptions) {
     this.now = options.now ?? (() => performance.now());
@@ -87,16 +87,13 @@ export class RunStatusController {
       texts: statusTexts(state, t, selectedLocale),
       context: this.contextView(running, options.forceContext === true),
     });
-    if (current.runMetrics !== this.lastRunMetrics) {
-      this.lastRunMetrics = current.runMetrics;
-      this.metricsRevision += 1;
-    }
     this.metricsViewFor(line.metricsEl).update({
       running,
       metrics: current.runMetrics,
-      round: lastAssistant?.isFallback ? null : current.round,
+      steps:
+        researchSteps(current, lastAssistant, running) ??
+        (running && !lastAssistant?.isFallback ? current.round : null),
       finalUsage: lastAssistant?.usage,
-      metricsRevision: this.metricsRevision,
     });
   }
 
@@ -149,6 +146,30 @@ export class RunStatusController {
     window.clearInterval(this.interval);
     this.interval = null;
   }
+}
+
+function researchSteps(
+  session: ChatSessionState,
+  assistant: ChatDisplayMessage | undefined,
+  running: boolean,
+): { round: number; limit: number } | null {
+  const section = session.deepResearch;
+  const research = section?.status === "ready" ? section.section.active : null;
+  if (!research?.plan) return null;
+  const activity = running ? session.researchActivity : null;
+  const live = activity?.researchId === research.researchId ? activity.budget : null;
+  if (
+    !live &&
+    assistant?.research?.researchId !== research.researchId &&
+    assistant?.researchProgress?.mode !== "deep-research" &&
+    !lastTurnOf(session.messages)?.touchesResearch
+  ) {
+    return null;
+  }
+  const round = live?.modelRounds ?? research.budget?.consumed.modelRounds;
+  return round === undefined
+    ? null
+    : { round, limit: budgetLimits(research.plan).modelRoundsTotal };
 }
 
 function statusTexts(state: RunState, t: Translate, locale: string): RunStatusView["texts"] {

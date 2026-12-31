@@ -1,3 +1,4 @@
+import { vi } from "vitest";
 import type { RunMetrics } from "@application/contracts/research";
 import { TokenUsageMeter } from "@application/use-cases/research/TokenUsageMeter";
 import { attachRunUsage } from "@application/use-cases/research/runDiagnostics";
@@ -162,6 +163,49 @@ describe("token usage meter", () => {
       cachedInputTokens: 0,
       requests: 0,
     });
+  });
+
+  it("observes interleaved model deltas independently of final usage", async () => {
+    const meter = new TokenUsageMeter(() => FIXED);
+    const snapshots: RunMetrics[] = [];
+    meter.observe((metrics) => snapshots.push(metrics));
+    const onDelta = vi.fn();
+    const round = meter.roundProvider({
+      listModels: async () => [],
+      async runRound(request) {
+        request.onDelta?.({ type: "reasoningSummary", text: "thinking" });
+        await Promise.resolve();
+        request.onDelta?.({ type: "text", text: "answer" });
+        request.onDelta?.({ type: "reasoningSummary", text: "terminal summary", terminal: true });
+        return { items: [], stopReason: "complete", usage: { ...USAGE, outputTokens: 500 } };
+      },
+    });
+    const text = "stream";
+    const chat = meter.chatModel(
+      chatModelOf([
+        { content: text, isComplete: false, events: [{ type: "text-delta", text }] },
+        { content: "legacy", isComplete: false },
+        { content: "", isComplete: true, events: [{ type: "usage", ...USAGE }] },
+      ]),
+    );
+
+    const request = { model: "m", messages: [] };
+    await Promise.all([
+      round.runRound({ ...request, onDelta }),
+      collectAsync(chat.streamChat(request)),
+    ]);
+
+    expect(onDelta).toHaveBeenCalledTimes(3);
+    expect(
+      snapshots.some((sample) => sample.outputTokens === 0 && sample.streamedOutputChars === 8),
+    ).toBe(true);
+    expect(meter.metrics()).toMatchObject({
+      outputTokens: 501,
+      streamedOutputChars: 26,
+      requests: 2,
+    });
+    meter.reset();
+    expect(meter.metrics().streamedOutputChars ?? 0).toBe(0);
   });
 
   it("bounds cumulative run metrics when valid reports exceed the safe integer range", () => {

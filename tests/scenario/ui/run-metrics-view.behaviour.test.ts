@@ -6,7 +6,9 @@ import { createTranslator } from "@adapters/i18n";
 import { createIdleSessionState } from "@application/use-cases/chat/chatSessionSnapshots";
 import { RunStatusController } from "@apps/obsidian/ui/chat/RunStatusController";
 import { createRunStatusLine } from "@apps/obsidian/ui/chat/RunStatusLine";
+import { emptyBudgetState } from "@core/research/deepResearch";
 import { estimateTextTokensFromLength } from "@core/research/prompts";
+import { pendingResearch } from "../../support/deepResearch";
 import {
   advanceTime,
   createContainer,
@@ -89,6 +91,49 @@ describe("run metrics view", () => {
     await advanceTime(3000);
     expect(valueOf("in")).toBe("1M");
     expect(pendingTimerCount()).toBe(0);
+  });
+
+  it("shows the live and committed Deep Research round budget in the status line", () => {
+    const { session, controller, item, valueOf } = harness();
+    const research = pendingResearch();
+    const initial = emptyBudgetState();
+    const budget = { ...initial, consumed: { ...initial.consumed, modelRounds: 4 } };
+    session.deepResearch = {
+      status: "ready",
+      section: { schema: 1, active: { ...research, budget }, history: [] },
+    };
+    session.messages.push({
+      role: "user",
+      content: "Research this",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      researchTurn: true,
+    });
+    session.status = "running";
+    session.researchActivity = {
+      researchId: research.researchId,
+      at: 1000,
+      stage: "writing",
+      stages: {},
+      step: { kind: "writing", words: 0, headings: [] },
+      budget: { activeMs: 1000, modelRounds: 7, branchAttempts: 2 },
+    };
+    controller.refresh();
+    expect(item("steps").hidden).toBe(false);
+    expect(valueOf("steps")).toBe("7 / 280");
+
+    session.status = "interrupted";
+    session.researchActivity = null;
+    controller.refresh();
+    expect(valueOf("steps")).toBe("4 / 280");
+
+    session.messages.push({
+      role: "user",
+      content: "Another question",
+      createdAt: "2026-01-01T00:01:00.000Z",
+    });
+    controller.refresh();
+    expect(item("steps").hidden).toBe(true);
+    controller.dispose();
   });
 
   it("marks steps as warning and critical near the round limit, hides them after a fallback, and shows a zero cache rate once totals exist", () => {
@@ -243,7 +288,13 @@ describe("run metrics view", () => {
     controller.refresh();
     const readings: number[] = [];
     for (let step = 0; step < 40; step += 1) {
-      session.messages[0]!.content += "x".repeat(40);
+      session.runMetrics = {
+        inputTokens: 0,
+        outputTokens: 0,
+        cachedInputTokens: 0,
+        requests: 0,
+        streamedOutputChars: 40 * (step + 1),
+      };
       controller.refresh();
       await advanceTime(100);
       readings.push(Number.parseInt(valueOf("speed").replace(/\D/g, ""), 10));
@@ -257,7 +308,7 @@ describe("run metrics view", () => {
     expect(Math.max(...steps)).toBeLessThan(steady * 0.4);
   });
 
-  it("keeps the last speed while the model produces no tokens", async () => {
+  it("returns to zero while idle even when parallel requests report large final totals", async () => {
     const { session, controller, valueOf } = harness();
     session.status = "running";
     session.messages.push({
@@ -267,13 +318,26 @@ describe("run metrics view", () => {
     });
     controller.refresh();
     for (let step = 0; step < 30; step += 1) {
-      session.messages[0]!.content += "x".repeat(40);
+      session.runMetrics = {
+        inputTokens: 0,
+        outputTokens: 0,
+        cachedInputTokens: 0,
+        requests: 0,
+        streamedOutputChars: 40 * (step + 1),
+      };
       controller.refresh();
       await advanceTime(100);
     }
     await advanceTime(300);
     const streaming = Number.parseInt(valueOf("speed"), 10);
     expect(streaming).toBeGreaterThan(0);
+
+    for (const outputTokens of [20_000, 40_000, 60_000]) {
+      session.runMetrics = { ...session.runMetrics!, outputTokens };
+      controller.refresh();
+      await advanceTime(300);
+    }
+    expect(Number.parseInt(valueOf("speed"), 10)).toBeLessThanOrEqual(streaming * 1.1);
 
     const frames = vi.spyOn(window, "requestAnimationFrame");
     await advanceTime(6000);
@@ -282,7 +346,8 @@ describe("run metrics view", () => {
     expect(frames).not.toHaveBeenCalled();
     controller.refresh();
     await advanceTime(2000);
-    expect(Number.parseInt(valueOf("speed"), 10)).toBeGreaterThan(streaming * 0.9);
+    expect(valueOf("speed")).toBe("0/s");
+    expect(valueOf("out")).toBe("60,000");
   });
 
   it("writes the totals at once when a chat opens and counts up only for later changes", async () => {

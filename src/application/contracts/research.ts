@@ -144,6 +144,7 @@ export interface RunMetrics {
   outputTokens: number;
   cachedInputTokens: number;
   requests: number;
+  streamedOutputChars?: number;
 }
 
 export interface ResearchRequest {

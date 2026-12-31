@@ -9,6 +9,7 @@ import type {
 } from "@core/agent";
 import { MAX_STAGE_ENTRIES } from "@core/diagnosticsRun";
 import { reportedTokenCount } from "./reportedTokenCount";
+import { streamedChunkChars } from "./streamedChunkChars";
 
 export interface TokenUsage {
   inputTokens: number;
@@ -48,6 +49,7 @@ export class TokenUsageMeter {
   private usage: TokenUsage = { inputTokens: 0, outputTokens: 0 };
   private reported = false;
   private cachedInputTokens = 0;
+  private streamedOutputChars = 0;
   private listener: ((metrics: RunMetrics) => void) | undefined;
   private requests = 0;
   private limitedRequests = 0;
@@ -63,6 +65,7 @@ export class TokenUsageMeter {
     this.usage = { inputTokens: 0, outputTokens: 0 };
     this.reported = false;
     this.cachedInputTokens = 0;
+    this.streamedOutputChars = 0;
     this.requests = 0;
     this.limitedRequests = 0;
     this.stage = FIRST_STAGE;
@@ -127,6 +130,7 @@ export class TokenUsageMeter {
       outputTokens: Math.min(this.usage.outputTokens, limit),
       cachedInputTokens: Math.min(this.cachedInputTokens, limit),
       requests: Math.min(this.requests, limit),
+      ...(this.streamedOutputChars ? { streamedOutputChars: this.streamedOutputChars } : {}),
     };
   }
 
@@ -176,6 +180,7 @@ export class TokenUsageMeter {
   /** Wraps a chat model so its calls are counted under the given role, the answer role by default. */
   chatModel(provider: ChatModelProvider, role: RequestRole = "answer"): ChatModelProvider {
     const add = this.add.bind(this);
+    const noteOutput = this.noteOutput.bind(this);
     const noteRequest = (limited: boolean): void => this.noteRequest(limited, role);
     return {
       listModels: () => provider.listModels(),
@@ -183,6 +188,7 @@ export class TokenUsageMeter {
         let limited = false;
         try {
           for await (const chunk of provider.streamChat(request)) {
+            noteOutput(streamedChunkChars(chunk));
             for (const event of chunk.events ?? []) {
               if (event.type === "usage") add(event);
               if (event.type === "complete" && event.stopReason === "length") limited = true;
@@ -202,7 +208,13 @@ export class TokenUsageMeter {
       runRound: async (request: ModelRoundRequest): Promise<ModelRoundResult> => {
         let limited = false;
         try {
-          const result = await provider.runRound(request);
+          const result = await provider.runRound({
+            ...request,
+            onDelta: (delta) => {
+              if (!delta.terminal) this.noteOutput(delta.text.length);
+              request.onDelta?.(delta);
+            },
+          });
           this.add(result.usage);
           limited = result.stopReason === "length";
           return result;
@@ -211,6 +223,11 @@ export class TokenUsageMeter {
         }
       },
     };
+  }
+  private noteOutput(chars: number): void {
+    if (chars === 0) return;
+    this.streamedOutputChars = Math.min(Number.MAX_SAFE_INTEGER, this.streamedOutputChars + chars);
+    this.notify();
   }
 }
 
