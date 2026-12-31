@@ -38,10 +38,6 @@ Connect MCP servers, work with images and attached files, and explore alternate 
 - Settings group models, data sources and general options. The health summary points to profiles
   that need attention, and the chat history popover can be resized.
 
-### Fixes
-
-- Deep Research live generation-speed metrics now account for output across agents.
-
 ### Web reading fixes
 
 - Web extraction preserves more of the page, including formatted code, tables, publication dates

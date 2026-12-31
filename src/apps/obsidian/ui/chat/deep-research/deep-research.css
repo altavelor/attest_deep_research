@@ -1402,7 +1402,9 @@ body.is-mobile .attest-chat__research-menu .menu-item {
   }
 
   .attest-research-decision__row {
-    display: contents;
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .attest-research-decision__approve,
