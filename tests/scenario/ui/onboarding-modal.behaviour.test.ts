@@ -194,6 +194,7 @@ function openModal(overrides: Partial<OnboardingModalOptions> = {}, app?: Obsidi
     verifyEmbedding: vi.fn(async () => true),
     onComplete: vi.fn(async () => ({ chatModelProfileId: "chat-1" })),
     onStartIndexing: vi.fn(),
+    isChatOpen: () => false,
     onOpenChat: vi.fn(async () => {}),
     onSkip: vi.fn(),
     ...overrides,
@@ -422,8 +423,24 @@ describe("OnboardingModal", () => {
       "2 profiles · 0 s wait",
     );
     expect(modal.contentEl.querySelectorAll(".attest-onboarding__finish-tag")).toHaveLength(2);
-    expect(button(modal.contentEl, "Add vault search later")).toBeDefined();
+    expect(button(modal.contentEl, "Add vault search later")).toBeUndefined();
+    expect(button(modal.contentEl, "Close")).toBeDefined();
+    expect(button(modal.contentEl, "Open chat")).toBeDefined();
     expect(modal.contentEl.querySelector(".attest-onboarding__finish-progress")).toBeNull();
+  });
+
+  it("only offers to close when the chat is already open", async () => {
+    const { modal, options } = openModal({ isChatOpen: () => true });
+    await completeChatStep(modal.contentEl);
+    chooseScope(modal.contentEl, "The web only");
+    click(modal.contentEl, "Finish");
+
+    await eventually(() => expect(button(modal.contentEl, "Close")).toBeDefined());
+    expect(button(modal.contentEl, "Open chat")).toBeUndefined();
+    expect(button(modal.contentEl, "Add vault search later")).toBeUndefined();
+    click(modal.contentEl, "Close");
+    expect(options.onOpenChat).not.toHaveBeenCalled();
+    expect(modal.contentEl.isConnected).toBe(false);
   });
 
   it("verifies the embedding model before it becomes a profile", async () => {

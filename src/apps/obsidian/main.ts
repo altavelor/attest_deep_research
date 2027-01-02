@@ -421,8 +421,10 @@ export default class AttestPlugin extends Plugin {
       },
       watchIndexing: (indexProfileId, listener) =>
         this.indexing.subscribe(indexProfileId, listener),
+      isChatOpen: () => this.app.workspace.getLeavesOfType(ATTEST_CHAT_VIEW_TYPE).length > 0,
       onOpenChat: async () => {
-        await this.activateChatView();
+        const view = await this.activateChatView();
+        view.applySetupModel(this.settings.newChatDefaults.chatModelProfileId);
       },
       onSkip: async () => {
         const nextSettings = structuredClone(this.settings);
@@ -455,7 +457,7 @@ export default class AttestPlugin extends Plugin {
     await this.saveData(nextSettings);
     if (!this.unloaded) {
       this.settings = nextSettings;
-      this.refreshChatViews();
+      this.refreshChatViews(applied.chatModelProfileId);
     }
     return applied;
   }
@@ -703,10 +705,11 @@ export default class AttestPlugin extends Plugin {
     warmCaches.warm(profile.id, createRetrieverForProfile(this.composition, profile));
   }
 
-  refreshChatViews(): void {
+  refreshChatViews(setupModelId?: string): void {
     for (const leaf of this.app.workspace.getLeavesOfType(ATTEST_CHAT_VIEW_TYPE)) {
       if (leaf.view instanceof AttestChatView) {
-        leaf.view.redisplay();
+        if (setupModelId) leaf.view.applySetupModel(setupModelId);
+        else leaf.view.redisplay();
       }
     }
   }

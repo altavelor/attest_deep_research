@@ -780,7 +780,7 @@ describe("Attest first-run wizard", () => {
   });
 
   describe("completing the wizard", () => {
-    const complete = () =>
+    const complete = (modelName = "gpt-4.1-mini") =>
       (
         plugin as unknown as {
           completeOnboarding(result: {
@@ -799,7 +799,7 @@ describe("Attest first-run wizard", () => {
             apiFormat: "openai-compatible",
             baseUrl: "https://api.openai.com/v1",
           },
-          modelName: "gpt-4.1-mini",
+          modelName,
         },
       });
 
@@ -810,6 +810,63 @@ describe("Attest first-run wizard", () => {
 
       expect(plugin.settings.chatModelProfiles).toHaveLength(1);
       expect(refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it("selects the wizard model when Open chat creates the chat view", async () => {
+      await plugin.onload();
+      const previous = plugin.chatSessions.createSession({
+        chatModelProfileId: "obsolete-model",
+        searchMode: "webOnly",
+      });
+      plugin.chatSessions.noteDisplayed(previous.sessionId);
+      plugin.openOnboarding();
+      const wizard = wizardEl()!;
+      const setting = (name: string) =>
+        Array.from(wizard.querySelectorAll<HTMLElement>(".setting-item")).find((item) =>
+          Array.from(item.querySelectorAll<HTMLElement>(".setting-item-name")).some(
+            (label) => label.textContent === name,
+          ),
+        )!;
+      const input = (name: string, value: string) => {
+        const element = setting(name).querySelector<HTMLInputElement>("input")!;
+        element.value = value;
+        element.dispatchEvent(new Event("input"));
+      };
+      const click = (name: string) =>
+        Array.from(wizard.querySelectorAll<HTMLButtonElement>("button"))
+          .find((button) => button.textContent === name)!
+          .click();
+      input("Base URL", "https://api.example.com/v1");
+      input("Chat model", "example-model");
+      click("Continue");
+      const web = wizard.querySelector<HTMLInputElement>('input[aria-label="The web only"]')!;
+      web.checked = true;
+      web.dispatchEvent(new Event("change"));
+      click("Finish");
+      await eventually(() => expect(wizard.textContent).toContain("Web research is ready"));
+      click("Open chat");
+
+      await eventually(() => {
+        const leaf = app.workspace.getLeavesOfType(ATTEST_CHAT_VIEW_TYPE)[0];
+        expect(
+          leaf?.view?.contentEl.querySelector("button.attest-chat__dropdown--model")?.textContent,
+        ).toContain("Example Model");
+      });
+    });
+
+    it("shows the newly configured model in an already open empty chat", async () => {
+      await plugin.onload();
+      await complete();
+      const previousModelId = plugin.settings.newChatDefaults.chatModelProfileId;
+      plugin.settings.onboardingProfileIds.chatModelProfileId = "";
+      const view = await plugin.activateChatView();
+
+      await complete("different-model");
+
+      expect(plugin.settings.newChatDefaults.chatModelProfileId).not.toBe(previousModelId);
+      expect(
+        view.contentEl.querySelector("button.attest-chat__dropdown--model")?.textContent,
+      ).toContain("Different Model");
     });
 
     it("does not commit completed settings after unload while persistence is pending", async () => {
