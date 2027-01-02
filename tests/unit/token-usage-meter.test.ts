@@ -70,6 +70,55 @@ function roundsOf(...results: Array<Partial<ModelRoundResult> | Error>) {
 }
 
 describe("token usage meter", () => {
+  it("reports the current parent context without adding child usage or earlier requests", async () => {
+    const meter = new TokenUsageMeter(() => FIXED);
+    meter.trackMainContext(true);
+    const samples: RunMetrics[] = [];
+    meter.observe((metrics) => samples.push(metrics));
+    const parent = meter.agentRoundProvider(
+      roundsOf(
+        { usage: { ...USAGE, inputTokens: 100, outputTokens: 20 } },
+        { usage: { ...USAGE, inputTokens: 250, outputTokens: 30 } },
+      ),
+    );
+    const child = meter.agentRoundProvider(
+      roundsOf({ usage: { ...USAGE, inputTokens: 900, outputTokens: 80 } }),
+      "child",
+    );
+    const request = { model: "m", messages: [{ role: "user" as const, content: "Question" }] };
+    await parent.runRound(request);
+    expect(meter.metrics().mainContextTokens).toBe(120);
+    await child.runRound(request);
+    expect(meter.metrics().mainContextTokens).toBe(120);
+    await parent.runRound(request);
+    expect(meter.metrics().mainContextTokens).toBe(280);
+    expect(samples.some((sample) => sample.mainContextTokens === 280)).toBe(true);
+    meter.reset();
+    expect(meter.metrics().mainContextTokens).toBeUndefined();
+  });
+
+  it("estimates a growing parent context when a provider omits token usage", async () => {
+    const meter = new TokenUsageMeter(() => FIXED);
+    meter.trackMainContext(true);
+    const snapshots: RunMetrics[] = [];
+    meter.observe((metrics) => snapshots.push(metrics));
+    const provider = meter.agentRoundProvider({
+      listModels: async () => [],
+      async runRound(request) {
+        request.onDelta?.({ type: "text", text: "abcd".repeat(10) });
+        return { items: [], stopReason: "complete" };
+      },
+    });
+    const messages = [{ role: "user" as const, content: "Question" }];
+    await provider.runRound({ model: "m", messages });
+    const first = meter.metrics().mainContextTokens!;
+    await provider.runRound({
+      model: "m",
+      messages: [...messages, { role: "tool", content: "evidence ".repeat(100) }],
+    });
+    expect(meter.metrics().mainContextTokens!).toBeGreaterThan(first);
+    expect(snapshots.some((sample) => sample.mainContextTokens === first)).toBe(true);
+  });
   it("adds the usage of model rounds per stage and ignores counts that are not token counts", async () => {
     const meter = new TokenUsageMeter(() => FIXED);
     const usages = [

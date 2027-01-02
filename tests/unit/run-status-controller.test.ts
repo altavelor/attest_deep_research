@@ -146,6 +146,25 @@ describe("run status controller", () => {
     expect(lastView().context?.title).toContain("500");
   });
 
+  it("uses the live main research context rather than aggregate or stale round usage", () => {
+    const { controller, session, lastView } = createController(() => ({
+      estimatedTokens: 100,
+      limitTokens: 1000,
+    }));
+    session.status = "running";
+    session.round = { round: 1, limit: 8, lastInputTokens: 20, lastOutputTokens: 0 };
+    session.runMetrics = {
+      inputTokens: 9000,
+      outputTokens: 1000,
+      cachedInputTokens: 0,
+      requests: 4,
+      mainContextTokens: 450,
+    };
+    controller.refresh();
+    expect(lastView().context).toMatchObject({ percent: 45 });
+    expect(lastView().context?.title).toContain("450");
+  });
+
   it("recomputes the context estimate at most once a second while running", async () => {
     const usage = vi.fn(() => ({ estimatedTokens: 500, limitTokens: 1000 }));
     const { controller, session } = createController(usage);

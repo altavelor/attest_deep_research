@@ -111,7 +111,13 @@ export class RunStatusController {
     const now = this.now();
     const cache = this.contextCache;
     if (running && !force && cache && now - cache.at < CONTEXT_REFRESH_MS) return cache.view;
-    const view = contextMetric(getContextWindowUsage(), running ? session().round : null, t);
+    const current = session();
+    const view = contextMetric(
+      getContextWindowUsage(),
+      running ? current.round : null,
+      running ? current.runMetrics?.mainContextTokens : undefined,
+      t,
+    );
     this.contextCache = running ? { view, at: now } : null;
     return view;
   }
@@ -192,16 +198,24 @@ function detailText(detail: RunDetail | null, t: Translate, locale: string): str
 function contextMetric(
   usage: ContextWindowUsage | null,
   round: ChatSessionState["round"],
+  mainContextTokens: number | undefined,
   t: Translate,
 ): RunStatusView["context"] {
   if (!usage || !Number.isFinite(usage.limitTokens) || usage.limitTokens <= 0) return null;
   const { limitTokens } = usage;
   const roundTokens = round ? round.lastInputTokens + round.lastOutputTokens : 0;
   const fromRound = roundTokens > 0;
-  const tokens = fromRound ? roundTokens : usage.estimatedTokens;
+  const fromMainContext =
+    mainContextTokens !== undefined && Number.isFinite(mainContextTokens) && mainContextTokens >= 0;
+  const tokens = fromMainContext
+    ? mainContextTokens
+    : fromRound
+      ? roundTokens
+      : usage.estimatedTokens;
   if (!Number.isFinite(tokens)) return null;
   const { title, ariaLabel, usedPercent } = contextWindowStatus(tokens, limitTokens, t);
-  const percent = fromRound ? contextFillPercent(round, limitTokens) : usedPercent;
+  const percent =
+    !fromMainContext && fromRound ? contextFillPercent(round, limitTokens) : usedPercent;
   if (percent === null || !Number.isFinite(percent)) return null;
   return {
     percent,

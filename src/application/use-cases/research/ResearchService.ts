@@ -326,6 +326,7 @@ export class ResearchService implements ConversationEngine {
    */
   async *answer(request: ResearchRequest): AsyncIterable<ResearchStreamEvent> {
     this.usage.reset();
+    this.usage.trackMainContext(request.research !== undefined || request.mode === "deep-research");
     this.usage.observe(request.onRunMetrics);
     try {
       for await (const event of this.route(request)) {
