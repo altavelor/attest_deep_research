@@ -51,6 +51,20 @@ describe("IndexingProfileController", () => {
     await controller.start("a");
     await expect(controller.start("b")).resolves.toMatchObject({ status: "idle" });
   });
+
+  it("releases a paused index when its profile is removed", async () => {
+    const controller = new IndexingProfileController({
+      getProfile: (profileId) => profile({ id: profileId }),
+      createService: () => new FakeIndexingService() as unknown as IndexingService,
+    });
+    await controller.start("a");
+    controller.pause("a");
+
+    await controller.remove("a");
+
+    expect(controller.getBusyProfileId()).toBeUndefined();
+    await expect(controller.start("b")).resolves.toMatchObject({ status: "idle" });
+  });
 });
 
 function profile(overrides: Partial<IndexProfile> = {}): IndexProfile {

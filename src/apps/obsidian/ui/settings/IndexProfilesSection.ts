@@ -9,12 +9,14 @@ import { IndexRunModal } from "./IndexRunModal";
 import type { EnrichmentPendingAction, IndexPendingAction } from "./indexProfileStatus";
 import { indexRowStatus } from "./indexRowStatus";
 import { renderGroupHeader, renderSettingRow } from "./settingRow";
+import { createIconButton } from "./shared";
 
 export class IndexProfilesSection {
   private unsubscribeIndexing: (() => void) | null = null;
   private unsubscribeEnrichment: (() => void) | null = null;
   private readonly pendingIndexActions = new Map<string, IndexPendingAction>();
   private readonly pendingEnrichmentActions = new Map<string, EnrichmentPendingAction>();
+  private readonly removing = new Set<string>();
 
   constructor(
     private readonly app: App,
@@ -90,27 +92,15 @@ export class IndexProfilesSection {
           locale,
           nowMs,
         }),
-        control: action.menuIcon
-          ? undefined
-          : (setting) =>
-              setting.addButton((button) => {
-                button
-                  .setButtonText(action.text)
-                  .setTooltip(action.label)
-                  .setDisabled(action.disabled)
-                  .onClick(action.onClick);
-              }),
+        control: (setting) => {
+          createIconButton(setting.controlEl, {
+            icon: action.icon,
+            label: action.label,
+            disabled: action.disabled,
+            onClick: action.onClick,
+          });
+        },
         menu: [
-          ...(action.menuIcon
-            ? [
-                {
-                  title: action.text,
-                  icon: action.menuIcon,
-                  disabled: action.disabled,
-                  onClick: action.onClick,
-                },
-              ]
-            : []),
           {
             title: t("settings.indexProfiles.menuReport"),
             icon: "file-text",
@@ -145,13 +135,13 @@ export class IndexProfilesSection {
       busyElsewhere: boolean;
       pending: boolean;
     },
-  ): { text: string; label: string; disabled: boolean; onClick: () => void; menuIcon?: string } {
+  ): { icon: string; label: string; disabled: boolean; onClick: () => void } {
     const t = this.t;
     const id = profile.id;
     if (state.enriching) {
       const label = t("settings.indexProfiles.action.stopMetadata");
       return {
-        text: label,
+        icon: "square",
         label,
         disabled: state.pending,
         onClick: () => this.stopEnrichment(id),
@@ -162,7 +152,7 @@ export class IndexProfilesSection {
     const busy = state.busyElsewhere || state.pending;
     if (state.indexing === "indexing" || paused) {
       return {
-        text: t(paused ? "settings.indexProfiles.continue" : "settings.indexProfiles.pause"),
+        icon: paused ? "play" : "pause",
         label: t(
           paused
             ? "settings.indexProfiles.action.continueIndexing"
@@ -174,8 +164,7 @@ export class IndexProfilesSection {
     }
 
     return {
-      text: t(profile.lastIndexedAt ? "settings.indexRun.update" : "settings.indexRun.start"),
-      ...(profile.lastIndexedAt ? { menuIcon: "refresh-cw" } : {}),
+      icon: profile.lastIndexedAt ? "refresh-cw" : "play",
       label: t(
         profile.lastIndexedAt
           ? "settings.indexProfiles.action.updateIndex"
@@ -187,7 +176,11 @@ export class IndexProfilesSection {
   }
 
   private isPending(id: string): boolean {
-    return this.pendingIndexActions.has(id) || this.pendingEnrichmentActions.has(id);
+    return (
+      this.removing.has(id) ||
+      this.pendingIndexActions.has(id) ||
+      this.pendingEnrichmentActions.has(id)
+    );
   }
 
   private syncPending(
@@ -254,10 +247,16 @@ export class IndexProfilesSection {
     }).open();
   }
   private async delete(id: string): Promise<void> {
-    this.plugin.settings.indexProfiles = this.plugin.settings.indexProfiles.filter(
-      (profile) => profile.id !== id,
-    );
-    await this.saveAndRedisplay();
+    this.removing.add(id);
+    try {
+      await this.plugin.indexing.remove(id);
+      this.plugin.settings.indexProfiles = this.plugin.settings.indexProfiles.filter(
+        (profile) => profile.id !== id,
+      );
+      await this.saveAndRedisplay();
+    } finally {
+      this.removing.delete(id);
+    }
   }
   private async openRunModal(profile: IndexProfile): Promise<void> {
     const t = this.t;

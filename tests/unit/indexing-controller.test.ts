@@ -102,6 +102,26 @@ describe("IndexingController", () => {
     expect(service.resumeCalls).toBe(1);
     expect(service.startCalls).toBe(2);
   });
+
+  it("waits for the paused run to reach its rollback boundary when stopping", async () => {
+    const service = new DelayedIndexingService();
+    const controller = new IndexingController({
+      createService(onProgress) {
+        service.onProgress = onProgress;
+        return service as unknown as IndexingService;
+      },
+    });
+    const run = controller.start();
+    await service.started;
+    let stopped = false;
+    const stop = controller.stop().then(() => (stopped = true));
+    await Promise.resolve();
+    expect(stopped).toBe(false);
+    expect(controller.getState().status).toBe("paused");
+    service.finishFirstRun();
+    await Promise.all([run, stop]);
+    expect(stopped).toBe(true);
+  });
 });
 
 class DelayedIndexingService extends FakeIndexingService {

@@ -195,9 +195,16 @@ async function parentTurn() {
 
 describe("deep research through the composition factory", () => {
   it("runs on the main path without a manager and in child sessions one round at a time with one", async () => {
-    const mainPath = await composedRun();
+    const mainContexts: number[] = [];
+    const mainPath = await composedRun({
+      onRunMetrics: (metrics) => {
+        if (metrics.mainContextTokens !== undefined) mainContexts.push(metrics.mainContextTokens);
+      },
+    });
     expect(mainPath.report?.completedBranches).toHaveLength(3);
     expect(mainPath.sessions).toEqual([]);
+    expect(mainContexts.some((tokens) => tokens > 0)).toBe(true);
+    expect(new Set(mainContexts).size).toBeGreaterThan(1);
     const untimed = { generationTimeoutMs: null };
     expect(edges.clients).toEqual(
       expect.arrayContaining([

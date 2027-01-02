@@ -39,6 +39,7 @@ export interface OnboardingModalOptions {
   onComplete(result: OnboardingResult): Promise<AppliedOnboarding>;
   onStartIndexing(indexProfileId: string, embeddingModelProfileId: string): void;
   watchIndexing?(indexProfileId: string, listener: (state: IndexingState) => void): () => void;
+  isChatOpen(): boolean;
   onOpenChat(): Promise<void>;
   onSkip(): Promise<void>;
 }
@@ -117,6 +118,7 @@ export class OnboardingModal extends Modal {
   onOpen(): void {
     this.modalEl.setAttr("dir", this.options.getDirection?.() ?? "ltr");
     this.modalEl.addClass("attest-profile-modal-host");
+    this.modalEl.addClass("attest-onboarding-host");
     this.contentEl.addClass("attest-profile-modal");
     this.contentEl.addClass("attest-onboarding");
     this.render();
@@ -261,19 +263,23 @@ export class OnboardingModal extends Modal {
 
     if (this.finished) {
       const finishBar = footerEl.createDiv({ cls: "attest-onboarding__footer-bar" });
-      const dismissLabel = this.dismissLabel();
-      if (dismissLabel) {
-        createFooterButton(finishBar, dismissLabel, () => this.close());
+      const chatOpen = this.options.isChatOpen();
+      const dismissLabel =
+        this.applied?.indexProfileId && this.indexingOutcome() === "running"
+          ? t("onboarding.action.keepIndexing")
+          : t("common.close");
+      createFooterButton(finishBar, dismissLabel, () => this.close(), { cta: chatOpen });
+      if (!chatOpen) {
+        createFooterButton(
+          finishBar,
+          t("onboarding.action.openChat"),
+          () => {
+            void this.options.onOpenChat().catch((error) => new Notice(toUserMessage(error)));
+            this.close();
+          },
+          { cta: true },
+        );
       }
-      createFooterButton(
-        finishBar,
-        t("onboarding.action.openChat"),
-        () => {
-          void this.options.onOpenChat().catch((error) => new Notice(toUserMessage(error)));
-          this.close();
-        },
-        { cta: true },
-      );
       return;
     }
 
@@ -327,19 +333,6 @@ export class OnboardingModal extends Modal {
       cta: true,
       disabled: !this.canAdvance() || this.applying,
     });
-  }
-
-  /**
-   * Names the dismissing action, or nothing when there is none to offer. A run
-   * that already ended cannot be kept in the background, and the dialog's own
-   * close control still dismisses it.
-   */
-  private dismissLabel(): string {
-    const { t } = this.options;
-    if (this.applied?.indexProfileId === undefined) {
-      return t("onboarding.action.addVaultLater");
-    }
-    return this.indexingOutcome() === "running" ? t("onboarding.action.keepIndexing") : "";
   }
 
   private primaryLabel(): string {

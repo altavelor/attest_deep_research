@@ -767,6 +767,23 @@ export class AttestChatView extends ItemView {
     this.mcpServers.refresh();
   }
 
+  /** Applies the setup model to a new chat or one whose model is unavailable. */
+  applySetupModel(modelId: string): void {
+    const currentModelAvailable = this.services
+      .getChatModelProfiles()
+      .some(
+        (profile) =>
+          profile.id === this.currentChatSettings.chatModelProfileId && !profile.isSuspended,
+      );
+    if (!this.isRunning && (this.session.messages.length === 0 || !currentModelAvailable)) {
+      this.currentChatSettings =
+        !this.currentChatSettings.chatModelProfileId && this.session.messages.length === 0
+          ? createDefaultChatSettings(this.services)
+          : { ...this.currentChatSettings, chatModelProfileId: modelId };
+    }
+    this.redisplay();
+  }
+
   /** The leaf reports its size only once it is laid out; the question field is sized from that. */
   onResize(): void {
     this.composer.resizeQuestionInput();

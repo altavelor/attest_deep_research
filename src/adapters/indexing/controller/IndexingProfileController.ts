@@ -79,6 +79,14 @@ export class IndexingProfileController {
     return this.runAndRecord(profileId, () => this.getController(profileId).rebuild());
   }
 
+  async remove(profileId: string): Promise<void> {
+    const controller = this.controllers.get(profileId);
+    if (!controller) return;
+    await controller.stop();
+    this.controllers.delete(profileId);
+    this.notifyAll();
+  }
+
   markStale(profileId: string): void {
     this.getController(profileId).markStale();
     this.notifyAll();

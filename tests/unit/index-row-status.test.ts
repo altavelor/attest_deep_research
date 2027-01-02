@@ -8,6 +8,19 @@ const lastIndexedAt = "2026-12-19T08:00:00.000Z";
 const time = { locale: "en", nowMs: Date.parse("2026-12-19T10:00:00.000Z") };
 
 describe("index row status", () => {
+  it("shows an unindexed profile as inactive with a manual start instruction", () => {
+    expect(
+      indexRowStatus(t, {
+        ...time,
+        profile: indexProfile({ lastIndexedAt: undefined }),
+        indexing: indexingState(),
+        enrichment: enrichmentState(),
+      }),
+    ).toMatchObject({
+      kind: "off",
+      text: expect.stringMatching(/^Not indexed · .*Start indexing manually$/),
+    });
+  });
   it("shows animated indexing and enrichment progress ahead of stale or suspended warnings", () => {
     const input = {
       ...time,

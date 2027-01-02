@@ -64,6 +64,18 @@ export function indexRowStatus(
   if (when !== undefined) bits.push(t("settings.indexProfiles.updatedAgo", { when }));
 
   const badge = resolveIndexStatusBadge({ t, ...input });
+  if (!badge && !profile.lastIndexedAt && !indexing.lastIndexedAt) {
+    return {
+      kind: "off",
+      text: [
+        t("settings.indexProfiles.notIndexed"),
+        ...bits,
+        t("settings.indexProfiles.startManually"),
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    };
+  }
   const label = badge?.label ?? column?.label;
   if (label) bits.unshift(label);
   return {

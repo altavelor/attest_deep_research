@@ -91,7 +91,7 @@ export function resolveIndexStatusBadge(options: {
     };
   }
 
-  if (requiresIndexRebuildForImages(profile)) {
+  if (profile.lastIndexedAt && requiresIndexRebuildForImages(profile)) {
     return {
       kind: "is-reindex-required",
       label: t("settings.indexStatus.reindexRequired.label"),

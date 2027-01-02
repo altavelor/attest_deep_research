@@ -144,6 +144,7 @@ export interface RunMetrics {
   outputTokens: number;
   cachedInputTokens: number;
   requests: number;
+  mainContextTokens?: number;
   streamedOutputChars?: number;
   streamedOutputCharsBySession?: Readonly<Record<string, number>>;
 }

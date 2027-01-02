@@ -8,6 +8,7 @@ import type {
   ModelRoundResult,
 } from "@core/agent";
 import { MAX_STAGE_ENTRIES } from "@core/diagnosticsRun";
+import { estimateChatMessagesTokens, estimateTextTokens } from "@core/research";
 import { reportedTokenCount } from "./reportedTokenCount";
 import { streamedChunkChars } from "./streamedChunkChars";
 
@@ -59,12 +60,20 @@ export class TokenUsageMeter {
   private stage = FIRST_STAGE;
   private stages = new Map<string, TokenUsage>();
   private records = new Map<string, StageRecord>();
+  private contextEnabled = false;
+  private contextVersion = 0;
+  private mainContextTokens: number | undefined;
+  private contextSession: string | undefined;
 
   constructor(private readonly now: () => Date = () => new Date()) {
     this.reset();
   }
 
   reset(): void {
+    this.contextVersion += 1;
+    this.contextEnabled = false;
+    this.mainContextTokens = undefined;
+    this.contextSession = undefined;
     this.usage = { inputTokens: 0, outputTokens: 0 };
     this.reported = false;
     this.cachedInputTokens = 0;
@@ -75,6 +84,10 @@ export class TokenUsageMeter {
     this.stage = FIRST_STAGE;
     this.stages = new Map();
     this.records = new Map([[FIRST_STAGE, newRecord(this.now())]]);
+  }
+
+  trackMainContext(enabled: boolean): void {
+    this.contextEnabled = enabled;
   }
 
   /** Charges later usage and requests to the named stage and closes the stage being left. */
@@ -134,6 +147,9 @@ export class TokenUsageMeter {
       outputTokens: Math.min(this.usage.outputTokens, limit),
       cachedInputTokens: Math.min(this.cachedInputTokens, limit),
       requests: Math.min(this.requests, limit),
+      ...(this.mainContextTokens === undefined
+        ? {}
+        : { mainContextTokens: this.mainContextTokens }),
       ...(this.streamedOutputChars
         ? {
             streamedOutputChars: this.streamedOutputChars,
@@ -190,16 +206,27 @@ export class TokenUsageMeter {
   chatModel(provider: ChatModelProvider, role: RequestRole = "answer"): ChatModelProvider {
     const add = this.add.bind(this);
     const noteOutput = this.noteOutput.bind(this);
+    const beginContext = this.beginContext.bind(this);
+    const addContextOutput = this.addContextOutput.bind(this);
+    const finishContext = this.finishContext.bind(this);
     const noteRequest = (limited: boolean): void => this.noteRequest(limited, role);
     return {
       listModels: () => provider.listModels(),
       async *streamChat(request: ChatRequest): AsyncIterable<ChatResponseChunk> {
+        const context = role === "answer" ? beginContext(request, MAIN_SESSION) : undefined;
         let limited = false;
         try {
           for await (const chunk of provider.streamChat(request)) {
-            if (role === "answer") noteOutput(MAIN_SESSION, streamedChunkChars(chunk));
+            if (role === "answer") {
+              const chars = streamedChunkChars(chunk);
+              addContextOutput(context, chars);
+              noteOutput(MAIN_SESSION, chars);
+            }
             for (const event of chunk.events ?? []) {
-              if (event.type === "usage") add(event);
+              if (event.type === "usage") {
+                finishContext(context, event);
+                add(event);
+              }
               if (event.type === "complete" && event.stopReason === "length") limited = true;
             }
             yield chunk;
@@ -221,15 +248,20 @@ export class TokenUsageMeter {
     return {
       listModels: () => provider.listModels(),
       runRound: async (request: ModelRoundRequest): Promise<ModelRoundResult> => {
+        const context = this.beginContext(request, sessionId);
         let limited = false;
         try {
           const result = await provider.runRound({
             ...request,
             onDelta: (delta) => {
-              if (!delta.terminal) this.noteOutput(sessionId, delta.text.length);
+              if (!delta.terminal) {
+                this.addContextOutput(context, delta.text.length);
+                this.noteOutput(sessionId, delta.text.length);
+              }
               request.onDelta?.(delta);
             },
           });
+          this.finishContext(context, result.usage);
           this.add(result.usage);
           limited = result.stopReason === "length";
           return result;
@@ -238,6 +270,51 @@ export class TokenUsageMeter {
         }
       },
     };
+  }
+
+  private beginContext(request: ModelRoundRequest, sessionId: string): ContextRun | undefined {
+    if (!this.contextEnabled || sessionId.startsWith("agent:")) return undefined;
+    const messages = estimateChatMessagesTokens(request.messages);
+    const tools = request.tools ? estimateTextTokens(JSON.stringify(request.tools)) : 0;
+    const calls = request.messages.reduce(
+      (total, message) =>
+        total + (message.toolCalls ? estimateTextTokens(JSON.stringify(message.toolCalls)) : 0),
+      0,
+    );
+    const extra =
+      (request.toolOutputs ?? []).reduce(
+        (total, item) => total + estimateTextTokens(item.output),
+        0,
+      ) +
+      (request.continuationMessages ? estimateChatMessagesTokens(request.continuationMessages) : 0);
+    const previous =
+      request.continuation && this.contextSession === sessionId ? (this.mainContextTokens ?? 0) : 0;
+    const input = Math.max(messages + tools + calls + extra, previous + extra);
+    const context = { version: ++this.contextVersion, input, outputChars: 0 };
+    this.contextSession = sessionId;
+    this.mainContextTokens = input;
+    this.notify();
+    return context;
+  }
+
+  private addContextOutput(context: ContextRun | undefined, chars: number): void {
+    if (!context || context.version !== this.contextVersion || !chars) return;
+    context.outputChars += chars;
+    this.mainContextTokens = context.input + Math.ceil(context.outputChars / 4);
+  }
+
+  private finishContext(
+    context: ContextRun | undefined,
+    usage: { inputTokens?: unknown; outputTokens?: unknown } | undefined,
+  ): void {
+    if (!context || context.version !== this.contextVersion || !usage) return;
+    const input = reportedTokenCount(usage.inputTokens);
+    const output = reportedTokenCount(usage.outputTokens);
+    if (input === null || input === 0) return;
+    this.mainContextTokens = input + (output ?? 0);
+    context.input = input;
+    context.outputChars = (output ?? 0) * 4;
+    this.notify();
   }
 
   private noteOutput(sessionId: string, chars: number): void {
@@ -250,6 +327,12 @@ export class TokenUsageMeter {
     );
     this.notify();
   }
+}
+
+interface ContextRun {
+  version: number;
+  input: number;
+  outputChars: number;
 }
 
 function newRecord(startedAt: Date): StageRecord {

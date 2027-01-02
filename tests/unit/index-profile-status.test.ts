@@ -134,6 +134,14 @@ describe("index profile status in the Index column", () => {
     expect(
       resolveIndexStatusBadge({
         t,
+        profile: {},
+        indexing: indexingState(),
+        enrichment: enrichmentState(),
+      }),
+    ).toBeNull();
+    expect(
+      resolveIndexStatusBadge({
+        t,
         profile: { lastIndexedAt: "2026-07-03T10:20:30.000Z" },
         indexing: indexingState(),
         enrichment: enrichmentState({ status: "done" }),

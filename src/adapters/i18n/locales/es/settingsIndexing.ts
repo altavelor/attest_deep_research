@@ -2,6 +2,8 @@ import type { EnSettingsIndexingMessages } from "../en/settingsIndexing";
 
 export const settingsIndexing: EnSettingsIndexingMessages = {
   "settings.indexing.heading": "Indexación",
+  "settings.indexProfiles.notIndexed": "Sin indexar",
+  "settings.indexProfiles.startManually": "Inicia la indexación manualmente",
   "settings.indexProfiles.updatedAgo": "actualizado {when}",
   "settings.indexProfiles.group": "Índices",
   "settings.indexProfiles.menuReport": "Mostrar informe",

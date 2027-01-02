@@ -2376,6 +2376,58 @@ describe("chat view without a configured chat model", () => {
     await leaf.detach();
   });
 
+  it("selects the wizard model in an empty chat that already had a model", async () => {
+    let defaultModel = "old";
+    const profiles = [
+      { id: "old", name: "Old model" },
+      { id: "wizard", name: "Wizard model" },
+    ];
+    const { view, leaf } = await openView({
+      getChatModelProfiles: () => profiles,
+      getDefaultChatModelProfileId: () => defaultModel,
+    });
+    defaultModel = "wizard";
+    view.applySetupModel("wizard");
+
+    expect(view.displayedSession?.chatSettings.chatModelProfileId).toBe("wizard");
+    expect(
+      view.contentEl.querySelector("button.attest-chat__dropdown--model")?.textContent,
+    ).toContain("Wizard model");
+    await leaf.detach();
+  });
+
+  it("keeps the model of an existing conversation after setup", async () => {
+    const { view, leaf } = await openView({
+      getChatModelProfiles: () => [
+        { id: "model", name: "Model" },
+        { id: "wizard", name: "Wizard model" },
+      ],
+    });
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    await eventually(() => expect(view.displayedSession?.messages.length).toBeGreaterThan(0));
+
+    view.applySetupModel("wizard");
+
+    expect(view.displayedSession?.chatSettings.chatModelProfileId).toBe("model");
+    await leaf.detach();
+  });
+
+  it("selects the setup model for an existing conversation whose model is unavailable", async () => {
+    let profiles = [{ id: "model", name: "Model" }];
+    const { view, leaf } = await openView({ getChatModelProfiles: () => profiles });
+    view.contentEl.querySelector<HTMLButtonElement>(".attest-chat__saved-open")?.click();
+    await eventually(() => expect(view.displayedSession?.messages.length).toBeGreaterThan(0));
+
+    profiles = [{ id: "wizard", name: "Wizard model" }];
+    view.applySetupModel("wizard");
+
+    expect(view.displayedSession?.chatSettings.chatModelProfileId).toBe("wizard");
+    expect(
+      view.contentEl.querySelector("button.attest-chat__dropdown--model")?.textContent,
+    ).toContain("Wizard model");
+    await leaf.detach();
+  });
+
   it("treats a suspended profile as configured", async () => {
     const { view, leaf } = await openView({
       getChatModelProfiles: () => [{ id: "model", name: "Model", isSuspended: true }],

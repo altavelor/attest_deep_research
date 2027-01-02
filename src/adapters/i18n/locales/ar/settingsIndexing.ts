@@ -2,6 +2,8 @@ import type { EnSettingsIndexingMessages } from "../en/settingsIndexing";
 
 export const settingsIndexing: EnSettingsIndexingMessages = {
   "settings.indexing.heading": "الفهرسة",
+  "settings.indexProfiles.notIndexed": "لم تتم الفهرسة",
+  "settings.indexProfiles.startManually": "ابدأ الفهرسة يدوياً",
   "settings.indexProfiles.updatedAgo": "حُدّث {when}",
   "settings.indexProfiles.group": "الفهارس",
   "settings.indexProfiles.menuReport": "عرض التقرير",
