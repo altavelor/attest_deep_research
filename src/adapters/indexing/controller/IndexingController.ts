@@ -58,6 +58,11 @@ export class IndexingController {
     this.updateState(this.getService().getState());
   }
 
+  async stop(): Promise<void> {
+    if (this.state.status === "indexing") this.pause();
+    await this.inFlight;
+  }
+
   async resume(): Promise<IndexingState> {
     const service = this.getService();
 

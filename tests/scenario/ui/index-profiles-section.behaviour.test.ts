@@ -23,6 +23,7 @@ function createPlugin(settings: AttestSettings): AttestPlugin {
       getBusyProfileId: () => undefined,
       getState: () => indexingState(),
       subscribeAll: () => () => {},
+      remove: async () => {},
     },
     enrichment: {
       getState: () => enrichmentState(),
@@ -91,10 +92,10 @@ describe("index profiles section rendering", () => {
     expect(rows(container)).toHaveLength(1);
     expect(row.querySelector(".attest-status-dot")?.classList).toContain("is-ok");
     expect(row.querySelector(".attest-setting-row__badge")).toBeNull();
-    expect(row.querySelector('button[aria-label="Update index"]')).toBeNull();
+    const update = row.querySelector<HTMLElement>('[aria-label="Update index"]');
+    expect(update?.getAttribute("data-icon")).toBe("refresh-cw");
     row.querySelector<HTMLElement>('[aria-haspopup="menu"]')!.click();
-    const update = document.querySelector<HTMLElement>('.menu-item[data-icon="refresh-cw"]');
-    expect(update?.textContent).toBe("Update");
+    expect(document.querySelector('.menu-item[data-icon="refresh-cw"]')).toBeNull();
     expect(row.querySelector('button[aria-label="Set as default index"]')).toBeNull();
     section.dispose();
   });
@@ -121,8 +122,7 @@ describe("index profiles section rendering", () => {
     expect(status?.textContent).toContain("Suspended ·");
     expect(status?.querySelector(".attest-status-dot")?.classList).toContain("is-warn");
     expect(status?.getAttribute("title")).toBe("Select an embedding model profile.");
-    row.querySelector<HTMLElement>('[aria-haspopup="menu"]')!.click();
-    const update = document.querySelector<HTMLElement>('.menu-item[data-icon="refresh-cw"]');
+    const update = row.querySelector<HTMLElement>('[aria-label="Update index"]');
     expect(update?.getAttribute("aria-disabled")).toBe("true");
     section.dispose();
   });
@@ -139,7 +139,7 @@ describe("index profiles section rendering", () => {
       "More actions for Alpha",
       "Edit Alpha",
     ]);
-    expect(controls[0]!.textContent).toBe("Start");
+    expect(controls[0]!.getAttribute("data-icon")).toBe("play");
     (controls[1] as HTMLElement).click();
     const items = document.querySelectorAll<HTMLElement>(".menu-item");
     expect(Array.from(items, (item) => item.textContent)).toEqual(["Show report", "Delete"]);
@@ -154,6 +154,7 @@ describe("index profiles section rendering", () => {
     const settings = settingsWith([indexProfile({ id: "a", name: "Alpha" })], "other");
     const plugin = createPlugin(settings);
     const saveSettings = vi.spyOn(plugin, "saveSettings");
+    const remove = vi.spyOn(plugin.indexing, "remove");
     const container = document.createElement("div");
     document.body.appendChild(container);
     const section = new IndexProfilesSection({} as unknown as App, plugin, () => {});
@@ -165,6 +166,7 @@ describe("index profiles section rendering", () => {
       .click();
 
     await eventually(() => expect(settings.indexProfiles).toEqual([]));
+    expect(remove).toHaveBeenCalledWith("a");
     expect(saveSettings).toHaveBeenCalledTimes(1);
     section.dispose();
   });
@@ -263,7 +265,7 @@ describe("index profiles section rendering", () => {
     section.render(container);
     const group = container.querySelector(".attest-setting-group-header");
     expect(status()).toContain("4/6 files");
-    expect(button("Pause indexing").textContent).toBe("Pause");
+    expect(button("Pause indexing").getAttribute("data-icon")).toBe("pause");
     container.querySelector<HTMLElement>('[aria-haspopup="menu"]')!.click();
     const earlierDelete = document.querySelectorAll<HTMLElement>(".menu-item")[1]!;
     button("Pause indexing").click();
@@ -291,7 +293,7 @@ describe("index profiles section rendering", () => {
 
     indexing = { ...indexing, activeOperation: undefined };
     indexingListeners.forEach((listener) => listener());
-    expect(button("Continue indexing").textContent).toBe("Continue");
+    expect(button("Continue indexing").getAttribute("data-icon")).toBe("play");
     button("Continue indexing").click();
     expect(resume).toHaveBeenCalledWith("a");
     expect(redisplay).not.toHaveBeenCalled();

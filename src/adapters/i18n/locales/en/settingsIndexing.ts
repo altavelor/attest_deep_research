@@ -1,5 +1,7 @@
 export const settingsIndexing = {
   "settings.indexing.heading": "Indexing",
+  "settings.indexProfiles.notIndexed": "Not indexed",
+  "settings.indexProfiles.startManually": "Start indexing manually",
   "settings.indexProfiles.updatedAgo": "updated {when}",
   "settings.indexProfiles.group": "Indexes",
   "settings.indexProfiles.menuReport": "Show report",

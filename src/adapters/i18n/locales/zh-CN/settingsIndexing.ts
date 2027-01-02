@@ -2,6 +2,8 @@ import type { EnSettingsIndexingMessages } from "../en/settingsIndexing";
 
 export const settingsIndexing: EnSettingsIndexingMessages = {
   "settings.indexing.heading": "索引编制",
+  "settings.indexProfiles.notIndexed": "尚未索引",
+  "settings.indexProfiles.startManually": "请手动开始索引",
   "settings.indexProfiles.updatedAgo": "更新于{when}",
   "settings.indexProfiles.group": "索引",
   "settings.indexProfiles.menuReport": "查看报告",
